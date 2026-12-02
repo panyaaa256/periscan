@@ -23,12 +23,14 @@ class PeriScanConfigTest {
 		config.eastWestWidth = 1000;
 		config.scanMaxY = Integer.MIN_VALUE;
 		config.trenchInner.fallingRunLength = -5;
+		config.eater.minY = Integer.MAX_VALUE;
 
 		assertTrue(config.sanitize());
 		assertEquals(PeriScanConfig.MIN_TRENCH_WIDTH, config.northSouthWidth);
 		assertEquals(PeriScanConfig.MAX_TRENCH_WIDTH, config.eastWestWidth);
-		assertEquals(PeriScanConfig.MIN_SCAN_MAX_Y, config.scanMaxY);
+		assertEquals(PeriScanConfig.MIN_SCAN_Y, config.scanMaxY);
 		assertEquals(PeriScanConfig.MIN_FALLING_RUN, config.trenchInner.fallingRunLength);
+		assertEquals(PeriScanConfig.MAX_SCAN_Y, config.eater.minY);
 	}
 
 	@Test

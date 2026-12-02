@@ -33,12 +33,16 @@ class ZoneScannerTest {
 	}
 
 	private static ZoneScanner scanner(boolean bottomTrench) {
+		return scanner(bottomTrench, false, MIN_Y);
+	}
+
+	private static ZoneScanner scanner(boolean bottomTrench, boolean eaterIncludeTrench, int eaterMinY) {
 		ScanSettings settings = new ScanSettings(12, 3, 128,
 				new BlockZone(true, List.of("minecraft:lava"), false),
 				new BlockZone(true, List.of("#periscan:immovable"), false),
 				bottomTrench,
 				new BlockZone(true, List.of("minecraft:obsidian"), false),
-				List.of(), 10, false, true, List.of());
+				List.of(), 10, eaterIncludeTrench, eaterMinY, true, List.of());
 		List<String> invalid = new ArrayList<>();
 		ZoneScanner scanner = new ZoneScanner(new ChunkPos(0, 0), new ChunkPos(2, 2), settings, invalid);
 		assertEquals(List.of(), invalid);
@@ -79,6 +83,24 @@ class ZoneScannerTest {
 		assertEquals(0, scanner.bottomTrenchLayers());
 		assertEquals(Map.of(Zone.TRENCH_INNER, BlockPos.asLong(24, MIN_Y, 5)),
 				zonesOf(scanner, 24, MIN_Y, 5, Blocks.OBSIDIAN.defaultBlockState()));
+	}
+
+	@Test
+	void eaterZoneSkipsTheLayersBelowItsMinimumY() {
+		ZoneScanner scanner = scanner(false, false, 0);
+		assertEquals(Map.of(), zonesOf(scanner, 24, -1, 24, Blocks.OBSIDIAN.defaultBlockState()));
+		assertEquals(Map.of(Zone.EATER, BlockPos.asLong(24, 0, 24)),
+				zonesOf(scanner, 24, 0, 24, Blocks.OBSIDIAN.defaultBlockState()));
+	}
+
+	@Test
+	void eaterMinimumYLeavesTheTrenchZonesAlone() {
+		// The eater zone covers the trench too, but only it is cut off below Y = 0.
+		ZoneScanner scanner = scanner(false, true, 0);
+		assertEquals(Map.of(Zone.TRENCH_INNER, BlockPos.asLong(24, -1, 5)),
+				zonesOf(scanner, 24, -1, 5, Blocks.OBSIDIAN.defaultBlockState()));
+		assertEquals(Map.of(Zone.TRENCH_INNER, BlockPos.asLong(24, 0, 5), Zone.EATER, BlockPos.asLong(24, 0, 5)),
+				zonesOf(scanner, 24, 0, 5, Blocks.OBSIDIAN.defaultBlockState()));
 	}
 
 	@Test

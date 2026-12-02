@@ -27,10 +27,10 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static com.panyaaa256.periscan.config.PeriScanConfig.MAX_FALLING_RUN;
-import static com.panyaaa256.periscan.config.PeriScanConfig.MAX_SCAN_MAX_Y;
+import static com.panyaaa256.periscan.config.PeriScanConfig.MAX_SCAN_Y;
 import static com.panyaaa256.periscan.config.PeriScanConfig.MAX_TRENCH_WIDTH;
 import static com.panyaaa256.periscan.config.PeriScanConfig.MIN_FALLING_RUN;
-import static com.panyaaa256.periscan.config.PeriScanConfig.MIN_SCAN_MAX_Y;
+import static com.panyaaa256.periscan.config.PeriScanConfig.MIN_SCAN_Y;
 import static com.panyaaa256.periscan.config.PeriScanConfig.MIN_TRENCH_WIDTH;
 
 public final class PeriScanConfigScreen {
@@ -63,7 +63,7 @@ public final class PeriScanConfigScreen {
 								() -> config.eastWestWidth, v -> config.eastWestWidth = v))
 						.option(option("scan_max_y", "scan_max_y.desc", defaults.scanMaxY,
 								() -> config.scanMaxY, v -> config.scanMaxY = v)
-								.controller(opt -> IntegerFieldControllerBuilder.create(opt).range(MIN_SCAN_MAX_Y, MAX_SCAN_MAX_Y))
+								.controller(opt -> IntegerFieldControllerBuilder.create(opt).range(MIN_SCAN_Y, MAX_SCAN_Y))
 								.build())
 						.option(tickBox("show_pending", "show_pending.desc", defaults.showPendingChunks,
 								() -> config.showPendingChunks, v -> config.showPendingChunks = v))
@@ -93,6 +93,10 @@ public final class PeriScanConfigScreen {
 				.category(blockZoneCategory("eater", suggestions, defaults.eater, () -> config.eater)
 						.option(tickBox("eater.include_trench", "eater.include_trench.desc", defaults.eater.includeTrench,
 								() -> config.eater.includeTrench, v -> config.eater.includeTrench = v))
+						.option(option("eater.min_y", "eater.min_y.desc", defaults.eater.minY,
+								() -> config.eater.minY, v -> config.eater.minY = v)
+								.controller(opt -> IntegerFieldControllerBuilder.create(opt).range(MIN_SCAN_Y, MAX_SCAN_Y))
+								.build())
 						.build())
 				.save(() -> {
 					PeriScanConfig.handler().save();

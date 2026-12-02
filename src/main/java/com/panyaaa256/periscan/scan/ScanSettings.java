@@ -18,10 +18,11 @@ import java.util.List;
  * @param scanMaxY        highest scanned Y (inclusive), before clamping to the world
  * @param bottomTrench    whether the bottom trench zone is scanned
  * @param fenceBlocks     trench inner entries only highlighted in the fence lanes
+ * @param eaterMinY       lowest Y (inclusive) the eater zone highlights
  */
 public record ScanSettings(int northSouthWidth, int eastWestWidth, int scanMaxY,
 		BlockZone trenchOuter, BlockZone trenchInner, boolean bottomTrench, BlockZone eater,
-		List<String> fenceBlocks, int fallingRunLength, boolean eaterIncludeTrench,
+		List<String> fenceBlocks, int fallingRunLength, boolean eaterIncludeTrench, int eaterMinY,
 		boolean waterloggedExcludePushDestroy, List<String> waterloggedBlacklist) {
 
 	private static final StreamCodec<ByteBuf, List<String>> ENTRIES = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list());
@@ -54,6 +55,7 @@ public record ScanSettings(int northSouthWidth, int eastWestWidth, int scanMaxY,
 		ENTRIES.encode(buf, fenceBlocks);
 		buf.writeVarInt(fallingRunLength);
 		buf.writeBoolean(eaterIncludeTrench);
+		buf.writeVarInt(eaterMinY);
 		buf.writeBoolean(waterloggedExcludePushDestroy);
 		ENTRIES.encode(buf, waterloggedBlacklist);
 	}
@@ -61,7 +63,7 @@ public record ScanSettings(int northSouthWidth, int eastWestWidth, int scanMaxY,
 	private static ScanSettings read(FriendlyByteBuf buf) {
 		return new ScanSettings(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
 				BlockZone.read(buf), BlockZone.read(buf), buf.readBoolean(), BlockZone.read(buf),
-				readEntries(buf), buf.readVarInt(), buf.readBoolean(),
+				readEntries(buf), buf.readVarInt(), buf.readBoolean(), buf.readVarInt(),
 				buf.readBoolean(), readEntries(buf));
 	}
 

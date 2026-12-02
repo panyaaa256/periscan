@@ -36,6 +36,8 @@
 	"periscan.config.zone.visible.desc": "When OFF the highlights of this zone are hidden. The zone is still scanned, so turning this back ON shows them right away. Can also be switched with a key (Options > Controls > Key Binds > PeriScan).",
 	"periscan.config.eater.include_trench": "Include trench area",
 	"periscan.config.eater.include_trench.desc": "ON: the eater zone covers the whole specified region including the trenches. OFF: only the interior with the trenches removed.",
+	"periscan.config.eater.min_y": "Minimum scanned Y",
+	"periscan.config.eater.min_y.desc": "The eater area only highlights blocks at this Y or above (inclusive). The other zones are not affected. The upper end is \"Maximum scanned Y\" in the general settings. The default (-2032) means no lower limit: the eater area starts just above the bedrock floor like the other zones.",
 	"periscan.config.falling_run": "Falling block run threshold",
 	"periscan.config.falling_run.desc": "Inside the trench, highlight spots where at least this many falling blocks (sand, gravel, concrete powder, ...) run consecutively along the trencher's direction of travel (the trench's long axis). Air, liquids and blocks destroyed by a piston push (dripstone, ...) don't count but don't interrupt the run either; only other blocks end it.",
 	"periscan.config.zone.color": "Highlight color",

@@ -36,6 +36,8 @@
 	"periscan.config.zone.visible.desc": "OFFにすると、このゾーンのハイライトを隠します。走査は続くので、ONに戻すとすぐに表示されます。キーでも切り替えられます(設定 > 操作設定 > キー割り当て > PeriScan)。",
 	"periscan.config.eater.include_trench": "トレンチ範囲を含める",
 	"periscan.config.eater.include_trench.desc": "ON: イーター領域が指定範囲全体(トレンチ含む)になります。OFF: トレンチを除いた内側のみになります。",
+	"periscan.config.eater.min_y": "スキャンする最小Y",
+	"periscan.config.eater.min_y.desc": "イーター領域では、このY(含む)以上のブロックだけをハイライトします。ほかのゾーンには影響しません。上端は「全般」の「スキャンする最大Y」です。初期値の -2032 は下限なしの意味で、ほかのゾーンと同じく岩盤の層のすぐ上から走査します。",
 	"periscan.config.falling_run": "落下ブロックの連続数しきい値",
 	"periscan.config.falling_run.desc": "トレンチ内側で、trencherの進行方向(トレンチの長手方向)にこの数以上落下ブロック(砂・砂利・コンクリートパウダーなど)が連続している箇所をハイライトします。空気・液体・押すと壊れるブロック(鍾乳石など)は数に入りませんが連続も途切れさせません。それ以外のブロックで途切れます。",
 	"periscan.config.zone.color": "ハイライト色",

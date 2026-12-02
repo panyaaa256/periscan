@@ -202,6 +202,7 @@ These settings are only in the zones listed.
 | Inside the trench | Falling block run threshold | How many falling blocks in a row get highlighted (2–64, default 10) |
 | Inside the trench | State-changing blocks (specific lanes only) | Blocks highlighted only in the 2nd, 5th, 8th, 11th … lane |
 | Eater area | Include trench area | When on, the eater area is the whole area, trenches included (off by default) |
+| Eater area | Minimum scanned Y | The eater area only highlights blocks at this Y or above. The other zones are not affected. The default, -2032, means no lower limit |
 
 ### Writing block lists
 

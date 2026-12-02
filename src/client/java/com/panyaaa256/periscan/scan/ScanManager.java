@@ -55,6 +55,8 @@ public class ScanManager {
 	// instead of the trench inner zone: none while the bottom trench zone is
 	// disabled, so the trench inner zone then covers them too.
 	private int bottomTrenchLayers;
+	// Lowest Y (inclusive) the eater zone highlights, taken from the config when the scan starts.
+	private int eaterMinY;
 	private int tickCounter = 0;
 	private boolean dormantNoticePending = false;
 
@@ -132,6 +134,7 @@ public class ScanManager {
 		this.cornerB = b;
 		this.layout = ZoneLayout.of(a, b, ZoneLayout.Settings.from(config));
 		this.bottomTrenchLayers = config.bottomTrench.enabled ? BOTTOM_TRENCH_LAYERS : 0;
+		this.eaterMinY = config.eater.minY;
 
 		List<String> invalidEntries = new ArrayList<>();
 		ZoneMatcher.WaterloggedExclusions exclusions = ZoneMatcher.WaterloggedExclusions.compile(
@@ -358,6 +361,7 @@ public class ScanManager {
 	 * The bottom trench zone is the lowest scanned layers (up to bottomTopY); the
 	 * trench inner zone starts above them. With the bottom trench zone disabled
 	 * bottomTopY is below the scan, so the trench inner zone takes every layer.
+	 * The eater zone skips the layers below its own lower bound.
 	 */
 	private void addMatchingZones(int mask, int x, int y, int z, BlockState state, int bottomTopY) {
 		for (Zone zone : Zone.VALUES) {
@@ -365,6 +369,9 @@ public class ScanManager {
 				continue;
 			}
 			if (zone == Zone.BOTTOM_TRENCH ? y > bottomTopY : zone == Zone.TRENCH_INNER && y <= bottomTopY) {
+				continue;
+			}
+			if (zone == Zone.EATER && y < eaterMinY) {
 				continue;
 			}
 			if (matchers.get(zone).matches(state, x, z)) {

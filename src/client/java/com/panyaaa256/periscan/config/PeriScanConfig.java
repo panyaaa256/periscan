@@ -32,8 +32,8 @@ public class PeriScanConfig {
 	// Ranges the settings screen allows; sanitize() keeps values read from the file inside them too.
 	public static final int MIN_TRENCH_WIDTH = 3;
 	public static final int MAX_TRENCH_WIDTH = 32;
-	public static final int MIN_SCAN_MAX_Y = -2032;
-	public static final int MAX_SCAN_MAX_Y = 2031;
+	public static final int MIN_SCAN_Y = -2032;
+	public static final int MAX_SCAN_Y = 2031;
 	public static final int MIN_FALLING_RUN = 2;
 	public static final int MAX_FALLING_RUN = 64;
 
@@ -164,6 +164,9 @@ public class PeriScanConfig {
 		// true: the eater zone covers the whole specified region including the trenches;
 		// false: only the interior with the trench strips removed.
 		public boolean includeTrench = false;
+		// Lowest Y (inclusive) the eater zone highlights; the zone skips the layers
+		// below it. The default, the lowest Y the screen allows, skips none.
+		public int minY = MIN_SCAN_Y;
 
 		EaterSettings() {
 			super(List.of(
@@ -214,7 +217,7 @@ public class PeriScanConfig {
 		Sanitizer fix = new Sanitizer();
 		northSouthWidth = fix.clamp(northSouthWidth, MIN_TRENCH_WIDTH, MAX_TRENCH_WIDTH);
 		eastWestWidth = fix.clamp(eastWestWidth, MIN_TRENCH_WIDTH, MAX_TRENCH_WIDTH);
-		scanMaxY = fix.clamp(scanMaxY, MIN_SCAN_MAX_Y, MAX_SCAN_MAX_Y);
+		scanMaxY = fix.clamp(scanMaxY, MIN_SCAN_Y, MAX_SCAN_Y);
 		pendingChunkColor = fix.orDefault(pendingChunkColor, defaults.pendingChunkColor);
 		waterloggedBlacklist = fix.entries(waterloggedBlacklist, defaults.waterloggedBlacklist);
 
@@ -226,6 +229,7 @@ public class PeriScanConfig {
 		fix.zone(trenchInner, defaults.trenchInner);
 		fix.zone(bottomTrench, defaults.bottomTrench);
 		fix.zone(eater, defaults.eater);
+		eater.minY = fix.clamp(eater.minY, MIN_SCAN_Y, MAX_SCAN_Y);
 		trenchInner.fenceBlocks = fix.entries(trenchInner.fenceBlocks, defaults.trenchInner.fenceBlocks);
 		trenchInner.fallingRunLength = fix.clamp(trenchInner.fallingRunLength, MIN_FALLING_RUN, MAX_FALLING_RUN);
 		return fix.changed;

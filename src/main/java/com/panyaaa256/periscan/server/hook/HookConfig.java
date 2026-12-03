@@ -24,9 +24,13 @@ import java.util.function.Consumer;
  * know are reported too, so a misspelt one does not go unnoticed.
  *
  * @param tntStoppedTicks how long without TNT counts as stopped (after_ticks of tnt_stopped)
+ * @param onError         run when a task goes wrong: a verify_error without actions
+ *                        of its own, a webhook not delivered or an action that
+ *                        throws. Its own failures are only logged.
  */
 public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Scene, List<Action>> tasks,
-		int tntStoppedTicks, ObsidianClusters.Settings obsidian, VerifySettings verify) {
+		int tntStoppedTicks, ObsidianClusters.Settings obsidian, VerifySettings verify,
+		List<Action> onError) {
 	/** 30 seconds at 20 ticks a second: long enough to also cover the eater's return trip. */
 	public static final int DEFAULT_TNT_STOPPED_TICKS = 600;
 	// The longest time setting: a day of game ticks.
@@ -34,9 +38,9 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 
 	/** The config of a server without a config file: watching on, no tasks. */
 	public static final HookConfig DEFAULT = new HookConfig(true, Map.of(), Map.of(),
-			DEFAULT_TNT_STOPPED_TICKS, ObsidianClusters.Settings.DEFAULT, VerifySettings.NONE);
+			DEFAULT_TNT_STOPPED_TICKS, ObsidianClusters.Settings.DEFAULT, VerifySettings.NONE, List.of());
 
-	private static final Set<String> ROOT_KEYS = Set.of("enabled", "webhooks", "tasks", "verify", "permissions", "profiles");
+	private static final Set<String> ROOT_KEYS = Set.of("enabled", "webhooks", "tasks", "verify", "on_error", "permissions", "profiles");
 	private static final Set<String> WEBHOOK_KEYS = Set.of("url", "headers", "body");
 	private static final Set<String> VERIFY_KEYS = Set.of("on", "max", "load_chunks", "generate_chunks");
 	private static final Set<String> TASK_KEYS = Set.of("actions");
@@ -102,7 +106,7 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 			}
 		}
 		return new HookConfig(enabled, Map.copyOf(webhooks), Map.copyOf(tasks), tntStoppedTicks, obsidian,
-				parseVerify(root.get("verify"), warn));
+				parseVerify(root.get("verify"), warn), parseActions(root.get("on_error"), "on_error", webhooks, warn));
 	}
 
 	private static VerifySettings parseVerify(JsonElement element, Consumer<String> warn) {

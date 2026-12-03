@@ -8,6 +8,7 @@ PeriScan の変更点の日本語版です。リリースノート（GitHub Rele
 
 ### 追加
 - `config/periscan-server.json`に`profiles.max_count`（100）を追加。`/peri add`でサーバーに保存できるプロファイル数の上限です
+- `config/periscan-server.json`に`on_error`を追加。設計図と比べられず`verify_error`のタスクもないとき、webhookを送れなかったときなどに実行し、`{error}`に何が起きたかが入ります
 - サーバーにPeriScanがあれば、`/peri add`したプロファイルをサーバーにも保存するように。`/peri download <名前>`でサーバーのプロファイルを取り込めます。`/peri list`は両方を欄を分けて表示します。20日使われなかったサーバーのプロファイルは消えます（監視中のもの、設計図を設定したものは除く）
 - `config/periscan-server.json`に`permissions`（`sync`・`manage`）と`profiles.expire_after_days`を追加
 - OPとサーバーのコンソール向けに`/periserver`を追加。プロファイルをサーバーに保存し（ワールドのフォルダに保存）、サーバーが監視するプロファイルを選べます。新しいプロファイルは`/periserver watch <名前> on`するまで監視しません

@@ -112,8 +112,17 @@ class HookConfigTest {
 						List.of(new Action.Command("player bot use once")),
 						List.of(new Action.SendWebhook("d", "periscan.task.verify_mismatch")),
 						List.of(new Action.Verify("other", VerifyCondition.PERFECT, List.of(new Action.Log(null)),
-								List.of(), List.of()))),
+								List.of(), null))),
 				new Action.Log(null)), config.actions(Scene.TNT_STOPPED));
+	}
+
+	@Test
+	void readsOnErrorWithoutVerify() {
+		HookConfig config = parse("""
+				{"on_error": [{"log": {}}, {"verify": "x"}, {"command": "say {error}"}]}""");
+		assertEquals(List.of(new Action.Log(null), new Action.Command("say {error}")), config.onError());
+		assertEquals(List.of("on_error cannot verify; its verify action was skipped"), warnings);
+		assertEquals(List.of(), HookConfig.DEFAULT.onError());
 	}
 
 	@Test

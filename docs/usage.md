@@ -424,8 +424,7 @@ Example: when TNT stops, compare the start side with its schematic. If nothing i
 			"verify": "{schematic}",
 			"when": "extra == 0",
 			"then": [ { "command": "player bot use once" } ],
-			"else": [ { "webhook": "discord", "message": "periscan.task.verify_mismatch" } ],
-			"error": [ { "webhook": "discord", "message": "periscan.task.verify_error" } ]
+			"else": [ { "webhook": "discord", "message": "periscan.task.verify_mismatch" } ]
 		}
 	]
 }
@@ -437,11 +436,23 @@ Example: when TNT stops, compare the start side with its schematic. If nothing i
 | `when` | When to pick `then`: comparisons like `extra == 0`, joined with `and`. Without it, the world must match exactly (`mismatches == 0`) |
 | `then` | The actions when the condition holds |
 | `else` | The actions when it does not |
-| `error` | The actions when the comparison could not be done: no schematic set, no such placement, no Servux, chunks that were not loaded, and so on |
+| `error` | The actions when the comparison could not be done: no schematic set, no such placement, no Servux, chunks that were not loaded, and so on. Without it, the config's `on_error` runs; `[]` does nothing |
 
 Conditions can use `missing`, `extra`, `wrong_block`, `wrong_state`, `wrong` (`wrong_block` plus `wrong_state`) and `mismatches` (all of them), with `==` `!=` `<` `<=` `>` `>=`.
 
 Once the comparison is done, these counts are placeholders too (`{missing}` and so on); when it could not be done, `{error}` says why. Actions after `verify` run once it is done and its `then`, `else` or `error` actions have run. If the profile stops being watched, or `enabled` is set to `false`, while it compares, the rest of the task does not run.
+
+#### Reporting errors (on_error)
+
+`on_error` at the top of the config file holds the actions to run when a task goes wrong, for every scene and profile.
+
+```json
+"on_error": [ { "log": {} }, { "webhook": "discord" } ]
+```
+
+- It runs when a `verify` without its own `error` could not compare, when a webhook could not be sent (or answered other than 2xx), and when an action fails.
+- The placeholders are the scene's, plus `{error}`, which says what happened. `{message}` and `{title}` become the error's (`periscan.task.error`).
+- `on_error` cannot `verify`. When `on_error` itself fails, that is only logged; it does not run `on_error` again.
 
 #### Webhooks
 

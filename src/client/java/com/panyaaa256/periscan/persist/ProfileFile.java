@@ -54,8 +54,9 @@ final class ProfileFile {
 		final LinkedHashMap<String, SavedProfile> profiles = new LinkedHashMap<>();
 		String lastScanned;
 		// False when the file on disk could not be read nor backed up (saving
-		// would overwrite the user's profiles with this empty data), or was
-		// written by a newer PeriScan (saving would drop what it added).
+		// would overwrite the user's profiles with this empty data), was
+		// written by a newer PeriScan (saving would drop what it added), or has
+		// an invalid profile (saving would drop that profile).
 		boolean writable = true;
 
 		/** Removes the profile; the last-scanned marker is cleared if it pointed there. */
@@ -179,8 +180,11 @@ final class ProfileFile {
 			if (ProfileJson.isValidProfile(entry.getValue())) {
 				data.profiles.put(entry.getKey(), GSON.fromJson(entry.getValue(), SavedProfile.class));
 			} else {
-				// Only possible through hand edits; the rest of the file stays usable.
-				PeriScan.LOGGER.warn("PeriScan: skipping invalid profile '{}': {}", entry.getKey(), entry.getValue());
+				// Only possible through hand edits. The rest of the file stays
+				// usable, but saving would drop this profile from the file.
+				data.writable = false;
+				PeriScan.LOGGER.warn("PeriScan: skipping invalid profile '{}' of {}; "
+						+ "profile changes will not be saved until it is fixed: {}", entry.getKey(), file, entry.getValue());
 			}
 		}
 		if (root.has("lastScanned") && !root.get("lastScanned").isJsonNull()) {

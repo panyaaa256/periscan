@@ -123,7 +123,18 @@ class ProfileFileTest {
 				Data data = readWithProfile(entry);
 				assertEquals(List.of("ok"), List.copyOf(data.profiles.keySet()), entry);
 				assertTrue(Files.exists(file()), "a skipped entry must not mark the file broken: " + entry);
+				// Saving would drop the skipped entry from the file.
+				assertFalse(data.writable, entry);
 			}
+		}
+
+		@Test
+		void fileWithAnInvalidEntryIsNotOverwritten() throws IOException {
+			Data data = readWithProfile("null");
+			String before = Files.readString(file());
+			data.profiles.put("new", OW);
+			ProfileFile.write(file(), data);
+			assertEquals(before, Files.readString(file()));
 		}
 
 		@Test

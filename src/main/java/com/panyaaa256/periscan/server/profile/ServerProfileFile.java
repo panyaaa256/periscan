@@ -118,7 +118,7 @@ final class ServerProfileFile {
 		}
 		// Missing or not an object: throws, so read() treats the file as broken.
 		for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("profiles").entrySet()) {
-			if (isValid(entry.getValue())) {
+			if (ServerProfile.isValidName(entry.getKey()) && isValid(entry.getValue())) {
 				SavedProfile saved = GSON.fromJson(entry.getValue(), SavedProfile.class);
 				data.profiles.put(entry.getKey(), saved.toProfile(entry.getKey()));
 			} else {
@@ -131,7 +131,11 @@ final class ServerProfileFile {
 		return data;
 	}
 
-	/** The area checks of the client's files; watch and schematic, when present, must have their types. */
+	/**
+	 * The area checks of the client's files; watch and schematic, when present,
+	 * must have their types, and the schematic the characters of a name (see
+	 * {@link ServerProfile#isValidName}).
+	 */
 	private static boolean isValid(JsonElement element) {
 		if (!ProfileJson.isValidProfile(element)) {
 			return false;
@@ -141,7 +145,9 @@ final class ServerProfileFile {
 		if (watch != null && !(watch.isJsonPrimitive() && watch.getAsJsonPrimitive().isBoolean())) {
 			return false;
 		}
-		return ProfileJson.isOptionalString(profile.get("schematic"));
+		JsonElement schematic = profile.get("schematic");
+		return ProfileJson.isOptionalString(schematic)
+				&& (!ProfileJson.isString(schematic) || ServerProfile.isValidName(schematic.getAsString()));
 	}
 
 	private static JsonObject toJson(Data data) {

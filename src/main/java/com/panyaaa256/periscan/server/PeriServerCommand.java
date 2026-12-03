@@ -14,6 +14,7 @@ import com.panyaaa256.periscan.persist.PeriProfile;
 import com.panyaaa256.periscan.server.profile.ServerProfile;
 import com.panyaaa256.periscan.server.profile.ServerProfileStore;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.DimensionArgument;
 import net.minecraft.locale.Language;
@@ -31,8 +32,8 @@ import static net.minecraft.commands.Commands.literal;
 
 /**
  * The /periserver command: the profiles the server keeps (add/remove/list),
- * whether the server watches them (watch) and the Syncmatica placement their
- * tasks verify (schematic).
+ * whether the server watches them (watch), the Syncmatica placement their
+ * tasks verify (schematic) and reloading the server config (reload).
  * <p>
  * Named apart from the client's /peri: on a client with PeriScan, its client
  * command would take the whole /peri tree and hide the server's.
@@ -77,7 +78,7 @@ public final class PeriServerCommand {
 		// Only the complete forms have an executes(); with fewer arguments
 		// brigadier fails with the vanilla "Unknown or incomplete command" error.
 		dispatcher.register(literal("periserver")
-				// Game masters: watching is meant to run commands on the server.
+				// Game masters: watching runs the commands of the server config.
 				.requires(CommandCompat.GAMEMASTERS)
 				.then(literal("add")
 						.then(argument("x1", CHUNK_COORD).suggests(SUGGEST_CHUNK_X)
@@ -99,10 +100,12 @@ public final class PeriServerCommand {
 				.then(literal("schematic")
 						.then(profileArgument()
 								.then(literal("set")
-										// Syncmatica placement names may contain spaces.
-										.then(argument("placement", StringArgumentType.greedyString())
+										// A placement whose name has other characters than a
+										// word's can be given by its UUID (see ServerProfile#isValidName).
+										.then(argument("placement", StringArgumentType.word())
 												.executes(PeriServerCommand::schematicSet)))
-								.then(literal("clear").executes(PeriServerCommand::schematicClear)))));
+								.then(literal("clear").executes(PeriServerCommand::schematicClear))))
+				.then(literal("reload").executes(ctx -> reload(ctx.getSource()))));
 	}
 
 	private static ArgumentBuilder<CommandSourceStack, ?> profileArgument() {
@@ -122,6 +125,11 @@ public final class PeriServerCommand {
 
 	private static void success(CommandSourceStack source, Component message) {
 		source.sendSuccess(() -> message, false);
+	}
+
+	/** Not an error: the command did what it was asked, but the user should know this. */
+	private static void warning(CommandSourceStack source, MutableComponent message) {
+		source.sendSuccess(() -> message.withStyle(ChatFormatting.YELLOW), false);
 	}
 
 	private static void failure(CommandSourceStack source, Component message) {
@@ -216,7 +224,22 @@ public final class PeriServerCommand {
 		success(ctx.getSource(), message(enabled
 				? "periscan.server.msg.watch_enabled" : "periscan.server.msg.watch_disabled", profile.name()));
 		reportSave(ctx.getSource(), saved);
+		if (enabled) {
+			// Allowed, but TNT and obsidian in the overlap fire the tasks of both.
+			for (ServerProfile other : ServerProfileStore.profiles().values()) {
+				if (other.watch() && !other.name().equals(profile.name()) && overlaps(profile.area(), other.area())) {
+					warning(ctx.getSource(), message("periscan.server.msg.watch_overlap",
+							profile.name(), other.name()));
+				}
+			}
+		}
 		return 1;
+	}
+
+	private static boolean overlaps(PeriProfile a, PeriProfile b) {
+		return a.dimension().equals(b.dimension())
+				&& a.minX() <= b.maxX() && b.minX() <= a.maxX()
+				&& a.minZ() <= b.maxZ() && b.minZ() <= a.maxZ();
 	}
 
 	private static int schematicSet(CommandContext<CommandSourceStack> ctx) {
@@ -224,12 +247,7 @@ public final class PeriServerCommand {
 		if (profile == null) {
 			return 0;
 		}
-		// greedyString also accepts only spaces after "set".
-		String placement = StringArgumentType.getString(ctx, "placement").strip();
-		if (placement.isEmpty()) {
-			failure(ctx.getSource(), message("periscan.server.msg.schematic_empty"));
-			return 0;
-		}
+		String placement = StringArgumentType.getString(ctx, "placement");
 		boolean saved = ServerProfileStore.put(profile.withSchematic(placement));
 		PeriScan.LOGGER.info("PeriScan: {} set the schematic of server profile '{}' to the Syncmatica placement '{}'",
 				ctx.getSource().getTextName(), profile.name(), placement);
@@ -248,6 +266,20 @@ public final class PeriServerCommand {
 				ctx.getSource().getTextName(), profile.name());
 		success(ctx.getSource(), message("periscan.server.msg.schematic_cleared", profile.name()));
 		reportSave(ctx.getSource(), saved);
+		return 1;
+	}
+
+	private static int reload(CommandSourceStack source) {
+		ServerConfig.LoadResult result = ServerConfig.load();
+		if (!result.read()) {
+			failure(source, message("periscan.server.msg.reload_failed", ServerConfig.file().toString()));
+			return 0;
+		}
+		success(source, message("periscan.server.msg.reloaded"));
+		for (String warning : result.warnings()) {
+			// The problems are in English, as in the server log.
+			failure(source, message("periscan.server.msg.config_problem", warning));
+		}
 		return 1;
 	}
 }

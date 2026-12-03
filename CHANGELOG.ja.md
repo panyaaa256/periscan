@@ -7,8 +7,9 @@ PeriScan の変更点の日本語版です。リリースノート（GitHub Rele
 放置している間の監視をサーバーができるようになりました。TNTが着火されなくなったとき、再び着火されたとき、溶岩と水から黒曜石ができたときに、設定しておいた処理（Discordへの通知やコマンドの実行など）をします。Minecraft 1.21.9 以降では、サーバーと自分のゲームの PeriScan を一緒に更新してください。
 
 ### 追加
-- `config/periscan-server.json`に`on_error`を追加。`error`を書いていない`verify`が失敗したときや、webhookを送れなかったときなどに実行し、`{error}`に何が起きたかが入ります
+- 次のアクションまで待つ`wait_ticks`アクションを追加。裏で動くバックアップを待つときなどに使えます
 - `config/periscan-server.json`に`profiles.max_count`（100）を追加。`/peri add`でサーバーに保存できるプロファイル数の上限です
+- `config/periscan-server.json`に`on_error`を追加。コマンドが失敗したとき、`error`を書いていない`verify`が失敗したとき、webhookを送れなかったときなどに実行し、`{error}`に何が起きたかが入ります
 - サーバーにPeriScanがあれば、`/peri add`したプロファイルをサーバーにも保存するように。`/peri download <名前>`でサーバーのプロファイルを取り込めます。`/peri list`は両方を欄を分けて表示します。20日使われなかったサーバーのプロファイルは消えます（監視中のもの、設計図を設定したものは除く）
 - `config/periscan-server.json`に`permissions`（`sync`・`manage`）と`profiles.expire_after_days`を追加
 - OPとサーバーのコンソール向けに`/periserver`を追加。プロファイルをサーバーに保存し（ワールドのフォルダに保存）、サーバーが監視するプロファイルを選べます。新しいプロファイルは`/periserver watch <名前> on`するまで監視しません

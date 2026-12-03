@@ -117,6 +117,14 @@ class HookConfigTest {
 	}
 
 	@Test
+	void readsWaitTicks() {
+		HookConfig config = parse("""
+				{"tasks": {"tnt_stopped": {"actions": [{"wait_ticks": 200}, {"wait_ticks": 0}, {"wait_ticks": 1.5}]}}}""");
+		assertEquals(List.of(new Action.Wait(200)), config.actions(Scene.TNT_STOPPED));
+		assertEquals(2, warnings.size(), warnings.toString());
+	}
+
+	@Test
 	void readsOnErrorWithoutVerify() {
 		HookConfig config = parse("""
 				{"on_error": [{"log": {}}, {"verify": "x"}, {"command": "say {error}"}]}""");

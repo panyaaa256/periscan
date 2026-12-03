@@ -231,6 +231,17 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 			String text = command.getAsString().strip();
 			return new Action.Command(text.startsWith("/") ? text.substring(1) : text);
 		}
+		if (action.has("wait_ticks")) {
+			JsonElement ticks = action.get("wait_ticks");
+			if (ticks.isJsonPrimitive() && ticks.getAsJsonPrimitive().isNumber()) {
+				double value = ticks.getAsDouble();
+				if (value == Math.floor(value) && value >= 1 && value <= MAX_TICKS) {
+					return new Action.Wait((int) value);
+				}
+			}
+			warn.accept(at + ".wait_ticks must be a whole number from 1 to " + MAX_TICKS + "; skipped");
+			return null;
+		}
 		if (action.has("webhook")) {
 			JsonElement name = action.get("webhook");
 			if (!isString(name)) {
@@ -246,7 +257,7 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 		if (action.has("verify")) {
 			return parseVerify(action, at, webhooks, warn);
 		}
-		warn.accept(at + " is none of log, command, webhook or verify; skipped");
+		warn.accept(at + " is none of log, command, webhook, wait_ticks or verify; skipped");
 		return null;
 	}
 

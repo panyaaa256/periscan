@@ -140,5 +140,7 @@
 	"periscan.task.tnt_resumed": "{profile}: TNT の発生が再開しました ({elapsed} 秒ぶり)",
 	"periscan.task.tnt_resumed.title": "TNT 再開",
 	"periscan.task.obsidian_appeared": "{profile}: 黒曜石が {count} 個発生しました ({center} 付近)",
-	"periscan.task.obsidian_appeared.title": "黒曜石発生"
+	"periscan.task.obsidian_appeared.title": "黒曜石発生",
+	"periscan.task.verify_mismatch": "{profile}: {schematic} が設計図と違います: missing {missing} / extra {extra} / wrong {wrong}",
+	"periscan.task.verify_error": "{profile}: {schematic} を verify できませんでした: {error}"
 }

@@ -65,7 +65,7 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 					continue;
 				}
 				JsonObject task = entry.getValue().getAsJsonObject();
-				tasks.put(scene, parseActions(task.get("actions"), where, webhooks, warn));
+				tasks.put(scene, parseActions(task.get("actions"), where + ".actions", webhooks, warn));
 				switch (scene) {
 					case TNT_STOPPED -> tntStoppedTicks =
 							ticks(task, "after_ticks", DEFAULT_TNT_STOPPED_TICKS, 1, where, warn);
@@ -162,6 +162,9 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 		return null;
 	}
 
+	/**
+	 * @param where the path of the list in the config, e.g. tasks.tnt_stopped.actions
+	 */
 	private static List<Action> parseActions(JsonElement element, String where, Map<String, Webhook> webhooks,
 			Consumer<String> warn) {
 		List<Action> actions = new ArrayList<>();
@@ -169,12 +172,12 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 			return List.of();
 		}
 		if (!element.isJsonArray()) {
-			warn.accept(where + ".actions is not a list; the task has no actions");
+			warn.accept(where + " is not a list; it has no actions");
 			return List.of();
 		}
 		int index = 0;
 		for (JsonElement item : element.getAsJsonArray()) {
-			String at = where + ".actions[" + index++ + "]";
+			String at = where + "[" + index++ + "]";
 			if (!item.isJsonObject()) {
 				warn.accept(at + " is not an object; skipped");
 				continue;
@@ -222,11 +225,37 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 			return new Action.SendWebhook(name.getAsString(), message);
 		}
 		if (action.has("verify")) {
-			warn.accept(at + ": verify is not supported yet; skipped");
+			return parseVerify(action, at, webhooks, warn);
+		}
+		warn.accept(at + " is none of log, command, webhook or verify; skipped");
+		return null;
+	}
+
+	private static Action parseVerify(JsonObject action, String at, Map<String, Webhook> webhooks,
+			Consumer<String> warn) {
+		JsonElement placement = action.get("verify");
+		if (!isString(placement) || placement.getAsString().isBlank()) {
+			warn.accept(at + ".verify is not the name of a placement (usually \"{schematic}\"); skipped");
 			return null;
 		}
-		warn.accept(at + " is none of log, command or webhook; skipped");
-		return null;
+		VerifyCondition when = VerifyCondition.PERFECT;
+		JsonElement whenElement = action.get("when");
+		if (whenElement != null) {
+			if (!isString(whenElement)) {
+				warn.accept(at + ".when is not a condition like \"extra == 0\"; skipped");
+				return null;
+			}
+			try {
+				when = VerifyCondition.parse(whenElement.getAsString());
+			} catch (IllegalArgumentException e) {
+				warn.accept(at + ".when: " + e.getMessage() + "; skipped");
+				return null;
+			}
+		}
+		return new Action.Verify(placement.getAsString().strip(), when,
+				parseActions(action.get("then"), at + ".then", webhooks, warn),
+				parseActions(action.get("else"), at + ".else", webhooks, warn),
+				parseActions(action.get("error"), at + ".error", webhooks, warn));
 	}
 
 	private static int ticks(JsonObject task, String key, int fallback, int min, String where, Consumer<String> warn) {

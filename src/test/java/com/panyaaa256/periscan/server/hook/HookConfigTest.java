@@ -74,7 +74,7 @@ class HookConfigTest {
 				 "tasks": {
 				   "nope": {},
 				   "tnt_stopped": {"after_ticks": 0, "actions": [
-				     {"webhook": "missing"}, {"command": ""}, {"verify": "x"}, {"sing": true}, 5, {"log": 1}]}}}""");
+				     {"webhook": "missing"}, {"command": ""}, {"verify": "x", "when": "extra = 0"}, {"sing": true}, 5, {"log": 1}]}}}""");
 		assertNull(config.webhooks().get("ftp").url());
 		assertFalse(config.webhooks().containsKey("bad"));
 		assertEquals(HookConfig.DEFAULT_TNT_STOPPED_TICKS, config.tntStoppedTicks());
@@ -94,5 +94,33 @@ class HookConfigTest {
 		assertEquals(URI.create("https://example.com/hook"), webhook.url());
 		assertEquals(Map.of("Authorization", "Bearer t"), webhook.headers());
 		assertEquals(3, warnings.size(), warnings.toString());
+	}
+
+	@Test
+	void readsVerifyWithItsBranches() {
+		HookConfig config = parse("""
+				{"webhooks": {"d": {"url": "https://example.com/x"}},
+				 "tasks": {"tnt_stopped": {"actions": [
+				   {"verify": "{schematic}", "when": "extra == 0",
+				    "then": [{"command": "player bot use once"}],
+				    "else": [{"webhook": "d", "message": "periscan.task.verify_mismatch"}],
+				    "error": [{"verify": "other", "then": [{"log": {}}]}]},
+				   {"log": {}}]}}}""");
+		assertEquals(List.of(), warnings);
+		assertEquals(List.of(
+				new Action.Verify("{schematic}", VerifyCondition.parse("extra == 0"),
+						List.of(new Action.Command("player bot use once")),
+						List.of(new Action.SendWebhook("d", "periscan.task.verify_mismatch")),
+						List.of(new Action.Verify("other", VerifyCondition.PERFECT, List.of(new Action.Log(null)),
+								List.of(), List.of()))),
+				new Action.Log(null)), config.actions(Scene.TNT_STOPPED));
+	}
+
+	@Test
+	void problemsInsideBranchesNameTheirPlace() {
+		parse("""
+				{"tasks": {"tnt_stopped": {"actions": [{"verify": "x", "then": [{"webhook": "nope"}]}]}}}""");
+		assertEquals(List.of("tasks.tnt_stopped.actions[0].then[0] names the webhook \"nope\", which is not in \"webhooks\"; skipped"),
+				warnings);
 	}
 }

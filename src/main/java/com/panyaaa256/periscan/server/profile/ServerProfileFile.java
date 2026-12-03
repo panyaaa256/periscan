@@ -13,13 +13,15 @@ import com.panyaaa256.periscan.persist.SafeFiles;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
  * The on-disk format of the server's profiles, {@code <world>/periscan/profiles.json}:
  * the area fields of the client's profile files, plus the server-only watch
- * flag and schematic. Knows nothing about which world is loaded; see
+ * flag, schematic and the day the profile was last used. Knows nothing about which world is loaded; see
  * {@link ServerProfileStore}.
  */
 final class ServerProfileFile {
@@ -30,17 +32,28 @@ final class ServerProfileFile {
 
 	/** One profile as written to the file; schematic is left out when unset. */
 	record SavedProfile(int minX, int minZ, int maxX, int maxZ, String dimension, String createdAt,
-			boolean watch, String schematic) {
+			boolean watch, String schematic, String lastUsed) {
 
 		static SavedProfile of(ServerProfile profile) {
 			PeriProfile area = profile.area();
 			return new SavedProfile(area.minX(), area.minZ(), area.maxX(), area.maxZ(),
-					area.dimension(), area.createdAt(), profile.watch(), profile.schematic());
+					area.dimension(), area.createdAt(), profile.watch(), profile.schematic(),
+					profile.lastUsed().toString());
 		}
 
-		ServerProfile toProfile(String name) {
+		/** A missing or unreadable lastUsed counts as today, so no profile expires by surprise. */
+		ServerProfile toProfile(String name, LocalDate today) {
+			LocalDate used = today;
+			if (lastUsed != null) {
+				try {
+					used = LocalDate.parse(lastUsed);
+				} catch (DateTimeParseException e) {
+					PeriScan.LOGGER.warn("PeriScan: server profile '{}' has an invalid lastUsed '{}'; using today",
+							name, lastUsed);
+				}
+			}
 			return new ServerProfile(new PeriProfile(name, minX, minZ, maxX, maxZ, dimension, createdAt),
-					watch, schematic);
+					watch, schematic, used);
 		}
 	}
 
@@ -61,12 +74,12 @@ final class ServerProfileFile {
 	 * aside to {@code <name>.broken} so the next save does not overwrite it; if
 	 * even that fails, the returned data is not writable.
 	 */
-	static Data read(Path file) {
+	static Data read(Path file, LocalDate today) {
 		if (!Files.exists(file)) {
 			return new Data();
 		}
 		try {
-			return fromJson(file, JsonParser.parseString(Files.readString(file)).getAsJsonObject());
+			return fromJson(file, JsonParser.parseString(Files.readString(file)).getAsJsonObject(), today);
 		} catch (Exception e) {
 			return recoverFromBrokenFile(file, e);
 		}
@@ -90,7 +103,7 @@ final class ServerProfileFile {
 		}
 	}
 
-	private static Data fromJson(Path file, JsonObject root) {
+	private static Data fromJson(Path file, JsonObject root, LocalDate today) {
 		Data data = new Data();
 		int version = root.has("version") ? root.get("version").getAsInt() : FORMAT_VERSION;
 		if (version > FORMAT_VERSION) {
@@ -103,7 +116,7 @@ final class ServerProfileFile {
 		for (Map.Entry<String, JsonElement> entry : profiles.entrySet()) {
 			if (ServerProfile.isValidName(entry.getKey()) && isValid(entry.getValue())) {
 				SavedProfile saved = GSON.fromJson(entry.getValue(), SavedProfile.class);
-				data.profiles.put(entry.getKey(), saved.toProfile(entry.getKey()));
+				data.profiles.put(entry.getKey(), saved.toProfile(entry.getKey(), today));
 			} else {
 				// Only possible through hand edits; the rest of the file stays usable.
 				PeriScan.LOGGER.warn("PeriScan: skipping invalid server profile '{}': {}",
@@ -125,6 +138,10 @@ final class ServerProfileFile {
 		JsonObject profile = element.getAsJsonObject();
 		JsonElement watch = profile.get("watch");
 		if (watch != null && !(watch.isJsonPrimitive() && watch.getAsJsonPrimitive().isBoolean())) {
+			return false;
+		}
+		JsonElement lastUsed = profile.get("lastUsed");
+		if (lastUsed != null && !lastUsed.isJsonNull() && !ProfileJson.isString(lastUsed)) {
 			return false;
 		}
 		JsonElement schematic = profile.get("schematic");

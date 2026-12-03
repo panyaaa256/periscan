@@ -2,6 +2,7 @@ package com.panyaaa256.periscan;
 
 import com.panyaaa256.periscan.config.PeriScanConfig;
 import com.panyaaa256.periscan.persist.ProfileStore;
+import com.panyaaa256.periscan.persist.ServerProfiles;
 import com.panyaaa256.periscan.render.HighlightRenderer;
 import com.panyaaa256.periscan.scan.ScanManager;
 import net.fabricmc.api.ClientModInitializer;
@@ -25,6 +26,7 @@ public class PeriScanClient implements ClientModInitializer {
 		ScanManager.INSTANCE.init();
 		HighlightRenderer.init();
 		ProfileStore.init();
+		ServerProfiles.init();
 
 		// Screens cannot be opened directly from a command (the chat screen closes
 		// afterwards and would override it), so open scheduled screens next tick.

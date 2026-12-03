@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.panyaaa256.periscan.PeriScan;
 import com.panyaaa256.periscan.persist.SafeFiles;
 import com.panyaaa256.periscan.server.hook.HookConfig;
+import com.panyaaa256.periscan.server.profile.ProfileSettings;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -18,8 +19,9 @@ import java.util.List;
 
 /**
  * The server's settings, {@code config/periscan-server.json}: the language of
- * its messages, and the webhooks and tasks of the watching (see
- * {@link HookConfig}). Written by the server's admin; PeriScan only creates it
+ * its messages, the webhooks and tasks of the watching (see
+ * {@link HookConfig}), and the permissions and expiry of the profiles (see
+ * {@link ProfileSettings}). Written by the server's admin; PeriScan only creates it
  * from a template when it is missing, and reads it when the server starts and
  * on {@code /periserver reload}.
  */
@@ -28,6 +30,7 @@ public final class ServerConfig {
 
 	private static String language = ServerLang.DEFAULT_LANGUAGE;
 	private static HookConfig hooks = HookConfig.DEFAULT;
+	private static ProfileSettings profiles = ProfileSettings.DEFAULT;
 	private static boolean loadedOnce;
 
 	private ServerConfig() {
@@ -45,6 +48,11 @@ public final class ServerConfig {
 	/** The watching settings in use. */
 	public static HookConfig hooks() {
 		return hooks;
+	}
+
+	/** The permissions and expiry of the server's profiles. */
+	public static ProfileSettings profiles() {
+		return profiles;
 	}
 
 	/** The outcome of a load: whether the file was read, and what was skipped in it. */
@@ -76,6 +84,7 @@ public final class ServerConfig {
 		language = lang != null && lang.isJsonPrimitive() ? lang.getAsString() : ServerLang.DEFAULT_LANGUAGE;
 		ServerLang.load(language);
 		hooks = HookConfig.parse(root, warnings::add);
+		profiles = ProfileSettings.parse(root, warnings::add);
 		loadedOnce = true;
 		for (String warning : warnings) {
 			PeriScan.LOGGER.warn("PeriScan: {}: {}", file.getFileName(), warning);

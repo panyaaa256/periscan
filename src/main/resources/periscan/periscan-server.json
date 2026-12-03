@@ -1,6 +1,13 @@
 {
 	"enabled": true,
 	"language": "en_us",
+	"permissions": {
+		"sync": 0,
+		"manage": 2
+	},
+	"profiles": {
+		"expire_after_days": 20
+	},
 	"webhooks": {
 		"discord": {
 			"url": ""

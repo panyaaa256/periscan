@@ -396,7 +396,7 @@ A key PeriScan does not know is reported when the file is read, so a misspelt ke
 |---|---|
 | `{ "log": {} }` | Writes the message to the server log and to the chat of the operators online (`permissions.manage` level or higher) |
 | `{ "command": "..." }` | Runs the command with the server's (console) permissions. No leading `/` needed. When the command fails (or does not exist), `on_error` runs |
-| `{ "wait_ticks": 200 }` | Waits that many ticks before the next action, e.g. after a command starts a backup that runs in the background |
+| `{ "wait_ticks": 200 }` | Waits that many ticks before the next action, e.g. after a command starts a backup that runs in the background. If the profile stops being watched, or `enabled` is set to `false`, while it waits, the rest of the task does not run |
 | `{ "webhook": "name" }` | Posts the message to the webhook of that name in `webhooks` |
 
 `log` and `webhook` take a `"message"` to change the message: a key of the language files (its English text is used), or the text itself. Without one, they use the scene's own message. These messages are always in English.

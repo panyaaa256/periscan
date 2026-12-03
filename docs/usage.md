@@ -49,6 +49,17 @@ A profile belongs to the dimension where you ran `/peri add`. You can only scan 
 
 Profiles are saved per world (per server in multiplayer). `/peri list` lists the profiles you registered.
 
+#### Sharing with the server
+
+When the server also has PeriScan (Minecraft 1.21.9 and newer), `/peri add` saves the profile on the server too. Other players bring a server profile into their game with `/peri download <name>`.
+
+- If the server already has a profile of that name, the profile is only added in your game, with a yellow warning.
+- If your game already has a profile of that name, `/peri download` fails.
+- `/peri list` shows your profiles and the server's in separate sections. The server's section also shows whether each is watched and its schematic.
+- `/peri remove` only removes the profile from your game. Server profiles that go unused for some days (20 by default) are removed by themselves, except those watched or given a schematic.
+
+Who can do this is set by `permissions` in the server's config file (everyone by default).
+
 Deleting a profile with `/peri remove <name>` also removes the schematics placed for it.
 
 ## Scanning
@@ -296,7 +307,7 @@ On Minecraft 1.21.9 and newer, when the server has PeriScan, the server can watc
 
 ### Registering the profiles to watch
 
-The profiles the server watches are kept on the server, apart from the profiles of `/peri add`. Register them with `/periserver`, which players with permission level 2 or higher (operators) and the server console can use.
+The profiles the server watches are kept on the server, apart from the profiles of `/peri add`. Register them with `/periserver`, which players with permission level 2 or higher (operators) and the server console can use (set by `permissions.manage` in the config file). Profiles players add with `/peri add` are here too.
 
 ```
 /periserver add <x1> <z1> <x2> <z2> <name> [dimension]
@@ -371,6 +382,9 @@ Example: when TNT has stopped for 30 seconds (600 ticks), post to Discord and ha
 | `enabled` | `false` stops watching every profile |
 | `webhooks` | The webhooks to post to, each with a name |
 | `tasks` | The settings of each scene, and the actions run in order when it happens. They apply to every profile |
+| `permissions.sync` | The permission level needed to save profiles on the server with `/peri add`, see the server section of `/peri list` and use `/peri download`. `0` (everyone) by default |
+| `permissions.manage` | The permission level needed to use `/periserver` and get the `log` messages in chat. `2` (operators) by default |
+| `profiles.expire_after_days` | Days before an unused server profile is removed; `20` by default, `0` keeps them. Adding, downloading, scanning the area and changing it with `/periserver` count as use. Watched profiles and profiles with a schematic are kept |
 
 #### Actions
 
@@ -453,7 +467,8 @@ Once the comparison is done, these counts are placeholders too (`{missing}` and 
 |---|---|
 | `/peri add <x1> <z1> <x2> <z2> <name>` | Registers an area as a profile |
 | `/peri remove <name>` | Deletes a profile, together with the schematics placed for it |
-| `/peri list` | Lists your profiles |
+| `/peri list` | Lists your profiles, and in a separate section the server's when it has PeriScan |
+| `/peri download <name>` | Copies a server profile into your game |
 | `/peri scan start <name>` | Starts scanning a profile's area |
 | `/peri scan clear` | Removes the highlights and stops scanning. The profile is kept |
 | `/peri scan reload` | Rescans the profile you scanned last from scratch |

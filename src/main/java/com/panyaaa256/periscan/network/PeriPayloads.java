@@ -17,6 +17,8 @@ public final class PeriPayloads {
 	private static final int MAX_BLOCK_UPDATES_SIZE = 16 << 20;
 	// Run highlights of the chunks changed in one tick, 8 bytes each.
 	private static final int MAX_FALLING_RUNS_SIZE = 16 << 20;
+	// Every profile of a server, a few hundred bytes each at most.
+	private static final int MAX_PROFILE_SYNC_RESPONSE_SIZE = 4 << 20;
 
 	private PeriPayloads() {
 	}
@@ -31,5 +33,8 @@ public final class PeriPayloads {
 		PayloadTypeRegistry.clientboundPlay().registerLarge(BlockUpdatesPayload.TYPE, BlockUpdatesPayload.CODEC, MAX_BLOCK_UPDATES_SIZE);
 		// The first flush after a scan can cover every chunk of the trench strips.
 		PayloadTypeRegistry.clientboundPlay().registerLarge(FallingRunsPayload.TYPE, FallingRunsPayload.CODEC, MAX_FALLING_RUNS_SIZE);
+		PayloadTypeRegistry.serverboundPlay().register(ProfileSyncRequestPayload.TYPE, ProfileSyncRequestPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().registerLarge(ProfileSyncResponsePayload.TYPE,
+				ProfileSyncResponsePayload.CODEC, MAX_PROFILE_SYNC_RESPONSE_SIZE);
 	}
 }

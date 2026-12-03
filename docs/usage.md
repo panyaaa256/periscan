@@ -381,6 +381,7 @@ Example: when TNT has stopped for 30 seconds, post to Discord and have a bot rig
 | `{ "log": {} }` | Writes the message to the server log and to the chat of the operators online |
 | `{ "command": "..." }` | Runs the command with the server's (console) permissions. No leading `/` needed |
 | `{ "webhook": "name" }` | Posts the message to the webhook of that name in `webhooks` |
+| `{ "verify": "...", ... }` | Compares the world with a Syncmatica schematic and picks the next actions from the result (see "Comparing with a schematic" below) |
 
 `log` and `webhook` take a `"message"` to change the message: a key of the language files, or the text itself. Without one, they use the scene's own message.
 
@@ -394,6 +395,39 @@ Commands and messages can use these placeholders:
 | `{message}` | The scene's own message |
 | `{elapsed}` | `tnt_stopped`: seconds since TNT was last primed. `tnt_resumed`: how many seconds it was stopped |
 | `{count}` `{center}` `{min}` `{max}` | `obsidian_appeared`: the number of obsidian blocks, the obsidian block nearest the middle, and the corners of the group |
+
+#### Comparing with a schematic (verify)
+
+The `verify` action compares the world with a schematic shared through Syncmatica, and picks what to do next from the result. The server needs panyaaa256's Servux ([panyaaa256/servux](https://github.com/panyaaa256/servux), Minecraft 26.2), which does the comparing, with or without players online.
+
+Example: when TNT stops, compare the start side with its schematic. If nothing is extra, have a bot right-click once; otherwise, post to Discord.
+
+```json
+"tnt_stopped": {
+	"after_seconds": 30,
+	"actions": [
+		{
+			"verify": "{schematic}",
+			"when": "extra == 0",
+			"then": [ { "command": "player bot use once" } ],
+			"else": [ { "webhook": "discord", "message": "periscan.task.verify_mismatch" } ],
+			"error": [ { "webhook": "discord", "message": "periscan.task.verify_error" } ]
+		}
+	]
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `verify` | The name of the Syncmatica placement to compare. Usually `{schematic}`, set with `/periserver schematic <name> set <placement>` |
+| `when` | When to pick `then`: comparisons like `extra == 0`, joined with `and`. Without it, the world must match exactly (`mismatches == 0`) |
+| `then` | The actions when the condition holds |
+| `else` | The actions when it does not |
+| `error` | The actions when the comparison could not be done: no schematic set, no such placement, no Servux, chunks that were not loaded, and so on |
+
+Conditions can use `missing`, `extra`, `wrong_block`, `wrong_state`, `wrong` (`wrong_block` plus `wrong_state`) and `mismatches` (all of them), with `==` `!=` `<` `<=` `>` `>=`.
+
+Once the comparison is done, these counts are placeholders too (`{missing}` and so on); when it could not be done, `{error}` says why. Actions after `verify` run once it is done and its `then`, `else` or `error` actions have run.
 
 #### Webhooks
 

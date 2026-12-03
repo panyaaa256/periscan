@@ -381,6 +381,7 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 | `{ "log": {} }` | メッセージをサーバーのログと、オンラインのOPのチャットに出します |
 | `{ "command": "..." }` | コマンドを、サーバー（コンソール）の権限で実行します。先頭の`/`は要りません |
 | `{ "webhook": "名前" }` | メッセージを、`webhooks`のその名前のwebhookに送ります |
+| `{ "verify": "...", ... }` | Syncmaticaの設計図とワールドを比べ、結果で次のアクションを選びます（下の「設計図と比べる」） |
 
 `log`と`webhook`には`"message"`を付けて、メッセージを変えられます。言語ファイルのキーか、そのままの文を書きます。付けなければ、場面ごとの決まったメッセージです。
 
@@ -394,6 +395,39 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 | `{message}` | 場面の決まったメッセージ |
 | `{elapsed}` | `tnt_stopped`: TNTが最後に着火されてからの秒数。`tnt_resumed`: 止まっていた秒数 |
 | `{count}` `{center}` `{min}` `{max}` | `obsidian_appeared`: 黒曜石の数、中心付近の黒曜石の座標、かたまりの範囲の角の座標 |
+
+#### 設計図と比べる（verify）
+
+`verify`アクションは、Syncmaticaで共有している設計図とワールドを比べて、その結果で次の動きを変えます。サーバーに、panyaaa256版のServux（[panyaaa256/servux](https://github.com/panyaaa256/servux)、Minecraft 26.2）が必要です。比べるのはServuxで、プレイヤーがいなくても動きます。
+
+例: TNTが止まったら、スタート側の設計図と比べる。extraが0ならbotに1回右クリックさせ、そうでなければDiscordに知らせる。
+
+```json
+"tnt_stopped": {
+	"after_seconds": 30,
+	"actions": [
+		{
+			"verify": "{schematic}",
+			"when": "extra == 0",
+			"then": [ { "command": "player bot use once" } ],
+			"else": [ { "webhook": "discord", "message": "periscan.task.verify_mismatch" } ],
+			"error": [ { "webhook": "discord", "message": "periscan.task.verify_error" } ]
+		}
+	]
+}
+```
+
+| 項目 | 内容 |
+|---|---|
+| `verify` | 比べるSyncmaticaの配置の名前。ふつうは`{schematic}`（`/periserver schematic <名前> set <配置名>`で設定したもの） |
+| `when` | `then`を選ぶ条件。`extra == 0`のような比較を`and`でつなぎます。省くと「違いが1つもない」（`mismatches == 0`） |
+| `then` | 条件に合ったときのアクション |
+| `else` | 条件に合わなかったときのアクション |
+| `error` | 比べられなかったときのアクション。設計図が未設定、配置が見つからない、Servuxがない、読み込まれていないチャンクがあった、などのときです |
+
+条件で使える数は`missing`、`extra`、`wrong_block`、`wrong_state`、`wrong`（`wrong_block`と`wrong_state`の合計）、`mismatches`（全部の合計）です。比較には`==` `!=` `<` `<=` `>` `>=`が使えます。
+
+比べ終わったあとは、これらの数が変数（`{missing}`など）になります。比べられなかったときは、理由が`{error}`に入ります。`verify`の後ろに書いたアクションは、比べ終わって`then`・`else`・`error`のどれかを実行してから実行されます。
 
 #### webhook
 

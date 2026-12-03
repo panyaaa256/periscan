@@ -14,6 +14,7 @@ import com.panyaaa256.periscan.persist.PeriProfile;
 import com.panyaaa256.periscan.server.profile.ServerProfile;
 import com.panyaaa256.periscan.server.profile.ServerProfileStore;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.DimensionArgument;
 import net.minecraft.locale.Language;
@@ -126,6 +127,11 @@ public final class PeriServerCommand {
 		source.sendSuccess(() -> message, false);
 	}
 
+	/** Not an error: the command did what it was asked, but the user should know this. */
+	private static void warning(CommandSourceStack source, MutableComponent message) {
+		source.sendSuccess(() -> message.withStyle(ChatFormatting.YELLOW), false);
+	}
+
 	private static void failure(CommandSourceStack source, Component message) {
 		source.sendFailure(message);
 	}
@@ -222,7 +228,7 @@ public final class PeriServerCommand {
 			// Allowed, but TNT and obsidian in the overlap fire the tasks of both.
 			for (ServerProfile other : ServerProfileStore.profiles().values()) {
 				if (other.watch() && !other.name().equals(profile.name()) && overlaps(profile.area(), other.area())) {
-					failure(ctx.getSource(), message("periscan.server.msg.watch_overlap",
+					warning(ctx.getSource(), message("periscan.server.msg.watch_overlap",
 							profile.name(), other.name()));
 				}
 			}

@@ -80,6 +80,25 @@ class ObsidianClustersTest {
 	}
 
 	@Test
+	void waitingObsidianConnectedToAReportedClusterIsStillReported() {
+		add(0, 60, 0, 0);
+		assertEquals(1, clusters.poll(5, SETTINGS).size());
+		// A second lake, out of reach of the first, waits to settle...
+		add(6, 60, 0, 10);
+		add(7, 60, 0, 10);
+		// ...when a block within reach of both connects them. That block is next to
+		// the reported obsidian, so only the second lake is reported.
+		add(3, 60, 0, 11);
+		assertTrue(clusters.poll(14, SETTINGS).isEmpty());
+		List<Report> reports = clusters.poll(15, SETTINGS);
+		assertEquals(1, reports.size());
+		assertEquals(2, reports.get(0).count());
+		assertEquals(new BlockPos(6, 60, 0), reports.get(0).min());
+		assertEquals(new BlockPos(7, 60, 0), reports.get(0).max());
+		assertTrue(clusters.poll(40, SETTINGS).isEmpty());
+	}
+
+	@Test
 	void aReportedClusterIsForgottenAfterTheRememberTime() {
 		add(0, 60, 0, 0);
 		clusters.poll(5, SETTINGS);

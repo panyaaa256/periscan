@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.net.URI;
+import java.net.http.HttpRequest;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -107,10 +108,18 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 			JsonElement headersElement = webhook.get("headers");
 			if (headersElement != null && headersElement.isJsonObject()) {
 				for (Map.Entry<String, JsonElement> header : headersElement.getAsJsonObject().entrySet()) {
-					if (isString(header.getValue())) {
-						headers.put(header.getKey(), header.getValue().getAsString());
-					} else {
+					if (!isString(header.getValue())) {
 						warn.accept(where + ".headers." + header.getKey() + " is not a string; skipped");
+						continue;
+					}
+					try {
+						// The HTTP client refuses some headers (Host, Content-Length, ...) and
+						// values with line breaks; find out now rather than on every send.
+						HttpRequest.newBuilder().setHeader(header.getKey(), header.getValue().getAsString());
+						headers.put(header.getKey(), header.getValue().getAsString());
+					} catch (IllegalArgumentException e) {
+						warn.accept(where + ".headers." + header.getKey() + " cannot be sent (" + e.getMessage()
+								+ "); skipped");
 					}
 				}
 			} else if (headersElement != null) {
@@ -142,6 +151,8 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 		try {
 			URI url = URI.create(element.getAsString().strip());
 			if ("https".equalsIgnoreCase(url.getScheme()) || "http".equalsIgnoreCase(url.getScheme())) {
+				// Also refuses what the HTTP client cannot send to, such as a URL without a host.
+				HttpRequest.newBuilder(url);
 				return url;
 			}
 		} catch (IllegalArgumentException ignored) {

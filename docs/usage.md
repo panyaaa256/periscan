@@ -327,7 +327,7 @@ When water reaches a lava pool, obsidian forms all over it within a few seconds.
 
 - Obsidian within `merge_distance` blocks (on every axis) of a group joins it.
 - A group is reported once no obsidian joined it for `settle_ticks` ticks, or `max_wait_ticks` ticks after its first obsidian, if it keeps growing.
-- A reported group is remembered for `remember_ticks` ticks; obsidian forming next to it in that time is not reported.
+- A reported group is remembered for `remember_ticks` ticks; obsidian forming next to it in that time is not reported. A group still waiting is reported even if obsidian forming between them connects it to a reported group.
 
 Only obsidian made from a lava source touching water counts. Obsidian placed by players or moved by pistons does not, nor do cobblestone, stone and basalt.
 
@@ -390,7 +390,7 @@ Commands and messages can use these placeholders:
 | `{schematic}` | The profile's schematic (the Syncmatica placement name or UUID set with `/periserver schematic`) |
 | `{dimension}` | The profile's dimension |
 | `{message}` | The scene's own message |
-| `{elapsed}` | `tnt_stopped`: seconds since TNT was last primed. `tnt_resumed`: how many seconds it was stopped |
+| `{elapsed}` | `tnt_stopped`: seconds since TNT was last primed. `tnt_resumed`: how many seconds it was stopped. Rounded up |
 | `{elapsed_ticks}` | `{elapsed}` in ticks |
 | `{count}` `{center}` `{min}` `{max}` | `obsidian_appeared`: the number of obsidian blocks, the obsidian block nearest the middle, and the corners of the group |
 

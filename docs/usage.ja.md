@@ -327,7 +327,7 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 
 - できた黒曜石から`merge_distance`ブロック以内（縦横高さそれぞれ）にかたまりがあれば、そのかたまりに加えます。
 - かたまりに`settle_ticks`tick新しい黒曜石が加わらなければ、そこで知らせます。広がり続けていても、最初の黒曜石から`max_wait_ticks`tickたったら知らせます。
-- 知らせたかたまりは`remember_ticks`tick覚えておき、その近くでできた黒曜石は知らせません。
+- 知らせたかたまりは`remember_ticks`tick覚えておき、その近くでできた黒曜石は知らせません。まだ知らせていないかたまりは、間にできた黒曜石で知らせたかたまりとつながっても知らせます。
 
 数えるのは、溶岩の水源が水に触れてできた黒曜石だけです。プレイヤーが置いた黒曜石、ピストンで動いた黒曜石、丸石・石・玄武岩は数えません。
 
@@ -390,7 +390,7 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 | `{schematic}` | プロファイルの設計図（`/periserver schematic`で設定したSyncmaticaの配置名かUUID） |
 | `{dimension}` | プロファイルのディメンション |
 | `{message}` | 場面の決まったメッセージ |
-| `{elapsed}` | `tnt_stopped`: TNTが最後に着火されてからの秒数。`tnt_resumed`: 止まっていた秒数 |
+| `{elapsed}` | `tnt_stopped`: TNTが最後に着火されてからの秒数。`tnt_resumed`: 止まっていた秒数。小数点以下は切り上げます |
 | `{elapsed_ticks}` | `{elapsed}`のtick数 |
 | `{count}` `{center}` `{min}` `{max}` | `obsidian_appeared`: 黒曜石の数、中心付近の黒曜石の座標、かたまりの範囲の角の座標 |
 

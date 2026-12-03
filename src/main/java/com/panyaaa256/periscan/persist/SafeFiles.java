@@ -1,5 +1,7 @@
 package com.panyaaa256.periscan.persist;
 
+import com.panyaaa256.periscan.PeriScan;
+
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
@@ -63,7 +65,12 @@ public final class SafeFiles {
 		} catch (FileAlreadyExistsException e) {
 			return false;
 		} finally {
-			Files.deleteIfExists(temp);
+			// The result stands even if the leftover temporary file cannot be removed.
+			try {
+				Files.deleteIfExists(temp);
+			} catch (IOException e) {
+				PeriScan.LOGGER.warn("PeriScan: could not delete {}: {}", temp, e.toString());
+			}
 		}
 	}
 

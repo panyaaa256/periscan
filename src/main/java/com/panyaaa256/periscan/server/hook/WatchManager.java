@@ -155,9 +155,9 @@ public final class WatchManager {
 		}
 	}
 
-	/** {elapsed} in seconds (at 20 ticks a second) and {elapsed_ticks}. */
+	/** {elapsed} in seconds (at 20 ticks a second, rounded up so it is never 0) and {elapsed_ticks}. */
 	private static Map<String, String> elapsed(long ticks) {
-		return Map.of("elapsed", Long.toString(ticks / 20), "elapsed_ticks", Long.toString(ticks));
+		return Map.of("elapsed", Long.toString(Math.ceilDiv(ticks, 20L)), "elapsed_ticks", Long.toString(ticks));
 	}
 
 	private static String format(BlockPos pos) {

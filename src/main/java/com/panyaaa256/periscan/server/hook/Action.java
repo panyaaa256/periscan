@@ -11,12 +11,19 @@ public sealed interface Action {
 	record Log(String message) implements Action {
 	}
 
-	/** Runs a command with the server's own (console) permissions; no leading '/' needed. */
+	/**
+	 * Runs a command with the server's own (console) permissions; no leading '/'
+	 * needed. A command that fails (or does not exist) runs on_error.
+	 */
 	record Command(String command) implements Action {
 	}
 
 	/** Sends the message to a webhook of the config, by name. */
 	record SendWebhook(String webhook, String message) implements Action {
+	}
+
+	/** Waits the ticks before the next action, e.g. for a backup started by a command. */
+	record Wait(int ticks) implements Action {
 	}
 
 	/**

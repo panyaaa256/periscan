@@ -386,14 +386,16 @@ Example: when TNT has stopped for 30 seconds (600 ticks), post to Discord and ha
 | `tasks` | The settings of each scene, and the actions run in order when it happens. They apply to every profile |
 | `permissions.sync` | The permission level needed to save profiles on the server with `/peri add`, see the server section of `/peri list` and use `/peri download`. `0` (everyone) by default |
 | `permissions.manage` | The permission level needed to use `/periserver` and get the `log` messages in chat. `2` (operators) by default |
+| `profiles.max_count` | The most profiles `/peri add` can save on the server; `100` by default, `0` for no limit. Past it, profiles are only added in the player's game. `/periserver add` is not limited |
 | `profiles.expire_after_days` | Days before an unused server profile is removed; `20` by default, `0` keeps them. Adding, downloading, scanning the area and changing it with `/periserver` count as use. Watched profiles and profiles with a schematic are kept |
 
 #### Actions
 
 | Action | What it does |
 |---|---|
-| `{ "log": {} }` | Writes the message to the server log and to the chat of the operators online |
-| `{ "command": "..." }` | Runs the command with the server's (console) permissions. No leading `/` needed |
+| `{ "log": {} }` | Writes the message to the server log and to the chat of the operators online (`permissions.manage` level or higher) |
+| `{ "command": "..." }` | Runs the command with the server's (console) permissions. No leading `/` needed. When the command fails (or does not exist), `on_error` runs |
+| `{ "wait_ticks": 200 }` | Waits that many ticks before the next action, e.g. after a command starts a backup that runs in the background |
 | `{ "webhook": "name" }` | Posts the message to the webhook of that name in `webhooks` |
 | `{ "verify": "...", ... }` | Compares the world with a Syncmatica schematic and picks the next actions from the result (see "Comparing with a schematic" below) |
 
@@ -441,7 +443,7 @@ Example: when TNT stops, compare the start side with its schematic. If nothing i
 
 Conditions can use `missing`, `extra`, `wrong_block`, `wrong_state`, `wrong` (`wrong_block` plus `wrong_state`) and `mismatches` (all of them), with `==` `!=` `<` `<=` `>` `>=`.
 
-Once the comparison is done, these counts are placeholders too (`{missing}` and so on); when it could not be done, `{error}` says why. Actions after `verify` run once it is done and its `then`, `else` or `error` actions have run.
+Once the comparison is done, these counts are placeholders too (`{missing}` and so on); when it could not be done, `{error}` says why and the counts it did not get are blank. Actions after `verify` run once it is done and its `then`, `else` or `error` actions have run.
 
 #### Reporting errors (on_error)
 
@@ -451,7 +453,8 @@ Once the comparison is done, these counts are placeholders too (`{missing}` and 
 "on_error": [ { "log": {} }, { "webhook": "discord" } ]
 ```
 
-- It runs when a `verify` without its own `error` could not compare, when a webhook could not be sent (or answered other than 2xx), and when an action fails.
+- Be careful with `{error}` in commands: `say`, for one, expands an `@e[...]` of a failed command quoted in `{error}`.
+- It runs when a `verify` without its own `error` could not compare, when a command fails, when a webhook could not be sent (or answered other than 2xx), and when an action fails.
 - The placeholders are the scene's, plus `{error}`, which says what happened. `{message}` and `{title}` become the error's (`periscan.task.error`).
 - `on_error` cannot `verify`. When `on_error` itself fails, that is only logged; it does not run `on_error` again.
 

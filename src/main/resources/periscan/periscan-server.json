@@ -6,7 +6,8 @@
 		"manage": 2
 	},
 	"profiles": {
-		"expire_after_days": 20
+		"expire_after_days": 20,
+		"max_count": 100
 	},
 	"webhooks": {
 		"discord": {

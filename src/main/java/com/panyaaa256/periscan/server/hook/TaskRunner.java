@@ -5,12 +5,16 @@ import com.panyaaa256.periscan.compat.CommandCompat;
 import com.panyaaa256.periscan.server.ServerConfig;
 import com.panyaaa256.periscan.server.ServerLang;
 import com.panyaaa256.periscan.server.profile.ServerProfile;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +26,7 @@ import java.util.UUID;
  * <p>
  * A verify takes a while: the actions after it, and the branch it picks, run
  * when Servux has finished, ticks later. The verify counts are then
- * placeholders too.
+ * placeholders too. A wait_ticks likewise holds the actions after it.
  * <p>
  * When something goes wrong (see {@link HookConfig#onError}), the config's
  * on_error actions run with the same placeholders plus {error}; the message
@@ -31,6 +35,13 @@ import java.util.UUID;
 public final class TaskRunner {
 	// The message of on_error; ".title" is its title.
 	private static final String ERROR_KEY = "periscan.task.error";
+
+	/** Actions held by a wait_ticks, run at the end of the server tick they are due. */
+	private record Waiting(long dueTick, Runnable then) {
+	}
+
+	// Only touched on the server thread.
+	private static final List<Waiting> WAITING = new ArrayList<>();
 
 	private final MinecraftServer server;
 	private final ServerProfile profile;
@@ -75,6 +86,21 @@ public final class TaskRunner {
 		handlingError = true;
 	}
 
+	public static void init() {
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			if (WAITING.isEmpty()) {
+				return;
+			}
+			long tick = server.getTickCount();
+			// Copied first: what runs may wait again, adding to WAITING.
+			List<Waiting> due = WAITING.stream().filter(w -> w.dueTick() <= tick).toList();
+			WAITING.removeAll(due);
+			due.forEach(w -> w.then().run());
+		});
+		// Waiting tasks do not survive the server.
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> WAITING.clear());
+	}
+
 	/**
 	 * @param sceneVars the placeholders particular to the scene, e.g. {elapsed} or {count}
 	 */
@@ -91,18 +117,22 @@ public final class TaskRunner {
 	private void runFrom(List<Action> actions, int index, Runnable done) {
 		for (int i = index; i < actions.size(); i++) {
 			Action action = actions.get(i);
+			int next = i + 1;
 			if (action instanceof Action.Verify verify) {
-				int next = i + 1;
 				verify(verify, () -> runFrom(actions, next, done));
+				return;
+			}
+			if (action instanceof Action.Wait wait) {
+				WAITING.add(new Waiting(server.getTickCount() + wait.ticks(), () -> runFrom(actions, next, done)));
 				return;
 			}
 			try {
 				switch (action) {
 					case Action.Log log -> log(message(log.message()));
-					case Action.Command command -> server.getCommands().performPrefixedCommand(
-							server.createCommandSourceStack(), Template.fill(command.command(), vars));
+					case Action.Command command -> runCommand(Template.fill(command.command(), vars));
 					case Action.SendWebhook send -> sendWebhook(send, message(send.message()));
 					case Action.Verify ignored -> throw new AssertionError();
+					case Action.Wait ignored -> throw new AssertionError();
 				}
 			} catch (RuntimeException e) {
 				// One failing action must not stop the others, nor the server tick.
@@ -112,6 +142,22 @@ public final class TaskRunner {
 			}
 		}
 		done.run();
+	}
+
+	/**
+	 * Runs the command as the console, reporting a failure to on_error: a
+	 * command that fails, or that is unknown or invalid and so never runs.
+	 */
+	private void runCommand(String command) {
+		boolean[] succeeded = new boolean[1];
+		CommandSourceStack source = server.createCommandSourceStack()
+				// Called for every execution, e.g. once per entity of "execute as".
+				.withCallback((success, result) -> succeeded[0] |= success);
+		// Runs at once: tasks run at the end of the tick, outside other commands.
+		server.getCommands().performPrefixedCommand(source, command);
+		if (!succeeded[0]) {
+			reportError("the command failed: /" + command);
+		}
 	}
 
 	private void verify(Action.Verify verify, Runnable then) {
@@ -125,6 +171,10 @@ public final class TaskRunner {
 	}
 
 	private void verified(Action.Verify verify, ServuxVerify.Outcome outcome, Runnable then) {
+		if (outcome.error() != null) {
+			// The counts it has not got are blank rather than left as "{missing}" in the messages.
+			VerifyCondition.COUNTS.forEach(name -> vars.put(name, ""));
+		}
 		outcome.counts().forEach((name, count) -> vars.put(name, Integer.toString(count)));
 		List<Action> branch;
 		if (outcome.error() != null) {

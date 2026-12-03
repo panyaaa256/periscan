@@ -425,8 +425,7 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 			"verify": "{schematic}",
 			"when": "extra == 0",
 			"then": [ { "command": "player bot use once" } ],
-			"else": [ { "webhook": "discord", "message": "periscan.task.verify_mismatch" } ],
-			"error": [ { "webhook": "discord", "message": "periscan.task.verify_error" } ]
+			"else": [ { "webhook": "discord", "message": "periscan.task.verify_mismatch" } ]
 		}
 	]
 }
@@ -438,11 +437,23 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 | `when` | `then`を選ぶ条件。`extra == 0`のような比較を`and`でつなぎます。省くと「違いが1つもない」（`mismatches == 0`） |
 | `then` | 条件に合ったときのアクション |
 | `else` | 条件に合わなかったときのアクション |
-| `error` | 比べられなかったときのアクション。設計図が未設定、配置が見つからない、Servuxがない、読み込まれていないチャンクがあった、などのときです |
+| `error` | 比べられなかったときのアクション。設計図が未設定、配置が見つからない、Servuxがない、読み込まれていないチャンクがあった、などのときです。省くと、設定ファイルの`on_error`が実行されます。`[]`にすると何もしません |
 
 条件で使える数は`missing`、`extra`、`wrong_block`、`wrong_state`、`wrong`（`wrong_block`と`wrong_state`の合計）、`mismatches`（全部の合計）です。比較には`==` `!=` `<` `<=` `>` `>=`が使えます。
 
 比べ終わったあとは、これらの数が変数（`{missing}`など）になります。比べられなかったときは、理由が`{error}`に入ります。`verify`の後ろに書いたアクションは、比べ終わって`then`・`else`・`error`のどれかを実行してから実行されます。
+
+#### エラーを知らせる（on_error）
+
+設定ファイルの一番上に`on_error`を書くと、タスクがうまくいかなかったときにそのアクションを実行します。どの場面・どのプロファイルでも共通です。
+
+```json
+"on_error": [ { "log": {} }, { "webhook": "discord" } ]
+```
+
+- 実行されるのは、`error`を書いていない`verify`が比べられなかったとき、webhookを送れなかった（または2xx以外が返った）とき、アクションが失敗したときです。
+- 変数は場面のものと同じで、`{error}`に何が起きたかが入ります。`{message}`と`{title}`はエラー用のメッセージ（`periscan.task.error`）になります。
+- `on_error`の中では`verify`は使えません。`on_error`自体の失敗はログに出るだけで、もう一度`on_error`が動くことはありません。
 
 #### webhook
 

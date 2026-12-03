@@ -23,8 +23,15 @@ import java.util.UUID;
  * A verify takes a while: the actions after it, and the branch it picks, run
  * when Servux has finished, ticks later. The verify counts are then
  * placeholders too.
+ * <p>
+ * When something goes wrong (see {@link HookConfig#onError}), the config's
+ * on_error actions run with the same placeholders plus {error}; the message
+ * and title become those of an error.
  */
 public final class TaskRunner {
+	// The message of on_error; ".title" is its title.
+	private static final String ERROR_KEY = "periscan.task.error";
+
 	private final MinecraftServer server;
 	private final ServerProfile profile;
 	private final Scene scene;
@@ -33,6 +40,8 @@ public final class TaskRunner {
 	private final HookConfig config;
 	private final Map<String, String> vars;
 	private final String sceneMessage;
+	// True while running on_error: its own failures are only logged.
+	private final boolean handlingError;
 
 	private TaskRunner(MinecraftServer server, ServerProfile profile, Scene scene, HookConfig config,
 			Map<String, String> sceneVars) {
@@ -49,6 +58,21 @@ public final class TaskRunner {
 		vars.put("title", Template.fill(ServerLang.template(scene.titleKey()), vars));
 		sceneMessage = Template.fill(ServerLang.template(scene.messageKey()), vars);
 		vars.put("message", sceneMessage);
+		handlingError = false;
+	}
+
+	/** The runner of on_error for the failure of {@code failed}. */
+	private TaskRunner(TaskRunner failed, String error) {
+		server = failed.server;
+		profile = failed.profile;
+		scene = failed.scene;
+		config = failed.config;
+		vars = new HashMap<>(failed.vars);
+		vars.put("error", error);
+		vars.put("title", Template.fill(ServerLang.template(ERROR_KEY + ".title"), vars));
+		sceneMessage = Template.fill(ServerLang.template(ERROR_KEY), vars);
+		vars.put("message", sceneMessage);
+		handlingError = true;
 	}
 
 	/**
@@ -84,6 +108,7 @@ public final class TaskRunner {
 				// One failing action must not stop the others, nor the server tick.
 				PeriScan.LOGGER.error("PeriScan: the {} task of profile '{}' failed at {}", scene.id(), profile.name(),
 						action, e);
+				reportError(action + " failed: " + e);
 			}
 		}
 		done.run();
@@ -106,7 +131,12 @@ public final class TaskRunner {
 			vars.put("error", outcome.error());
 			PeriScan.LOGGER.warn("PeriScan: could not verify the schematic of profile '{}': {}", profile.name(),
 					outcome.error());
-			branch = verify.error();
+			if (verify.error() != null) {
+				branch = verify.error();
+			} else {
+				reportError("could not verify " + vars.get("schematic") + ": " + outcome.error());
+				branch = List.of();
+			}
 		} else {
 			branch = verify.when().test(outcome.counts()) ? verify.then() : verify.otherwise();
 		}
@@ -145,6 +175,15 @@ public final class TaskRunner {
 		}
 		Map<String, String> withMessage = new HashMap<>(vars);
 		withMessage.put("message", message);
-		WebhookSender.send(webhook, withMessage);
+		WebhookSender.send(webhook, withMessage, error -> server.execute(() -> reportError(error)));
+	}
+
+	/** Runs on_error for the failure; failures of on_error itself are only logged. */
+	private void reportError(String error) {
+		if (handlingError || config.onError().isEmpty()) {
+			return;
+		}
+		new TaskRunner(this, error).runFrom(config.onError(), 0, () -> {
+		});
 	}
 }

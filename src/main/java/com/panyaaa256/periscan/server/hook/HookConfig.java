@@ -19,9 +19,13 @@ import java.util.function.Consumer;
  * warning, and the rest of the config still applies.
  *
  * @param tntStoppedTicks how long without TNT counts as stopped (after_ticks of tnt_stopped)
+ * @param onError         run when a task goes wrong: a verify without its own
+ *                        "error" actions fails, a webhook is not delivered or
+ *                        an action throws. Never verifies, and its own failures
+ *                        are only logged.
  */
 public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Scene, List<Action>> tasks,
-		int tntStoppedTicks, ObsidianClusters.Settings obsidian) {
+		int tntStoppedTicks, ObsidianClusters.Settings obsidian, List<Action> onError) {
 	/** 30 seconds at 20 ticks a second: long enough to also cover the eater's return trip. */
 	public static final int DEFAULT_TNT_STOPPED_TICKS = 600;
 	// The longest time setting: a day of game ticks.
@@ -29,7 +33,7 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 
 	/** The config of a server without a config file: watching on, no tasks. */
 	public static final HookConfig DEFAULT = new HookConfig(true, Map.of(), Map.of(),
-			DEFAULT_TNT_STOPPED_TICKS, ObsidianClusters.Settings.DEFAULT);
+			DEFAULT_TNT_STOPPED_TICKS, ObsidianClusters.Settings.DEFAULT, List.of());
 
 	/** The actions of the scene, empty when it has no task. */
 	public List<Action> actions(Scene scene) {
@@ -81,7 +85,22 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 				}
 			}
 		}
-		return new HookConfig(enabled, Map.copyOf(webhooks), Map.copyOf(tasks), tntStoppedTicks, obsidian);
+		return new HookConfig(enabled, Map.copyOf(webhooks), Map.copyOf(tasks), tntStoppedTicks, obsidian,
+				parseOnError(root.get("on_error"), webhooks, warn));
+	}
+
+	/** The on_error actions; a verify there could fail again, so it is skipped. */
+	private static List<Action> parseOnError(JsonElement element, Map<String, Webhook> webhooks, Consumer<String> warn) {
+		List<Action> actions = new ArrayList<>();
+		List<Action> parsed = parseActions(element, "on_error", webhooks, warn);
+		for (int i = 0; i < parsed.size(); i++) {
+			if (parsed.get(i) instanceof Action.Verify) {
+				warn.accept("on_error cannot verify; its verify action was skipped");
+			} else {
+				actions.add(parsed.get(i));
+			}
+		}
+		return List.copyOf(actions);
 	}
 
 	private static Map<String, Webhook> parseWebhooks(JsonElement element, Consumer<String> warn) {
@@ -244,7 +263,8 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 		return new Action.Verify(placement.getAsString().strip(), when,
 				parseActions(action.get("then"), at + ".then", webhooks, warn),
 				parseActions(action.get("else"), at + ".else", webhooks, warn),
-				parseActions(action.get("error"), at + ".error", webhooks, warn));
+				// Without "error", a failure runs on_error; an empty list runs nothing.
+				action.has("error") ? parseActions(action.get("error"), at + ".error", webhooks, warn) : null);
 	}
 
 		private static int ticks(JsonObject task, String key, int fallback, int min, String where, Consumer<String> warn) {

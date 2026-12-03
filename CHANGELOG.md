@@ -1,6 +1,7 @@
 The server can now watch your perimeters while you are away: when TNT stops being primed, starts again, or obsidian forms from lava and water, it runs what you set up in its config, such as posting to Discord or running a command. On Minecraft 1.21.9 and newer, update PeriScan on the server and in your game together.
 
 ### Added
+- Add `on_error` to `config/periscan-server.json`: actions run when a task goes wrong, such as a `verify` without its own `error` actions failing or a webhook not being delivered, with `{error}` saying what happened
 - `/peri add` also saves the profile on the server when it has PeriScan, and `/peri download <name>` copies a server profile into your game. `/peri list` shows both in separate sections. Server profiles unused for 20 days are removed, except watched ones and ones with a schematic
 - Add `permissions` (`sync`, `manage`) and `profiles.expire_after_days` to `config/periscan-server.json`
 - Add `/periserver` for operators and the server console, to keep profiles on the server (saved in the world folder) and choose which ones the server watches. New profiles are not watched until `/periserver watch <name> on`

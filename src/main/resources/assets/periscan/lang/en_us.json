@@ -156,5 +156,7 @@
 	"periscan.task.obsidian_appeared": "{profile}: {count} obsidian formed around {center}",
 	"periscan.task.obsidian_appeared.title": "Obsidian formed",
 	"periscan.task.verify_mismatch": "{profile}: {schematic} does not match: missing {missing}, extra {extra}, wrong {wrong}",
+	"periscan.task.error": "{profile}: {scene} went wrong: {error}",
+	"periscan.task.error.title": "PeriScan error",
 	"periscan.task.verify_error": "{profile}: could not verify {schematic}: {error}"
 }

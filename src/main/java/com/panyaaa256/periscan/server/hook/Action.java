@@ -27,7 +27,9 @@ public sealed interface Action {
 	 * @param then      run when the condition holds
 	 * @param otherwise run when it does not ("else" in the config)
 	 * @param error     run when the verify could not be done or did not see the
-	 *                  whole placement (unloaded or ungenerated chunks)
+	 *                  whole placement (unloaded or ungenerated chunks); null
+	 *                  when the config has no "error", which then runs the
+	 *                  config's on_error actions instead
 	 */
 	record Verify(String placement, VerifyCondition when, List<Action> then, List<Action> otherwise,
 			List<Action> error) implements Action {

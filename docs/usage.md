@@ -11,6 +11,7 @@ PeriScan finds the blocks within a given area that keep a World Eater or trenche
 - [Showing and hiding highlights](#showing-and-hiding-highlights)
 - [Settings](#settings)
 - [Placing schematics](#placing-schematics)
+- [Watching on the server](#watching-on-the-server)
 - [Commands](#commands)
 - [Troubleshooting](#troubleshooting)
 
@@ -289,6 +290,128 @@ Placing again for the same profile replaces what was placed before. If any file 
 
 Placements keep pointing at the copies in the schematic profile. So after removing a schematic or deleting a schematic profile, placements made from it can no longer be loaded in other worlds.
 
+## Watching on the server
+
+On Minecraft 1.21.9 and newer, when the server has PeriScan, the server can watch your areas and do what you set up when something happens, whether anyone is online or not. It is meant for knowing when a World Eater left running has stopped, or when obsidian has formed.
+
+### Registering the profiles to watch
+
+The profiles the server watches are kept on the server, apart from the profiles of `/peri add`. Register them with `/periserver`, which players with permission level 2 or higher (operators) and the server console can use.
+
+```
+/periserver add <x1> <z1> <x2> <z2> <name> [dimension]
+/periserver watch <name> on
+```
+
+Coordinates and names work as for `/peri add`. Without a dimension, the profile is in the dimension the command was run in (the overworld from the console).
+
+A new profile is not watched. Watching runs the commands of the config file, so start it yourself with `/periserver watch <name> on`.
+
+The server's profiles are saved in `<world folder>/periscan/profiles.json`.
+
+### What is watched
+
+| Scene | When |
+|---|---|
+| `tnt_stopped` | No TNT was primed in the area for `after_seconds` seconds |
+| `tnt_resumed` | TNT is primed in the area again, after `tnt_stopped` |
+| `obsidian_appeared` | Obsidian formed in the area from lava and water |
+
+Each scene happens once when the situation starts, not again and again while it lasts.
+
+`tnt_stopped` only happens after some TNT was primed since the server started (or since watching started), so a machine you are not running is never reported as stopped.
+
+#### How obsidian is grouped
+
+When water reaches a lava pool, obsidian forms all over it within a few seconds. PeriScan groups the obsidian formed close together and reports each group once.
+
+- Obsidian within `merge_distance` blocks (on every axis) of a group joins it.
+- A group is reported once no obsidian joined it for `settle_seconds` seconds, or `max_wait_seconds` seconds after its first obsidian, if it keeps growing.
+- A reported group is remembered for `remember_seconds` seconds; obsidian forming next to it in that time is not reported.
+
+Only obsidian made from a lava source touching water counts. Obsidian placed by players or moved by pistons does not, nor do cobblestone, stone and basalt.
+
+### The config file
+
+What happens is set in the server's `config/periscan-server.json`. If it is missing, the server creates it from a template when it starts. After editing it, `/periserver reload` reads it again; anything that had to be skipped is listed in the chat and the server log.
+
+Example: when TNT has stopped for 30 seconds, post to Discord and have a bot right-click once.
+
+```json
+{
+	"enabled": true,
+	"webhooks": {
+		"discord": { "url": "https://discord.com/api/webhooks/..." }
+	},
+	"tasks": {
+		"tnt_stopped": {
+			"after_seconds": 30,
+			"actions": [
+				{ "log": {} },
+				{ "webhook": "discord" },
+				{ "command": "player bot use once" }
+			]
+		},
+		"tnt_resumed": {
+			"actions": [ { "log": {} } ]
+		},
+		"obsidian_appeared": {
+			"merge_distance": 3,
+			"settle_seconds": 5,
+			"max_wait_seconds": 30,
+			"remember_seconds": 60,
+			"actions": [ { "log": {} }, { "webhook": "discord" } ]
+		}
+	}
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `enabled` | `false` stops watching every profile |
+| `webhooks` | The webhooks to post to, each with a name |
+| `tasks` | The settings of each scene, and the actions run in order when it happens. They apply to every profile |
+
+#### Actions
+
+| Action | What it does |
+|---|---|
+| `{ "log": {} }` | Writes the message to the server log and to the chat of the operators online |
+| `{ "command": "..." }` | Runs the command with the server's (console) permissions. No leading `/` needed |
+| `{ "webhook": "name" }` | Posts the message to the webhook of that name in `webhooks` |
+
+`log` and `webhook` take a `"message"` to change the message: a key of the language files (its English text is used), or the text itself. Without one, they use the scene's own message. These messages are always in English.
+
+Commands and messages can use these placeholders:
+
+| Placeholder | Value |
+|---|---|
+| `{profile}` | The profile's name |
+| `{schematic}` | The profile's schematic (the Syncmatica placement set with `/periserver schematic`) |
+| `{dimension}` | The profile's dimension |
+| `{message}` | The scene's own message |
+| `{elapsed}` | `tnt_stopped`: seconds since TNT was last primed. `tnt_resumed`: how many seconds it was stopped |
+| `{count}` `{center}` `{min}` `{max}` | `obsidian_appeared`: the number of obsidian blocks, the obsidian block nearest the middle, and the corners of the group |
+
+#### Webhooks
+
+`url` is where to post; a webhook with an empty `url` is not posted to. What is sent depends on `body`:
+
+| `body` | What is sent |
+|---|---|
+| left out | A Discord embed: the message as its text, the scene as its title |
+| a JSON object | That JSON, with the placeholders in its strings filled (Slack and the like) |
+| a string | That text, with its placeholders filled, as plain text (ntfy and the like) |
+
+`headers` adds request headers.
+
+```json
+"webhooks": {
+	"slack": { "url": "https://hooks.slack.com/services/...", "body": { "text": "{message}" } },
+	"ntfy": { "url": "https://ntfy.sh/...", "body": "{message}", "headers": { "Title": "PeriScan" } }
+}
+```
+
 ## Commands
 
 | Command | What it does |
@@ -307,6 +430,12 @@ Placements keep pointing at the copies in the schematic profile. So after removi
 | `/peri schematic copy <from> <to>` | Copies a schematic profile, together with its schematics, under a new name |
 | `/peri schematic remove <schematic profile>` | Deletes a schematic profile, together with its copies of the schematics |
 | `/peri config` | Opens the settings screen |
+| `/periserver add <x1> <z1> <x2> <z2> <name> [dimension]` | Registers a profile for the server to watch (operators) |
+| `/periserver remove <name>` | Removes a server profile |
+| `/periserver list` | Lists the server profiles, with whether each is watched and its schematic |
+| `/periserver watch <name> on\|off` | Starts or stops watching a profile |
+| `/periserver schematic <name> set <placement>` | Sets the profile's schematic (a Syncmatica placement name); `clear` removes it |
+| `/periserver reload` | Reads `config/periscan-server.json` again |
 
 ## Troubleshooting
 

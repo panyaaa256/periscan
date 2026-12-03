@@ -21,17 +21,20 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
+import java.time.LocalDate;
 import java.util.Map;
 
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
 /**
- * The /periserver command: the profiles the server keeps (add/remove/list),
+ * The /periserver command, for game masters by default (the "manage"
+ * permission of the server config): the profiles the server keeps (add/remove/list),
  * whether the server watches them (watch), the Syncmatica placement their
  * tasks verify (schematic) and reloading the server config (reload).
  * <p>
@@ -78,8 +81,8 @@ public final class PeriServerCommand {
 		// Only the complete forms have an executes(); with fewer arguments
 		// brigadier fails with the vanilla "Unknown or incomplete command" error.
 		dispatcher.register(literal("periserver")
-				// Game masters: watching runs the commands of the server config.
-				.requires(CommandCompat.GAMEMASTERS)
+				// Game masters by default: watching runs the commands of the server config.
+				.requires(source -> CommandCompat.hasLevel(source, ServerConfig.profiles().manageLevel()))
 				.then(literal("add")
 						.then(argument("x1", CHUNK_COORD).suggests(SUGGEST_CHUNK_X)
 								.then(argument("z1", CHUNK_COORD).suggests(SUGGEST_CHUNK_Z)
@@ -173,7 +176,7 @@ public final class PeriServerCommand {
 					area.sideChunksX(), area.sideChunksZ(), PeriProfile.MAX_SIDE_CHUNKS));
 			return 0;
 		}
-		boolean saved = ServerProfileStore.put(new ServerProfile(area, false, null));
+		boolean saved = ServerProfileStore.put(new ServerProfile(area, false, null, LocalDate.now()));
 		PeriScan.LOGGER.info("PeriScan: {} added server profile '{}': chunks ({}, {}) - ({}, {}) in {}",
 				source.getTextName(), name, area.minX(), area.minZ(), area.maxX(), area.maxZ(), area.dimension());
 		success(source, message("periscan.server.msg.profile_added",
@@ -218,7 +221,7 @@ public final class PeriServerCommand {
 		if (profile == null) {
 			return 0;
 		}
-		boolean saved = ServerProfileStore.put(profile.withWatch(enabled));
+		boolean saved = ServerProfileStore.put(profile.withWatch(enabled).withLastUsed(LocalDate.now()));
 		PeriScan.LOGGER.info("PeriScan: {} turned watching of server profile '{}' {}",
 				ctx.getSource().getTextName(), profile.name(), enabled ? "on" : "off");
 		success(ctx.getSource(), message(enabled
@@ -248,7 +251,7 @@ public final class PeriServerCommand {
 			return 0;
 		}
 		String placement = StringArgumentType.getString(ctx, "placement");
-		boolean saved = ServerProfileStore.put(profile.withSchematic(placement));
+		boolean saved = ServerProfileStore.put(profile.withSchematic(placement).withLastUsed(LocalDate.now()));
 		PeriScan.LOGGER.info("PeriScan: {} set the schematic of server profile '{}' to the Syncmatica placement '{}'",
 				ctx.getSource().getTextName(), profile.name(), placement);
 		success(ctx.getSource(), message("periscan.server.msg.schematic_set", profile.name(), placement));
@@ -261,7 +264,7 @@ public final class PeriServerCommand {
 		if (profile == null) {
 			return 0;
 		}
-		boolean saved = ServerProfileStore.put(profile.withSchematic(null));
+		boolean saved = ServerProfileStore.put(profile.withSchematic(null).withLastUsed(LocalDate.now()));
 		PeriScan.LOGGER.info("PeriScan: {} cleared the schematic of server profile '{}'",
 				ctx.getSource().getTextName(), profile.name());
 		success(ctx.getSource(), message("periscan.server.msg.schematic_cleared", profile.name()));
@@ -276,6 +279,10 @@ public final class PeriServerCommand {
 			return 0;
 		}
 		success(source, message("periscan.server.msg.reloaded"));
+		// The permission levels may have changed: resend who may run /periserver.
+		for (ServerPlayer player : source.getServer().getPlayerList().getPlayers()) {
+			source.getServer().getCommands().sendCommands(player);
+		}
 		for (String warning : result.warnings()) {
 			// The problems are in English, as in the server log.
 			failure(source, message("periscan.server.msg.config_problem", warning));

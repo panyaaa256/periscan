@@ -63,48 +63,67 @@ final class ServuxVerify {
 	 * Starts verifying the named placement. The callback runs exactly once,
 	 * on the server thread: right away when the verify cannot start, or when
 	 * Servux has walked the placement.
-	 *
-	 * @param owner Servux runs one verify per owner at a time; one per profile
+	 * <p>
+	 * Each verify runs under an owner of its own: Servux runs one verify per owner
+	 * at a time, and the verifies of a profile may overlap (groups of obsidian
+	 * settling a few ticks apart).
 	 */
-	static void start(MinecraftServer server, String placementName, UUID owner, Consumer<Outcome> done) {
+	static void start(MinecraftServer server, String placementName, Consumer<Outcome> done) {
+		// Called only once here, outside the try: done runs the rest of the task, and an
+		// exception from there must not be taken for a failure of the verify and run it again.
+		String error = begin(server, placementName, done);
+		if (error != null) {
+			done.accept(Outcome.failed(error));
+		}
+	}
+
+	/**
+	 * Asks Servux to verify.
+	 *
+	 * @return why it could not start, or null once Servux has it
+	 */
+	private static String begin(MinecraftServer server, String placementName, Consumer<Outcome> done) {
 		Api api = api();
 		if (api == null) {
-			done.accept(Outcome.failed(unavailable));
-			return;
+			return unavailable;
 		}
-		Object session;
 		try {
 			if (!(boolean) api.interopEnabled.invoke(api.provider)) {
-				done.accept(Outcome.failed("Servux's Syncmatica interop (verify_syncmatica_interop) is off"));
-				return;
+				return "Servux's Syncmatica interop (verify_syncmatica_interop) is off";
 			}
 			Object info = api.findPlacement.invoke(api.bridge, server, placementName);
 			if (info == null) {
-				done.accept(Outcome.failed("there is no Syncmatica placement named \"" + placementName + "\""));
-				return;
+				return "there is no Syncmatica placement named \"" + placementName + "\"";
 			}
 			ServerLevel level = (ServerLevel) api.getLevel.invoke(api.bridge, server, info);
 			if (level == null) {
-				done.accept(Outcome.failed("the dimension of the placement \"" + placementName + "\" is not loaded"));
-				return;
+				return "the dimension of the placement \"" + placementName + "\" is not loaded";
 			}
 			Object placement = api.loadPlacement.invoke(api.bridge, info);
 			if (placement == null) {
-				done.accept(Outcome.failed("the schematic of the placement \"" + placementName + "\" could not be loaded"));
-				return;
+				return "the schematic of the placement \"" + placementName + "\" could not be loaded";
 			}
 			// The server's own source: Servux lets the console verify. Its messages are not needed.
 			CommandSourceStack source = server.createCommandSourceStack().withSuppressedOutput();
-			Consumer<Object> onComplete = finished -> done.accept(outcomeOf(api, finished));
-			session = api.startVerify.invoke(api.provider, level, placement, null, owner, source, onComplete);
+			Consumer<Object> onComplete = finished -> {
+				// Runs inside Servux's own end of the session, which must not be cut short.
+				try {
+					done.accept(outcomeOf(api, finished));
+				} catch (RuntimeException e) {
+					PeriScan.LOGGER.error("PeriScan: the task after verifying \"{}\" failed", placementName, e);
+				}
+			};
+			Object session = api.startVerify.invoke(api.provider, level, placement, null, UUID.randomUUID(), source,
+					onComplete);
+			if (session == null) {
+				// The owner is fresh, so not a verify already running
+				return "Servux refused to start the verify: the server console lacks the permission for verify, "
+						+ "or this Servux is too old to verify from the console";
+			}
+			return null;
 		} catch (ReflectiveOperationException | RuntimeException e) {
 			PeriScan.LOGGER.error("PeriScan: verifying \"{}\" with Servux failed", placementName, e);
-			done.accept(Outcome.failed("Servux failed: " + e));
-			return;
-		}
-		if (session == null) {
-			done.accept(Outcome.failed("Servux refused to start: a verify of this profile is still running, "
-					+ "or the server lacks the permission Servux asks for"));
+			return "Servux failed: " + e;
 		}
 	}
 

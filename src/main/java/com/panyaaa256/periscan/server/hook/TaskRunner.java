@@ -5,16 +5,15 @@ import com.panyaaa256.periscan.compat.CommandCompat;
 import com.panyaaa256.periscan.server.ServerConfig;
 import com.panyaaa256.periscan.server.ServerLang;
 import com.panyaaa256.periscan.server.profile.ServerProfile;
+import com.panyaaa256.periscan.server.profile.ServerProfileStore;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * Runs the task of a scene for a profile: its actions in order, with the
@@ -92,14 +91,24 @@ public final class TaskRunner {
 	private void verify(Action.Verify verify, Runnable then) {
 		String placement = Template.fill(verify.placement(), vars);
 		vars.put("error", "");
+		// An earlier verify of this task left its counts; a failed verify has none to replace them.
+		VerifyCondition.COUNTS.forEach(vars::remove);
+		vars.remove("unloaded");
+		vars.remove("ungenerated");
 		if (placement.isBlank()) {
 			verified(verify, ServuxVerify.Outcome.failed("the profile has no schematic; set one with /periserver schematic"), then);
 			return;
 		}
-		ServuxVerify.start(server, placement, ownerOf(profile), outcome -> verified(verify, outcome, then));
+		ServuxVerify.start(server, placement, outcome -> verified(verify, outcome, then));
 	}
 
 	private void verified(Action.Verify verify, ServuxVerify.Outcome outcome, Runnable then) {
+		if (!stillWatched()) {
+			// The profile stopped being watched, or the hooks were turned off, while Servux was verifying.
+			PeriScan.LOGGER.info("PeriScan: dropped the rest of the {} task of profile '{}': it is no longer watched",
+					scene.id(), profile.name());
+			return;
+		}
 		outcome.counts().forEach((name, count) -> vars.put(name, Integer.toString(count)));
 		List<Action> branch;
 		if (outcome.error() != null) {
@@ -113,9 +122,10 @@ public final class TaskRunner {
 		runFrom(branch, 0, then);
 	}
 
-	/** Servux runs one verify per owner; one owner per profile lets profiles verify at the same time. */
-	private static UUID ownerOf(ServerProfile profile) {
-		return UUID.nameUUIDFromBytes((PeriScan.MOD_ID + ":" + profile.name()).getBytes(StandardCharsets.UTF_8));
+	/** Whether the task's profile is still watched, as the watch checks before it starts a task. */
+	private boolean stillWatched() {
+		ServerProfile current = ServerProfileStore.get(profile.name());
+		return ServerConfig.hooks().enabled() && current != null && current.watch();
 	}
 
 	/** The action's message (a language key or plain text), or the scene's own. */

@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ServerProfileFileTest {
 	private static final ServerProfile EATER = new ServerProfile(
-			new PeriProfile("eater1", -20, -20, 19, 19, "minecraft:overworld", "2026-12-03"), true, "eater1 start");
+			new PeriProfile("eater1", -20, -20, 19, 19, "minecraft:overworld", "2026-12-03"), true, "eater1_start");
 	private static final ServerProfile NETHER = new ServerProfile(
 			new PeriProfile("nether", 0, 0, 3, 3, "minecraft:the_nether", "2026-12-01"), false, null);
 
@@ -80,7 +80,9 @@ class ServerProfileFileTest {
 				"ok": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld"},
 				"noDimension": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1},
 				"badWatch": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "watch": "yes"},
-				"badSchematic": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "schematic": 3}
+				"badSchematic": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "schematic": 3},
+				"spacedSchematic": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "schematic": "a run op me"},
+				"bad name": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld"}
 				}}""");
 		assertEquals(List.of("ok"), List.copyOf(ServerProfileFile.read(file()).profiles.keySet()));
 	}

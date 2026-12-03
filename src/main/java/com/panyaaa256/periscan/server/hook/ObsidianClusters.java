@@ -23,9 +23,9 @@ import java.util.List;
  * Ticks are the server's tick count. Not thread safe; used on the server thread.
  */
 public final class ObsidianClusters {
-	/** The obsidian_appeared task options, in ticks. */
+	/** The obsidian_appeared task options; times in game ticks. */
 	public record Settings(int mergeDistance, int settleTicks, int maxWaitTicks, int rememberTicks) {
-		public static final Settings DEFAULT = new Settings(3, 5 * 20, 30 * 20, 60 * 20);
+		public static final Settings DEFAULT = new Settings(3, 100, 600, 1200);
 	}
 
 	/**

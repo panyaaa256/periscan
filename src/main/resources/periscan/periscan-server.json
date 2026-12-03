@@ -8,7 +8,7 @@
 	},
 	"tasks": {
 		"tnt_stopped": {
-			"after_seconds": 30,
+			"after_ticks": 600,
 			"actions": [
 				{ "log": {} }
 			]
@@ -20,9 +20,9 @@
 		},
 		"obsidian_appeared": {
 			"merge_distance": 3,
-			"settle_seconds": 5,
-			"max_wait_seconds": 30,
-			"remember_seconds": 60,
+			"settle_ticks": 100,
+			"max_wait_ticks": 600,
+			"remember_ticks": 1200,
 			"actions": [
 				{ "log": {} }
 			]

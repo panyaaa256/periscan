@@ -128,6 +128,7 @@
 	"periscan.server.msg.watch_off": "off",
 	"periscan.server.msg.schematic_none": "none",
 	"periscan.server.msg.watch_enabled": "PeriScan: the server now watches profile '%s'",
+	"periscan.server.msg.watch_overlap": "PeriScan: profile '%s' overlaps profile '%s', which is also watched; TNT and obsidian in the overlap run the tasks for both",
 	"periscan.server.msg.watch_disabled": "PeriScan: the server no longer watches profile '%s'",
 	"periscan.server.msg.schematic_set": "PeriScan: the schematic of profile '%s' is now the Syncmatica placement '%s'",
 	"periscan.server.msg.schematic_cleared": "PeriScan: profile '%s' no longer has a schematic",

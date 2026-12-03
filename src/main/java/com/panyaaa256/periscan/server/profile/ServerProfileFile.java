@@ -101,7 +101,7 @@ final class ServerProfileFile {
 		JsonObject profiles = root.has("profiles") && root.get("profiles").isJsonObject()
 				? root.getAsJsonObject("profiles") : new JsonObject();
 		for (Map.Entry<String, JsonElement> entry : profiles.entrySet()) {
-			if (isValid(entry.getValue())) {
+			if (ServerProfile.isValidName(entry.getKey()) && isValid(entry.getValue())) {
 				SavedProfile saved = GSON.fromJson(entry.getValue(), SavedProfile.class);
 				data.profiles.put(entry.getKey(), saved.toProfile(entry.getKey()));
 			} else {
@@ -113,7 +113,11 @@ final class ServerProfileFile {
 		return data;
 	}
 
-	/** The area checks of the client's files; watch and schematic, when present, must have their types. */
+	/**
+	 * The area checks of the client's files; watch and schematic, when present,
+	 * must have their types, and the schematic the characters of a name (see
+	 * {@link ServerProfile#isValidName}).
+	 */
 	private static boolean isValid(JsonElement element) {
 		if (!ProfileJson.isValidProfile(element)) {
 			return false;
@@ -124,7 +128,8 @@ final class ServerProfileFile {
 			return false;
 		}
 		JsonElement schematic = profile.get("schematic");
-		return schematic == null || schematic.isJsonNull() || ProfileJson.isString(schematic);
+		return schematic == null || schematic.isJsonNull()
+				|| (ProfileJson.isString(schematic) && ServerProfile.isValidName(schematic.getAsString()));
 	}
 
 	private static JsonObject toJson(Data data) {

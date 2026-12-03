@@ -128,6 +128,7 @@
 	"periscan.server.msg.watch_off": "オフ",
 	"periscan.server.msg.schematic_none": "なし",
 	"periscan.server.msg.watch_enabled": "PeriScan: profile「%s」の監視を始めました",
+	"periscan.server.msg.watch_overlap": "PeriScan: profile「%s」は、監視中のprofile「%s」と範囲が重なっています。重なった部分のTNTや黒曜石では、両方のタスクが動きます",
 	"periscan.server.msg.watch_disabled": "PeriScan: profile「%s」の監視をやめました",
 	"periscan.server.msg.schematic_set": "PeriScan: profile「%s」の設計図を、Syncmaticaの配置「%s」にしました",
 	"periscan.server.msg.schematic_cleared": "PeriScan: profile「%s」の設計図を外しました",

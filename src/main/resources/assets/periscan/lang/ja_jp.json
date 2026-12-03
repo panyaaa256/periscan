@@ -133,5 +133,12 @@
 	"periscan.server.msg.schematic_cleared": "PeriScan: profile「%s」の設計図を外しました",
 	"periscan.server.msg.save_failed": "PeriScan: 変更をワールドのフォルダに保存できませんでした。サーバーを止めると失われます。詳細はサーバーのログにあります。",
 	"periscan.server.msg.reloaded": "PeriScan: サーバーの設定を読み込み直しました (言語: %s)",
-	"periscan.server.msg.reload_failed": "PeriScan: %s を読み込めなかったため、これまでの設定を使い続けます。詳細はサーバーのログにあります。"
+	"periscan.server.msg.reload_failed": "PeriScan: %s を読み込めなかったため、これまでの設定を使い続けます。詳細はサーバーのログにあります。",
+	"periscan.server.msg.config_problem": "PeriScan: サーバーの設定で読み飛ばした部分: %s",
+	"periscan.task.tnt_stopped": "{profile}: TNT が {elapsed} 秒発生していません",
+	"periscan.task.tnt_stopped.title": "TNT 停止",
+	"periscan.task.tnt_resumed": "{profile}: TNT の発生が再開しました ({elapsed} 秒ぶり)",
+	"periscan.task.tnt_resumed.title": "TNT 再開",
+	"periscan.task.obsidian_appeared": "{profile}: 黒曜石が {count} 個発生しました ({center} 付近)",
+	"periscan.task.obsidian_appeared.title": "黒曜石発生"
 }

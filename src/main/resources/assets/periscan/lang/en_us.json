@@ -133,5 +133,12 @@
 	"periscan.server.msg.schematic_cleared": "PeriScan: profile '%s' no longer has a schematic",
 	"periscan.server.msg.save_failed": "PeriScan: the change could not be saved to the world folder and is lost when the server stops. The server log has the details.",
 	"periscan.server.msg.reloaded": "PeriScan: reloaded the server config (language: %s)",
-	"periscan.server.msg.reload_failed": "PeriScan: could not read %s; the previous settings stay in use. The server log has the details."
+	"periscan.server.msg.reload_failed": "PeriScan: could not read %s; the previous settings stay in use. The server log has the details.",
+	"periscan.server.msg.config_problem": "PeriScan: skipped in the server config: %s",
+	"periscan.task.tnt_stopped": "{profile}: no TNT has been primed for {elapsed} seconds",
+	"periscan.task.tnt_stopped.title": "TNT stopped",
+	"periscan.task.tnt_resumed": "{profile}: TNT is being primed again, after {elapsed} seconds without",
+	"periscan.task.tnt_resumed.title": "TNT resumed",
+	"periscan.task.obsidian_appeared": "{profile}: {count} obsidian formed around {center}",
+	"periscan.task.obsidian_appeared.title": "Obsidian formed"
 }

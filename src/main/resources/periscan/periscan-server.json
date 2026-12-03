@@ -1,0 +1,31 @@
+{
+	"enabled": true,
+	"language": "en_us",
+	"webhooks": {
+		"discord": {
+			"url": ""
+		}
+	},
+	"tasks": {
+		"tnt_stopped": {
+			"after_seconds": 30,
+			"actions": [
+				{ "log": {} }
+			]
+		},
+		"tnt_resumed": {
+			"actions": [
+				{ "log": {} }
+			]
+		},
+		"obsidian_appeared": {
+			"merge_distance": 3,
+			"settle_seconds": 5,
+			"max_wait_seconds": 30,
+			"remember_seconds": 60,
+			"actions": [
+				{ "log": {} }
+			]
+		}
+	}
+}

@@ -234,11 +234,16 @@ public final class PeriServerCommand {
 	}
 
 	private static int reload(CommandSourceStack source) {
-		if (!ServerConfig.load()) {
+		ServerConfig.LoadResult result = ServerConfig.load();
+		if (!result.read()) {
 			failure(source, ServerLang.message("periscan.server.msg.reload_failed", ServerConfig.file().toString()));
 			return 0;
 		}
 		success(source, ServerLang.message("periscan.server.msg.reloaded", ServerConfig.language()));
+		for (String warning : result.warnings()) {
+			// The problems are in English, as in the server log.
+			failure(source, ServerLang.message("periscan.server.msg.config_problem", warning));
+		}
 		return 1;
 	}
 }

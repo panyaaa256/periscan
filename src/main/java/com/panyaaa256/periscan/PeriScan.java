@@ -4,6 +4,7 @@ import com.panyaaa256.periscan.network.PeriPayloads;
 import com.panyaaa256.periscan.server.PeriServerCommand;
 import com.panyaaa256.periscan.server.ServerConfig;
 import com.panyaaa256.periscan.server.ServerScanManager;
+import com.panyaaa256.periscan.server.hook.WatchManager;
 import com.panyaaa256.periscan.server.profile.ServerProfileStore;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.api.ModInitializer;
@@ -27,6 +28,7 @@ public class PeriScan implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> ServerConfig.load());
 		ServerProfileStore.init();
 		PeriServerCommand.init();
+		WatchManager.init();
 	}
 
 	/** An identifier in this mod's namespace. */

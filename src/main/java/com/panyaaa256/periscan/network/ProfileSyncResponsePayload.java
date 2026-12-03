@@ -30,6 +30,8 @@ public record ProfileSyncResponsePayload(int requestId, Status status, List<Entr
 		NOT_FOUND,
 		/** ADD: the name, dimension or size is not one the server takes. */
 		INVALID,
+		/** ADD: the server holds the most profiles its config allows. */
+		FULL,
 		/** ADD: added, but it could not be written to the world folder. */
 		SAVE_FAILED
 	}

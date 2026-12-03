@@ -87,6 +87,7 @@
 	"periscan.msg.server_profile_added": "PeriScan: also added profile '%s' to the server",
 	"periscan.msg.server_profile_exists": "PeriScan: the server already has a profile named '%s', so it was only added on this client",
 	"periscan.msg.server_profile_invalid": "PeriScan: the server did not take profile '%s'; it was only added on this client",
+	"periscan.msg.server_profiles_full": "PeriScan: the server has as many profiles as it allows, so '%s' was only added on this client",
 	"periscan.msg.server_save_failed": "PeriScan: the server added the profile but could not save it; it is lost when the server stops",
 	"periscan.msg.server_sync_unavailable": "PeriScan: this server does not run PeriScan, so it keeps no profiles",
 	"periscan.msg.server_sync_denied": "PeriScan: this server does not let you use its profiles",

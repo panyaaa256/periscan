@@ -58,6 +58,10 @@ public final class ServerProfileSync {
 		if (ServerProfileStore.get(area.name()) != null) {
 			return Status.EXISTS;
 		}
+		int max = ServerConfig.profiles().maxCount();
+		if (max > 0 && ServerProfileStore.profiles().size() >= max) {
+			return Status.FULL;
+		}
 		boolean saved = ServerProfileStore.put(new ServerProfile(area, false, null, LocalDate.now()));
 		PeriScan.LOGGER.info("PeriScan: {} added server profile '{}': chunks ({}, {}) - ({}, {}) in {}",
 				player.getName().getString(), area.name(), area.minX(), area.minZ(), area.maxX(), area.maxZ(),

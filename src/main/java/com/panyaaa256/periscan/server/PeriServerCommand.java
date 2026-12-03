@@ -31,8 +31,8 @@ import static net.minecraft.commands.Commands.literal;
 
 /**
  * The /periserver command: the profiles the server keeps (add/remove/list),
- * whether the server watches them (watch) and the Syncmatica placement their
- * tasks verify (schematic).
+ * whether the server watches them (watch), the Syncmatica placement their
+ * tasks verify (schematic) and reloading the server config (reload).
  * <p>
  * Named apart from the client's /peri: on a client with PeriScan, its client
  * command would take the whole /peri tree and hide the server's.
@@ -77,7 +77,7 @@ public final class PeriServerCommand {
 		// Only the complete forms have an executes(); with fewer arguments
 		// brigadier fails with the vanilla "Unknown or incomplete command" error.
 		dispatcher.register(literal("periserver")
-				// Game masters: watching is meant to run commands on the server.
+				// Game masters: watching runs the commands of the server config.
 				.requires(CommandCompat.GAMEMASTERS)
 				.then(literal("add")
 						.then(argument("x1", CHUNK_COORD).suggests(SUGGEST_CHUNK_X)
@@ -102,7 +102,8 @@ public final class PeriServerCommand {
 										// Syncmatica placement names may contain spaces.
 										.then(argument("placement", StringArgumentType.greedyString())
 												.executes(PeriServerCommand::schematicSet)))
-								.then(literal("clear").executes(PeriServerCommand::schematicClear)))));
+								.then(literal("clear").executes(PeriServerCommand::schematicClear))))
+				.then(literal("reload").executes(ctx -> reload(ctx.getSource()))));
 	}
 
 	private static ArgumentBuilder<CommandSourceStack, ?> profileArgument() {
@@ -248,6 +249,20 @@ public final class PeriServerCommand {
 				ctx.getSource().getTextName(), profile.name());
 		success(ctx.getSource(), message("periscan.server.msg.schematic_cleared", profile.name()));
 		reportSave(ctx.getSource(), saved);
+		return 1;
+	}
+
+	private static int reload(CommandSourceStack source) {
+		ServerConfig.LoadResult result = ServerConfig.load();
+		if (!result.read()) {
+			failure(source, message("periscan.server.msg.reload_failed", ServerConfig.file().toString()));
+			return 0;
+		}
+		success(source, message("periscan.server.msg.reloaded"));
+		for (String warning : result.warnings()) {
+			// The problems are in English, as in the server log.
+			failure(source, message("periscan.server.msg.config_problem", warning));
+		}
 		return 1;
 	}
 }

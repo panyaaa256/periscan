@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SafeFilesTest {
 	@TempDir
@@ -21,6 +22,23 @@ class SafeFilesTest {
 		SafeFiles.writeAtomically(file, "one");
 		assertEquals("one", Files.readString(file));
 		assertFalse(Files.exists(dir.resolve("a").resolve("b.json.tmp")));
+	}
+
+	@Test
+	void createWritesAMissingFileAndLeavesNoTemporaryFile() throws IOException {
+		Path file = dir.resolve("config").resolve("c.json");
+		assertTrue(SafeFiles.createAtomically(file, "template"));
+		assertEquals("template", Files.readString(file));
+		assertFalse(Files.exists(file.resolveSibling("c.json.tmp")));
+	}
+
+	@Test
+	void createNeverReplacesAnExistingFile() throws IOException {
+		Path file = dir.resolve("c.json");
+		Files.writeString(file, "mine");
+		assertFalse(SafeFiles.createAtomically(file, "template"));
+		assertEquals("mine", Files.readString(file));
+		assertFalse(Files.exists(dir.resolve("c.json.tmp")));
 	}
 
 	@Test

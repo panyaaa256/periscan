@@ -133,5 +133,8 @@
 	"periscan.server.msg.schematic_set": "PeriScan: profile「%s」の設計図を、Syncmaticaの配置「%s」にしました",
 	"periscan.server.msg.schematic_empty": "PeriScan: set の後ろにSyncmaticaの配置の名前を指定してください",
 	"periscan.server.msg.schematic_cleared": "PeriScan: profile「%s」の設計図を外しました",
-	"periscan.server.msg.save_failed": "PeriScan: 変更をワールドのフォルダに保存できませんでした。サーバーを止めると失われます。詳細はサーバーのログにあります。"
+	"periscan.server.msg.save_failed": "PeriScan: 変更をワールドのフォルダに保存できませんでした。サーバーを止めると失われます。詳細はサーバーのログにあります。",
+	"periscan.server.msg.reloaded": "PeriScan: サーバーの設定を読み込み直しました",
+	"periscan.server.msg.reload_failed": "PeriScan: %s を読み込めなかったため、これまでの設定を使い続けます。詳細はサーバーのログにあります。",
+	"periscan.server.msg.config_problem": "PeriScan: サーバーの設定で読み飛ばした部分: %s"
 }

@@ -25,8 +25,8 @@ import java.util.function.Consumer;
  *
  * @param tntStoppedTicks how long without TNT counts as stopped (after_ticks of tnt_stopped)
  * @param onError         run when a task goes wrong: a verify_error without actions
- *                        of its own, a webhook not delivered or an action that
- *                        throws. Its own failures are only logged.
+ *                        of its own, a webhook not delivered, a command that fails
+ *                        or an action that throws. Its own failures are only logged.
  */
 public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Scene, List<Action>> tasks,
 		int tntStoppedTicks, ObsidianClusters.Settings obsidian, VerifySettings verify,
@@ -47,7 +47,7 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 	private static final Set<String> TNT_STOPPED_KEYS = Set.of("actions", "after_ticks");
 	private static final Set<String> OBSIDIAN_KEYS =
 			Set.of("actions", "merge_distance", "settle_ticks", "max_wait_ticks", "remember_ticks");
-	private static final List<String> ACTION_TYPES = List.of("log", "command", "webhook");
+	private static final List<String> ACTION_TYPES = List.of("log", "command", "webhook", "wait_ticks");
 
 	/** The actions of the scene, empty when it has no task. */
 	public List<Action> actions(Scene scene) {
@@ -291,8 +291,8 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 	}
 
 	/**
-	 * Reads an action: exactly one of log, command or webhook, and a message
-	 * for log and webhook.
+	 * Reads an action: exactly one of log, command, webhook or wait_ticks, and a
+	 * message for log and webhook.
 	 */
 	private static Action parseAction(JsonObject action, String at, Map<String, Webhook> webhooks,
 			Consumer<String> warn) {
@@ -303,13 +303,13 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 			return null;
 		}
 		String type = types.getFirst();
-		warnUnknownKeys(action, type.equals("command") ? Set.of(type) : Set.of(type, "message"), at, warn);
+		warnUnknownKeys(action, type.equals("log") || type.equals("webhook") ? Set.of(type, "message") : Set.of(type), at, warn);
 
 		JsonElement messageElement = action.get("message");
 		String message = null;
 		if (messageElement != null && isString(messageElement)) {
 			message = messageElement.getAsString();
-		} else if (messageElement != null && !type.equals("command")) {
+		} else if (messageElement != null && (type.equals("log") || type.equals("webhook"))) {
 			warn.accept(at + ".message is not a string; using the task's own message");
 		}
 
@@ -325,6 +325,17 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 				}
 				String text = command.getAsString().strip();
 				return new Action.Command(text.startsWith("/") ? text.substring(1) : text);
+			}
+			case "wait_ticks" -> {
+				JsonElement ticks = action.get("wait_ticks");
+				if (ticks.isJsonPrimitive() && ticks.getAsJsonPrimitive().isNumber()) {
+					double value = ticks.getAsDouble();
+					if (value == Math.floor(value) && value >= 1 && value <= MAX_TICKS) {
+						return new Action.Wait((int) value);
+					}
+				}
+				warn.accept(at + ".wait_ticks must be a whole number from 1 to " + MAX_TICKS + "; skipped");
+				return null;
 			}
 			default -> {
 				JsonElement name = action.get("webhook");

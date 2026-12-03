@@ -111,11 +111,19 @@ class HookConfigTest {
 	}
 
 	@Test
+	void readsWaitTicks() {
+		HookConfig config = parse("""
+				{"tasks": {"tnt_stopped": {"actions": [{"wait_ticks": 200}, {"wait_ticks": 0}, {"wait_ticks": 1.5}]}}}""");
+		assertEquals(List.of(new Action.Wait(200)), config.actions(Scene.TNT_STOPPED));
+		assertEquals(2, warnings.size(), warnings.toString());
+	}
+
+	@Test
 	void readsOnError() {
 		HookConfig config = parse("""
-				{"on_error": [{"log": {}}, {"command": "say {error}"}]}""");
+				{"on_error": [{"log": {}}, {"wait_ticks": 20}, {"command": "say {error}"}]}""");
 		assertEquals(List.of(), warnings);
-		assertEquals(List.of(new Action.Log(null), new Action.Command("say {error}")),
+		assertEquals(List.of(new Action.Log(null), new Action.Wait(20), new Action.Command("say {error}")),
 				config.onError());
 		assertEquals(List.of(), HookConfig.DEFAULT.onError());
 	}
@@ -125,7 +133,7 @@ class HookConfigTest {
 		HookConfig config = parse("""
 				{"tasks": {"tnt_stopped": {"actions": [{"verify": "{schematic}", "then": []}]}}}""");
 		assertEquals(List.of(), config.actions(Scene.TNT_STOPPED));
-		assertEquals(List.of("tasks.tnt_stopped.actions[0] is none of log, command, webhook; skipped"),
+		assertEquals(List.of("tasks.tnt_stopped.actions[0] is none of log, command, webhook, wait_ticks; skipped"),
 				warnings);
 	}
 
@@ -207,7 +215,7 @@ class HookConfigTest {
 				"tasks.tnt_stopped: unknown key \"after_tick\"; ignored",
 				"tasks.tnt_stopped.actions[0]: unknown key \"mesage\"; ignored",
 				"tasks.tnt_stopped.actions[1]: unknown key \"message\"; ignored",
-				"tasks.tnt_stopped.actions[2] is more than one of log, command, webhook; skipped",
+				"tasks.tnt_stopped.actions[2] is more than one of log, command, webhook, wait_ticks; skipped",
 				"tasks.tnt_resumed: unknown key \"after_ticks\"; ignored"), warnings);
 	}
 

@@ -5,19 +5,24 @@ import com.panyaaa256.periscan.compat.CommandCompat;
 import com.panyaaa256.periscan.server.ServerConfig;
 import com.panyaaa256.periscan.server.ServerLang;
 import com.panyaaa256.periscan.server.profile.ServerProfile;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Runs the task of a scene for a profile: its actions in order, with the
- * placeholders of the scene filled in. Runs on the server thread, at the end
- * of a tick.
+ * placeholders of the scene filled in. Runs on the server thread.
+ * <p>
+ * A wait_ticks holds the actions after it for that many ticks.
  * <p>
  * When something goes wrong (see {@link HookConfig#onError}), the config's
  * on_error actions run with the same placeholders plus {error}; the message
@@ -27,10 +32,18 @@ public final class TaskRunner {
 	// The message of on_error; ".title" is its title.
 	private static final String ERROR_KEY = "periscan.task.error";
 
+	/** Actions held by a wait_ticks, run at the end of the server tick they are due. */
+	private record Waiting(long dueTick, Runnable then) {
+	}
+
+	// Only touched on the server thread.
+	private static final List<Waiting> WAITING = new ArrayList<>();
+
 	private final MinecraftServer server;
 	private final ServerProfile profile;
 	private final Scene scene;
-	// The config the task started with, so on_error runs with the same config.
+	// The config the task started with, so a reload in the middle of a wait_ticks
+	// does not mix two configs.
 	private final HookConfig config;
 	private final Map<String, String> vars;
 	private final String sceneMessage;
@@ -69,6 +82,21 @@ public final class TaskRunner {
 		handlingError = true;
 	}
 
+	public static void init() {
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			if (WAITING.isEmpty()) {
+				return;
+			}
+			long tick = server.getTickCount();
+			// Copied first: what runs may wait again, adding to WAITING.
+			List<Waiting> due = WAITING.stream().filter(w -> w.dueTick() <= tick).toList();
+			WAITING.removeAll(due);
+			due.forEach(w -> w.then().run());
+		});
+		// Waiting tasks do not survive the server.
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> WAITING.clear());
+	}
+
 	/**
 	 * @param sceneVars the placeholders particular to the scene, e.g. {elapsed} or {count}
 	 */
@@ -76,7 +104,8 @@ public final class TaskRunner {
 		HookConfig config = ServerConfig.hooks();
 		List<Action> actions = config.actions(scene);
 		if (!actions.isEmpty()) {
-			new TaskRunner(server, profile, scene, config, sceneVars).runAll(actions);
+			new TaskRunner(server, profile, scene, config, sceneVars).runFrom(actions, 0, () -> {
+			});
 		} else if (scene == Scene.VERIFY_ERROR) {
 			// A verify that could not be done is a task gone wrong: without verify_error
 			// actions of its own, on_error hears of it.
@@ -85,14 +114,21 @@ public final class TaskRunner {
 		}
 	}
 
-	private void runAll(List<Action> actions) {
-		for (Action action : actions) {
+	/** Runs the actions from the index on, then {@code done}. */
+	private void runFrom(List<Action> actions, int index, Runnable done) {
+		for (int i = index; i < actions.size(); i++) {
+			Action action = actions.get(i);
+			int next = i + 1;
+			if (action instanceof Action.Wait wait) {
+				WAITING.add(new Waiting(server.getTickCount() + wait.ticks(), () -> runFrom(actions, next, done)));
+				return;
+			}
 			try {
 				switch (action) {
 					case Action.Log log -> log(message(log.message()));
-					case Action.Command command -> server.getCommands().performPrefixedCommand(
-							server.createCommandSourceStack(), Template.fill(command.command(), vars));
+					case Action.Command command -> runCommand(Template.fill(command.command(), vars));
 					case Action.SendWebhook send -> sendWebhook(send, message(send.message()));
+					case Action.Wait ignored -> throw new AssertionError();
 				}
 			} catch (RuntimeException e) {
 				// One failing action must not stop the others, nor the server tick.
@@ -100,6 +136,23 @@ public final class TaskRunner {
 						action, e);
 				reportError(action + " failed: " + e);
 			}
+		}
+		done.run();
+	}
+
+	/**
+	 * Runs the command as the console, reporting a failure to on_error: a
+	 * command that fails, or that is unknown or invalid and so never runs.
+	 */
+	private void runCommand(String command) {
+		boolean[] succeeded = new boolean[1];
+		CommandSourceStack source = server.createCommandSourceStack()
+				// Called for every execution, e.g. once per entity of "execute as".
+				.withCallback((success, result) -> succeeded[0] |= success);
+		// Runs at once: tasks run at the end of the tick, outside other commands.
+		server.getCommands().performPrefixedCommand(source, command);
+		if (!succeeded[0]) {
+			reportError("the command failed: /" + command);
 		}
 	}
 
@@ -138,6 +191,7 @@ public final class TaskRunner {
 		if (handlingError || config.onError().isEmpty()) {
 			return;
 		}
-		new TaskRunner(this, error).runAll(config.onError());
+		new TaskRunner(this, error).runFrom(config.onError(), 0, () -> {
+		});
 	}
 }

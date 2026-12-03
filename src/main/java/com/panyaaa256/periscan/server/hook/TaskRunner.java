@@ -18,9 +18,55 @@ import java.util.Map;
  * Runs the task of a scene for a profile: its actions in order, with the
  * placeholders of the scene filled in. Runs on the server thread, at the end
  * of a tick.
+ * <p>
+ * When something goes wrong (see {@link HookConfig#onError}), the config's
+ * on_error actions run with the same placeholders plus {error}; the message
+ * and title become those of an error.
  */
 public final class TaskRunner {
-	private TaskRunner() {
+	// The message of on_error; ".title" is its title.
+	private static final String ERROR_KEY = "periscan.task.error";
+
+	private final MinecraftServer server;
+	private final ServerProfile profile;
+	private final Scene scene;
+	// The config the task started with, so on_error runs with the same config.
+	private final HookConfig config;
+	private final Map<String, String> vars;
+	private final String sceneMessage;
+	// True while running on_error: its own failures are only logged.
+	private final boolean handlingError;
+
+	private TaskRunner(MinecraftServer server, ServerProfile profile, Scene scene, HookConfig config,
+			Map<String, String> sceneVars) {
+		this.server = server;
+		this.profile = profile;
+		this.scene = scene;
+		this.config = config;
+		vars = new HashMap<>(sceneVars);
+		vars.put("profile", profile.name());
+		vars.put("schematic", profile.schematic() != null ? profile.schematic() : "");
+		vars.put("dimension", profile.area().dimension());
+		vars.put("scene", scene.id());
+		vars.put("timestamp", Instant.now().toString());
+		vars.put("title", Template.fill(ServerLang.template(scene.titleKey()), vars));
+		sceneMessage = Template.fill(ServerLang.template(scene.messageKey()), vars);
+		vars.put("message", sceneMessage);
+		handlingError = false;
+	}
+
+	/** The runner of on_error for the failure of {@code failed}. */
+	private TaskRunner(TaskRunner failed, String error) {
+		server = failed.server;
+		profile = failed.profile;
+		scene = failed.scene;
+		config = failed.config;
+		vars = new HashMap<>(failed.vars);
+		vars.put("error", error);
+		vars.put("title", Template.fill(ServerLang.template(ERROR_KEY + ".title"), vars));
+		sceneMessage = Template.fill(ServerLang.template(ERROR_KEY), vars);
+		vars.put("message", sceneMessage);
+		handlingError = true;
 	}
 
 	/**
@@ -29,44 +75,43 @@ public final class TaskRunner {
 	static void run(MinecraftServer server, ServerProfile profile, Scene scene, Map<String, String> sceneVars) {
 		HookConfig config = ServerConfig.hooks();
 		List<Action> actions = config.actions(scene);
-		if (actions.isEmpty()) {
-			return;
+		if (!actions.isEmpty()) {
+			new TaskRunner(server, profile, scene, config, sceneVars).runAll(actions);
+		} else if (scene == Scene.VERIFY_ERROR) {
+			// A verify that could not be done is a task gone wrong: without verify_error
+			// actions of its own, on_error hears of it.
+			new TaskRunner(server, profile, scene, config, sceneVars)
+					.reportError("could not verify " + profile.schematic() + ": " + sceneVars.get("error"));
 		}
-		Map<String, String> vars = new HashMap<>(sceneVars);
-		vars.put("profile", profile.name());
-		vars.put("schematic", profile.schematic() != null ? profile.schematic() : "");
-		vars.put("dimension", profile.area().dimension());
-		vars.put("scene", scene.id());
-		vars.put("timestamp", Instant.now().toString());
-		vars.put("title", Template.fill(ServerLang.template(scene.titleKey()), vars));
-		String sceneMessage = Template.fill(ServerLang.template(scene.messageKey()), vars);
-		vars.put("message", sceneMessage);
+	}
 
+	private void runAll(List<Action> actions) {
 		for (Action action : actions) {
 			try {
 				switch (action) {
-					case Action.Log log -> log(server, message(log.message(), sceneMessage, vars));
+					case Action.Log log -> log(message(log.message()));
 					case Action.Command command -> server.getCommands().performPrefixedCommand(
 							server.createCommandSourceStack(), Template.fill(command.command(), vars));
-					case Action.SendWebhook send -> sendWebhook(config, send, message(send.message(), sceneMessage, vars), vars);
+					case Action.SendWebhook send -> sendWebhook(send, message(send.message()));
 				}
 			} catch (RuntimeException e) {
 				// One failing action must not stop the others, nor the server tick.
 				PeriScan.LOGGER.error("PeriScan: the {} task of profile '{}' failed at {}", scene.id(), profile.name(),
 						action, e);
+				reportError(action + " failed: " + e);
 			}
 		}
 	}
 
 	/** The action's message (a language key or plain text), or the scene's own. */
-	private static String message(String message, String sceneMessage, Map<String, String> vars) {
+	private String message(String message) {
 		if (message == null) {
 			return sceneMessage;
 		}
 		return Template.fill(ServerLang.has(message) ? ServerLang.template(message) : message, vars);
 	}
 
-	private static void log(MinecraftServer server, String text) {
+	private void log(String text) {
 		PeriScan.LOGGER.info("PeriScan: {}", text);
 		Component chat = Component.literal("PeriScan: " + text);
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -77,8 +122,7 @@ public final class TaskRunner {
 		}
 	}
 
-	private static void sendWebhook(HookConfig config, Action.SendWebhook send, String message,
-			Map<String, String> vars) {
+	private void sendWebhook(Action.SendWebhook send, String message) {
 		Webhook webhook = config.webhooks().get(send.webhook());
 		if (webhook == null || webhook.url() == null) {
 			PeriScan.LOGGER.warn("PeriScan: the webhook '{}' has no URL in the server config; not sent", send.webhook());
@@ -86,6 +130,14 @@ public final class TaskRunner {
 		}
 		Map<String, String> withMessage = new HashMap<>(vars);
 		withMessage.put("message", message);
-		WebhookSender.send(webhook, withMessage);
+		WebhookSender.send(webhook, withMessage, error -> server.execute(() -> reportError(error)));
+	}
+
+	/** Runs on_error for the failure; failures of on_error itself are only logged. */
+	private void reportError(String error) {
+		if (handlingError || config.onError().isEmpty()) {
+			return;
+		}
+		new TaskRunner(this, error).runAll(config.onError());
 	}
 }

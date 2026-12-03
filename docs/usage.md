@@ -458,6 +458,18 @@ The counts are `missing`, `extra`, `wrong_block`, `wrong_state`, `wrong` (`wrong
 
 A profile is compared once at a time. If a scene of `on` happens again while it is being compared, it is compared once more afterwards. If the profile stops being watched, or its area or schematic changes, while it is compared, the result is dropped. Nothing is reported when the server stops in the middle either.
 
+#### Reporting errors (on_error)
+
+`on_error` at the top of the config file holds the actions to run when a task goes wrong, for every scene and profile.
+
+```json
+"on_error": [ { "log": {} }, { "webhook": "discord" } ]
+```
+
+- It runs when the world could not be compared with the schematic and there is no `verify_error` task, when a webhook could not be sent (or answered other than 2xx), and when an action fails.
+- The placeholders are the scene's, plus `{error}`, which says what happened. `{message}` and `{title}` become the error's (`periscan.task.error`).
+- When `on_error` itself fails, that is only logged; it does not run `on_error` again.
+
 #### Webhooks
 
 `url` is where to post; a webhook with an empty `url` is not posted to. What is sent depends on `body`:

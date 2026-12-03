@@ -111,6 +111,25 @@ class HookConfigTest {
 	}
 
 	@Test
+	void readsOnError() {
+		HookConfig config = parse("""
+				{"on_error": [{"log": {}}, {"command": "say {error}"}]}""");
+		assertEquals(List.of(), warnings);
+		assertEquals(List.of(new Action.Log(null), new Action.Command("say {error}")),
+				config.onError());
+		assertEquals(List.of(), HookConfig.DEFAULT.onError());
+	}
+
+	@Test
+	void theOldVerifyActionIsNotAnAction() {
+		HookConfig config = parse("""
+				{"tasks": {"tnt_stopped": {"actions": [{"verify": "{schematic}", "then": []}]}}}""");
+		assertEquals(List.of(), config.actions(Scene.TNT_STOPPED));
+		assertEquals(List.of("tasks.tnt_stopped.actions[0] is none of log, command, webhook; skipped"),
+				warnings);
+	}
+
+	@Test
 	void withoutMaxTheWorldMustMatchExactly() {
 		HookConfig config = parse("""
 				{"verify": {"on": ["tnt_stopped"]}}""");

@@ -176,7 +176,7 @@ final class ProfileFile {
 					+ "profile changes will not be saved", file, version);
 		}
 		for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("profiles").entrySet()) {
-			if (isValidProfile(entry.getValue())) {
+			if (ProfileJson.isValidProfile(entry.getValue())) {
 				data.profiles.put(entry.getKey(), GSON.fromJson(entry.getValue(), SavedProfile.class));
 			} else {
 				// Only possible through hand edits; the rest of the file stays usable.
@@ -187,34 +187,6 @@ final class ProfileFile {
 			data.lastScanned = root.get("lastScanned").getAsString();
 		}
 		return data;
-	}
-
-	/**
-	 * A profile needs its four chunk coordinates, inside the world (see
-	 * {@link PeriProfile#MAX_CHUNK_COORD}), and its dimension; the commands rely
-	 * on them. createdAt is informational and may be missing.
-	 */
-	private static boolean isValidProfile(JsonElement element) {
-		if (!element.isJsonObject()) {
-			return false;
-		}
-		JsonObject profile = element.getAsJsonObject();
-		for (String field : new String[] { "minX", "minZ", "maxX", "maxZ" }) {
-			if (!isChunkCoord(profile.get(field))) {
-				return false;
-			}
-		}
-		JsonElement dimension = profile.get("dimension");
-		return dimension != null && dimension.isJsonPrimitive() && dimension.getAsJsonPrimitive().isString();
-	}
-
-	private static boolean isChunkCoord(JsonElement element) {
-		if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
-			return false;
-		}
-		double value = element.getAsDouble();
-		return value == Math.floor(value)
-				&& value >= -PeriProfile.MAX_CHUNK_COORD && value <= PeriProfile.MAX_CHUNK_COORD;
 	}
 
 	private static JsonObject toJson(Data data) {

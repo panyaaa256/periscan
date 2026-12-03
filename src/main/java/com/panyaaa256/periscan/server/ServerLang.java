@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.panyaaa256.periscan.PeriScan;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.contents.TranslatableContents;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -15,13 +16,14 @@ import java.util.IllegalFormatException;
 import java.util.Map;
 
 /**
- * PeriScan's translations on the server. A dedicated server does not load mod
- * language files, so the server reads this mod's own from the jar, in the
- * language the server config names, falling back to English.
+ * PeriScan's translations on the server, read from the jar in the language
+ * the server config names, falling back to English.
  * <p>
  * Players get the text as a translatable component with this text as its
  * fallback: with PeriScan installed it shows in their own language, without
- * it in the server's. The server's own log and webhooks use {@link #text}.
+ * it in the server's. Everything else uses {@link #text} or {@link #localize}:
+ * Fabric API loads the English of mod language files into the server's
+ * language, so the server itself would show those components in English.
  */
 public final class ServerLang {
 	public static final String DEFAULT_LANGUAGE = "en_us";
@@ -68,6 +70,25 @@ public final class ServerLang {
 	/** The key as a component for players; see the class description. */
 	public static MutableComponent message(String key, Object... args) {
 		return Component.translatableWithFallback(key, template(key), args);
+	}
+
+	/**
+	 * The component as text in the server's language: this mod's translatable
+	 * components, including those among the arguments, are translated here
+	 * rather than by the server's language. Other components are kept as is.
+	 */
+	public static Component localize(Component component) {
+		if (component.getContents() instanceof TranslatableContents translatable
+				&& translatable.getKey().startsWith(PeriScan.MOD_ID + ".")) {
+			Object[] args = translatable.getArgs().clone();
+			for (int i = 0; i < args.length; i++) {
+				if (args[i] instanceof Component arg) {
+					args[i] = localize(arg).getString();
+				}
+			}
+			return Component.literal(text(translatable.getKey(), args)).setStyle(component.getStyle());
+		}
+		return component;
 	}
 
 	private static Map<String, String> read(String language) {

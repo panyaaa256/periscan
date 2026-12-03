@@ -108,7 +108,19 @@ public final class PeriServerCommand {
 	}
 
 	private static void success(CommandSourceStack source, Component message) {
-		source.sendSuccess(() -> message, false);
+		source.sendSuccess(() -> forSource(source, message), false);
+	}
+
+	private static void failure(CommandSourceStack source, Component message) {
+		source.sendFailure(forSource(source, message));
+	}
+
+	/**
+	 * Players get the translatable component (see {@link ServerLang}); the
+	 * console, command blocks and RCON get the text in the server's language.
+	 */
+	private static Component forSource(CommandSourceStack source, Component message) {
+		return source.getPlayer() != null ? message : ServerLang.localize(message);
 	}
 
 	/** The named profile, or null after sending the "no such profile" error. */
@@ -116,7 +128,7 @@ public final class PeriServerCommand {
 		String name = StringArgumentType.getString(ctx, "name");
 		ServerProfile profile = ServerProfileStore.get(name);
 		if (profile == null) {
-			ctx.getSource().sendFailure(ServerLang.message("periscan.server.msg.no_profile", name));
+			failure(ctx.getSource(), ServerLang.message("periscan.server.msg.no_profile", name));
 		}
 		return profile;
 	}
@@ -124,7 +136,7 @@ public final class PeriServerCommand {
 	/** Saves the change, warning when it could not be written to the world folder. */
 	private static void reportSave(CommandSourceStack source, boolean saved) {
 		if (!saved) {
-			source.sendFailure(ServerLang.message("periscan.server.msg.save_failed"));
+			failure(source, ServerLang.message("periscan.server.msg.save_failed"));
 		}
 	}
 
@@ -132,19 +144,19 @@ public final class PeriServerCommand {
 		CommandSourceStack source = ctx.getSource();
 		// Peris are never built in the end; fail fast so the mistake is obvious.
 		if (level.dimension() == Level.END) {
-			source.sendFailure(ServerLang.message("periscan.msg.end_not_supported"));
+			failure(source, ServerLang.message("periscan.msg.end_not_supported"));
 			return 0;
 		}
 		String name = StringArgumentType.getString(ctx, "name");
 		if (ServerProfileStore.get(name) != null) {
-			source.sendFailure(ServerLang.message("periscan.msg.profile_exists", name));
+			failure(source, ServerLang.message("periscan.msg.profile_exists", name));
 			return 0;
 		}
 		ChunkPos a = new ChunkPos(IntegerArgumentType.getInteger(ctx, "x1"), IntegerArgumentType.getInteger(ctx, "z1"));
 		ChunkPos b = new ChunkPos(IntegerArgumentType.getInteger(ctx, "x2"), IntegerArgumentType.getInteger(ctx, "z2"));
 		PeriProfile area = PeriProfile.of(name, a, b, level.dimension().identifier().toString());
 		if (area.exceedsMaxSize()) {
-			source.sendFailure(ServerLang.message("periscan.msg.region_too_large",
+			failure(source, ServerLang.message("periscan.msg.region_too_large",
 					area.sideChunksX(), area.sideChunksZ(), PeriProfile.MAX_SIDE_CHUNKS));
 			return 0;
 		}
@@ -223,7 +235,7 @@ public final class PeriServerCommand {
 
 	private static int reload(CommandSourceStack source) {
 		if (!ServerConfig.load()) {
-			source.sendFailure(ServerLang.message("periscan.server.msg.reload_failed", ServerConfig.file().toString()));
+			failure(source, ServerLang.message("periscan.server.msg.reload_failed", ServerConfig.file().toString()));
 			return 0;
 		}
 		success(source, ServerLang.message("periscan.server.msg.reloaded", ServerConfig.language()));

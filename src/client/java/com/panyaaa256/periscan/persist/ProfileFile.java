@@ -52,12 +52,25 @@ final class ProfileFile {
 	/** One world's profiles (in insertion order) and the last-scanned marker. */
 	static final class Data {
 		final LinkedHashMap<String, SavedProfile> profiles = new LinkedHashMap<>();
+		// Entries of the file that are not valid profiles (only possible through
+		// hand edits), kept as they were and written back, so saving other
+		// changes does not drop them.
+		final LinkedHashMap<String, JsonElement> invalid = new LinkedHashMap<>();
 		String lastScanned;
 		// False when the file on disk could not be read nor backed up (saving
-		// would overwrite the user's profiles with this empty data), was
-		// written by a newer PeriScan (saving would drop what it added), or has
-		// an invalid profile (saving would drop that profile).
+		// would overwrite the user's profiles with this empty data), or was
+		// written by a newer PeriScan (saving would drop what it added).
 		boolean writable = true;
+
+		/** Adds or replaces the profile; it also replaces an invalid entry of the same name. */
+		void put(String name, SavedProfile profile) {
+			invalid.remove(name);
+			profiles.put(name, profile);
+		}
+
+		boolean isEmpty() {
+			return profiles.isEmpty() && invalid.isEmpty();
+		}
 
 		/** Removes the profile; the last-scanned marker is cleared if it pointed there. */
 		boolean remove(String name) {
@@ -122,8 +135,7 @@ final class ProfileFile {
 			return read(file, today);
 		}
 		Data data = read(legacyFile, today);
-		if (!data.profiles.isEmpty()) {
-			write(file, data);
+		if (!data.isEmpty() && write(file, data)) {
 			PeriScan.LOGGER.info("PeriScan: copied the profiles of {} to {}", legacyFile, file);
 		}
 		return data;
@@ -133,7 +145,9 @@ final class ProfileFile {
 	 * Reads the file; a missing file is empty data. Legacy formats are converted
 	 * and written back (migrated profiles are dated {@code today}). An unreadable
 	 * file is moved aside to {@code <name>.broken} so the next save does not
-	 * overwrite it; if even that fails, the returned data is not writable.
+	 * overwrite it; if even that fails, the returned data is not writable. A
+	 * file of a newer format is never moved nor written; what this version can
+	 * read of it is returned.
 	 */
 	static Data read(Path file, LocalDate today) {
 		if (!Files.exists(file)) {
@@ -141,7 +155,7 @@ final class ProfileFile {
 		}
 		try {
 			JsonObject root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-			if (root.has("profiles")) {
+			if (root.has("profiles") || isNewerFormat(root)) {
 				return fromJson(file, root);
 			}
 			Data data = migrateLegacy(root, today);
@@ -156,39 +170,62 @@ final class ProfileFile {
 	 * Writes the data atomically (see {@link SafeFiles#writeAtomically}); does
 	 * nothing for non-writable data. Failures are logged; persistence is best
 	 * effort and highlighting keeps working.
+	 *
+	 * @return whether the data is now on disk
 	 */
-	static void write(Path file, Data data) {
+	static boolean write(Path file, Data data) {
 		if (!data.writable) {
-			return;
+			return false;
 		}
 		try {
 			SafeFiles.writeAtomically(file, GSON.toJson(toJson(data)));
+			return true;
 		} catch (IOException e) {
 			PeriScan.LOGGER.warn("PeriScan: could not save profiles to {}: {}", file, e.toString());
+			return false;
 		}
+	}
+
+	/** The format version of a file; files of 0.3.0 and earlier have none and are version 1. */
+	private static int version(JsonObject root) {
+		return root.has("version") ? root.get("version").getAsInt() : 1;
+	}
+
+	private static boolean isNewerFormat(JsonObject root) {
+		return version(root) > FORMAT_VERSION;
 	}
 
 	private static Data fromJson(Path file, JsonObject root) {
 		Data data = new Data();
-		int version = root.has("version") ? root.get("version").getAsInt() : 1;
+		int version = version(root);
 		if (version > FORMAT_VERSION) {
 			data.writable = false;
 			PeriScan.LOGGER.warn("PeriScan: {} was written by a newer PeriScan (format {}); "
 					+ "profile changes will not be saved", file, version);
+			JsonElement profiles = root.get("profiles");
+			if (profiles == null || !profiles.isJsonObject()) {
+				// The newer format may keep its profiles differently. The file
+				// is not broken, so it is left as it is.
+				return data;
+			}
 		}
+		// Not an object: throws, so read() treats the file as broken.
 		for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("profiles").entrySet()) {
 			if (ProfileJson.isValidProfile(entry.getValue())) {
 				data.profiles.put(entry.getKey(), GSON.fromJson(entry.getValue(), SavedProfile.class));
 			} else {
-				// Only possible through hand edits. The rest of the file stays
-				// usable, but saving would drop this profile from the file.
-				data.writable = false;
+				data.invalid.put(entry.getKey(), entry.getValue());
 				PeriScan.LOGGER.warn("PeriScan: skipping invalid profile '{}' of {}; "
-						+ "profile changes will not be saved until it is fixed: {}", entry.getKey(), file, entry.getValue());
+						+ "it is kept in the file as it is until it is fixed: {}", entry.getKey(), file, entry.getValue());
 			}
 		}
-		if (root.has("lastScanned") && !root.get("lastScanned").isJsonNull()) {
-			data.lastScanned = root.get("lastScanned").getAsString();
+		JsonElement lastScanned = root.get("lastScanned");
+		if (ProfileJson.isString(lastScanned)) {
+			data.lastScanned = lastScanned.getAsString();
+		} else if (!ProfileJson.isOptionalString(lastScanned)) {
+			// Only possible through hand edits; the marker is only a hint for
+			// /peri scan reload, so it is dropped rather than the whole file.
+			PeriScan.LOGGER.warn("PeriScan: ignoring invalid lastScanned of {}: {}", file, lastScanned);
 		}
 		return data;
 	}
@@ -198,6 +235,7 @@ final class ProfileFile {
 		root.addProperty("version", FORMAT_VERSION);
 		JsonObject profiles = new JsonObject();
 		data.profiles.forEach((name, p) -> profiles.add(name, GSON.toJsonTree(p)));
+		data.invalid.forEach(profiles::add);
 		root.add("profiles", profiles);
 		if (data.lastScanned != null) {
 			root.addProperty("lastScanned", data.lastScanned);

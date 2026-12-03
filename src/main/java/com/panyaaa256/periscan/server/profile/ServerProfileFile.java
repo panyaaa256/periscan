@@ -47,11 +47,20 @@ final class ServerProfileFile {
 	/** The profiles of one world, in insertion order. */
 	static final class Data {
 		final LinkedHashMap<String, ServerProfile> profiles = new LinkedHashMap<>();
+		// Entries of the file that are not valid profiles (only possible through
+		// hand edits), kept as they were and written back, so saving other
+		// changes does not drop them.
+		final LinkedHashMap<String, JsonElement> invalid = new LinkedHashMap<>();
 		// False when the file on disk could not be read nor backed up (saving
-		// would overwrite the profiles with this empty data), was written by a
-		// newer PeriScan (saving would drop what it added), or has an invalid
-		// profile (saving would drop that profile).
+		// would overwrite the profiles with this empty data), or was written by
+		// a newer PeriScan (saving would drop what it added).
 		boolean writable = true;
+
+		/** Adds or replaces the profile; it also replaces an invalid entry of the same name. */
+		void put(ServerProfile profile) {
+			invalid.remove(profile.name());
+			profiles.put(profile.name(), profile);
+		}
 	}
 
 	private ServerProfileFile() {
@@ -59,9 +68,10 @@ final class ServerProfileFile {
 
 	/**
 	 * Reads the file; a missing file is empty data. An unreadable file, or one
-	 * without a "profiles" object, is moved aside to {@code <name>.broken} so the
-	 * next save does not overwrite it; if even that fails, the returned data is
-	 * not writable.
+	 * of this format without a "profiles" object, is moved aside to
+	 * {@code <name>.broken} so the next save does not overwrite it; if even that
+	 * fails, the returned data is not writable. A file of a newer format is
+	 * never moved nor written; what this version can read of it is returned.
 	 */
 	static Data read(Path file) {
 		if (!Files.exists(file)) {
@@ -99,6 +109,12 @@ final class ServerProfileFile {
 			data.writable = false;
 			PeriScan.LOGGER.warn("PeriScan: {} was written by a newer PeriScan (format {}); "
 					+ "profile changes will not be saved", file, version);
+			JsonElement profiles = root.get("profiles");
+			if (profiles == null || !profiles.isJsonObject()) {
+				// The newer format may keep its profiles differently. The file
+				// is not broken, so it is left as it is.
+				return data;
+			}
 		}
 		// Missing or not an object: throws, so read() treats the file as broken.
 		for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("profiles").entrySet()) {
@@ -106,11 +122,9 @@ final class ServerProfileFile {
 				SavedProfile saved = GSON.fromJson(entry.getValue(), SavedProfile.class);
 				data.profiles.put(entry.getKey(), saved.toProfile(entry.getKey()));
 			} else {
-				// Only possible through hand edits. The rest of the file stays
-				// usable, but saving would drop this profile from the file.
-				data.writable = false;
+				data.invalid.put(entry.getKey(), entry.getValue());
 				PeriScan.LOGGER.warn("PeriScan: skipping invalid server profile '{}' of {}; "
-						+ "profile changes will not be saved until it is fixed: {}",
+						+ "it is kept in the file as it is until it is fixed: {}",
 						entry.getKey(), file, entry.getValue());
 			}
 		}
@@ -127,8 +141,7 @@ final class ServerProfileFile {
 		if (watch != null && !(watch.isJsonPrimitive() && watch.getAsJsonPrimitive().isBoolean())) {
 			return false;
 		}
-		JsonElement schematic = profile.get("schematic");
-		return schematic == null || schematic.isJsonNull() || ProfileJson.isString(schematic);
+		return ProfileJson.isOptionalString(profile.get("schematic"));
 	}
 
 	private static JsonObject toJson(Data data) {
@@ -137,6 +150,7 @@ final class ServerProfileFile {
 		JsonObject profiles = new JsonObject();
 		// Gson leaves out null fields, so an unset schematic is not written.
 		data.profiles.forEach((name, p) -> profiles.add(name, GSON.toJsonTree(SavedProfile.of(p))));
+		data.invalid.forEach(profiles::add);
 		root.add("profiles", profiles);
 		return root;
 	}

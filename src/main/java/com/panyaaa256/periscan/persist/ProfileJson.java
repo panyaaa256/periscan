@@ -14,7 +14,8 @@ public final class ProfileJson {
 	/**
 	 * A profile needs its four chunk coordinates, inside the world (see
 	 * {@link PeriProfile#MAX_CHUNK_COORD}), and its dimension; the commands rely
-	 * on them. createdAt is informational and may be missing.
+	 * on them. createdAt is informational and may be missing or null, but
+	 * otherwise must be a string, or reading the profile would fail.
 	 */
 	public static boolean isValidProfile(JsonElement element) {
 		if (!element.isJsonObject()) {
@@ -26,7 +27,12 @@ public final class ProfileJson {
 				return false;
 			}
 		}
-		return isString(profile.get("dimension"));
+		return isString(profile.get("dimension")) && isOptionalString(profile.get("createdAt"));
+	}
+
+	/** Whether the element is missing, null or a string. */
+	public static boolean isOptionalString(JsonElement element) {
+		return element == null || element.isJsonNull() || isString(element);
 	}
 
 	/** Whether the element is a JSON string (not null, a number or an object). */

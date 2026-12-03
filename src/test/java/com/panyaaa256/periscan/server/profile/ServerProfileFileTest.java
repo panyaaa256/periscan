@@ -76,21 +76,39 @@ class ServerProfileFileTest {
 	}
 
 	@Test
-	void invalidProfilesAreSkippedAndTheFileIsNotWritten() throws IOException {
-		String json = """
+	void invalidProfilesAreSkippedAndWrittenBackWithOtherChanges() throws IOException {
+		writeRaw("""
 				{"version": 1, "profiles": {
 				"ok": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld"},
 				"noDimension": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1},
 				"badWatch": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "watch": "yes"},
-				"badSchematic": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "schematic": 3}
-				}}""";
-		writeRaw(json);
+				"badSchematic": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "schematic": 3},
+				"badCreatedAt": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "createdAt": {}}
+				}}""");
 		Data data = ServerProfileFile.read(file());
 		assertEquals(List.of("ok"), List.copyOf(data.profiles.keySet()));
-		// Saving would drop the invalid profiles from the file.
-		assertFalse(data.writable);
-		assertFalse(ServerProfileFile.write(file(), data));
-		assertEquals(json, Files.readString(file()));
+		List<String> invalid = List.of("noDimension", "badWatch", "badSchematic", "badCreatedAt");
+		assertEquals(invalid, List.copyOf(data.invalid.keySet()));
+		assertTrue(data.writable);
+
+		data.put(EATER);
+		assertTrue(ServerProfileFile.write(file(), data));
+		Data read = ServerProfileFile.read(file());
+		assertEquals(List.of("ok", "eater1"), List.copyOf(read.profiles.keySet()));
+		assertEquals(data.invalid, read.invalid);
+	}
+
+	@Test
+	void addingAProfileReplacesAnInvalidEntryOfTheSameName() throws IOException {
+		writeRaw("""
+				{"version": 1, "profiles": {"eater1": {"minX": 0}}}""");
+		Data data = ServerProfileFile.read(file());
+		data.put(EATER);
+		ServerProfileFile.write(file(), data);
+
+		Data read = ServerProfileFile.read(file());
+		assertEquals(EATER, read.profiles.get("eater1"));
+		assertTrue(read.invalid.isEmpty());
 	}
 
 	@Test
@@ -138,5 +156,19 @@ class ServerProfileFileTest {
 		assertEquals(List.of("a"), List.copyOf(data.profiles.keySet()));
 		assertFalse(ServerProfileFile.write(file(), data));
 		assertEquals(json, Files.readString(file()));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"{\"version\": 99}",
+			"{\"version\": 99, \"profiles\": []}",
+	})
+	void newerFormatWithoutProfilesObjectIsLeftAlone(String json) throws IOException {
+		writeRaw(json);
+		Data data = ServerProfileFile.read(file());
+		assertTrue(data.profiles.isEmpty());
+		assertFalse(data.writable);
+		assertEquals(json, Files.readString(file()));
+		assertFalse(Files.exists(file().resolveSibling("profiles.json.broken")));
 	}
 }

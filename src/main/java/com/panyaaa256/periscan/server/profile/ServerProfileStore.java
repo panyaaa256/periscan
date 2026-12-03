@@ -49,12 +49,13 @@ public final class ServerProfileStore {
 	}
 
 	/**
-	 * Adds or replaces the profile and saves.
+	 * Adds or replaces the profile and saves. A profile of the same name that
+	 * is invalid in the file is replaced too.
 	 *
 	 * @return whether the change was saved; it holds until the server stops either way
 	 */
 	public static boolean put(ServerProfile profile) {
-		data.profiles.put(profile.name(), profile);
+		data.put(profile);
 		return save();
 	}
 

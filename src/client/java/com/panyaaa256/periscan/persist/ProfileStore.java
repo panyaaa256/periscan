@@ -68,7 +68,7 @@ public final class ProfileStore {
 
 	public static void put(PeriProfile profile) {
 		Data data = load();
-		data.profiles.put(profile.name(), SavedProfile.of(profile));
+		data.put(profile.name(), SavedProfile.of(profile));
 		save(data);
 	}
 

@@ -313,7 +313,7 @@ The server's profiles are saved in `<world folder>/periscan/profiles.json`.
 
 | Scene | When |
 |---|---|
-| `tnt_stopped` | No TNT was primed in the area for `after_seconds` seconds |
+| `tnt_stopped` | No TNT was primed in the area for `after_ticks` ticks (20 ticks a second) |
 | `tnt_resumed` | TNT is primed in the area again, after `tnt_stopped` |
 | `obsidian_appeared` | Obsidian formed in the area from lava and water |
 
@@ -326,8 +326,8 @@ Each scene happens once when the situation starts, not again and again while it 
 When water reaches a lava pool, obsidian forms all over it within a few seconds. PeriScan groups the obsidian formed close together and reports each group once.
 
 - Obsidian within `merge_distance` blocks (on every axis) of a group joins it.
-- A group is reported once no obsidian joined it for `settle_seconds` seconds, or `max_wait_seconds` seconds after its first obsidian, if it keeps growing.
-- A reported group is remembered for `remember_seconds` seconds; obsidian forming next to it in that time is not reported.
+- A group is reported once no obsidian joined it for `settle_ticks` ticks, or `max_wait_ticks` ticks after its first obsidian, if it keeps growing.
+- A reported group is remembered for `remember_ticks` ticks; obsidian forming next to it in that time is not reported.
 
 Only obsidian made from a lava source touching water counts. Obsidian placed by players or moved by pistons does not, nor do cobblestone, stone and basalt.
 
@@ -335,7 +335,7 @@ Only obsidian made from a lava source touching water counts. Obsidian placed by 
 
 What happens is set in the server's `config/periscan-server.json`. If it is missing, the server creates it from a template when it starts. After editing it, `/periserver reload` reads it again; anything that had to be skipped is listed in the chat and the server log.
 
-Example: when TNT has stopped for 30 seconds, post to Discord and have a bot right-click once.
+Example: when TNT has stopped for 30 seconds (600 ticks), post to Discord and have a bot right-click once.
 
 ```json
 {
@@ -345,7 +345,7 @@ Example: when TNT has stopped for 30 seconds, post to Discord and have a bot rig
 	},
 	"tasks": {
 		"tnt_stopped": {
-			"after_seconds": 30,
+			"after_ticks": 600,
 			"actions": [
 				{ "log": {} },
 				{ "webhook": "discord" },
@@ -357,9 +357,9 @@ Example: when TNT has stopped for 30 seconds, post to Discord and have a bot rig
 		},
 		"obsidian_appeared": {
 			"merge_distance": 3,
-			"settle_seconds": 5,
-			"max_wait_seconds": 30,
-			"remember_seconds": 60,
+			"settle_ticks": 100,
+			"max_wait_ticks": 600,
+			"remember_ticks": 1200,
 			"actions": [ { "log": {} }, { "webhook": "discord" } ]
 		}
 	}
@@ -387,10 +387,11 @@ Commands and messages can use these placeholders:
 | Placeholder | Value |
 |---|---|
 | `{profile}` | The profile's name |
-| `{schematic}` | The profile's schematic (the Syncmatica placement set with `/periserver schematic`) |
+| `{schematic}` | The profile's schematic (the Syncmatica placement name or UUID set with `/periserver schematic`) |
 | `{dimension}` | The profile's dimension |
 | `{message}` | The scene's own message |
 | `{elapsed}` | `tnt_stopped`: seconds since TNT was last primed. `tnt_resumed`: how many seconds it was stopped |
+| `{elapsed_ticks}` | `{elapsed}` in ticks |
 | `{count}` `{center}` `{min}` `{max}` | `obsidian_appeared`: the number of obsidian blocks, the obsidian block nearest the middle, and the corners of the group |
 
 #### Webhooks
@@ -434,7 +435,7 @@ Commands and messages can use these placeholders:
 | `/periserver remove <name>` | Removes a server profile |
 | `/periserver list` | Lists the server profiles, with whether each is watched and its schematic |
 | `/periserver watch <name> on\|off` | Starts or stops watching a profile |
-| `/periserver schematic <name> set <placement>` | Sets the profile's schematic (a Syncmatica placement name); `clear` removes it |
+| `/periserver schematic <name> set <placement>` | Sets the profile's schematic (a Syncmatica placement name). Only letters, digits and `_ . + -` are allowed; give a placement with other characters in its name by its UUID. `clear` removes it |
 | `/periserver reload` | Reads `config/periscan-server.json` again |
 
 ## Troubleshooting

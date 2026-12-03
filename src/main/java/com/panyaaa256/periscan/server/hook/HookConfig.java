@@ -18,16 +18,18 @@ import java.util.function.Consumer;
  * Parsing is lenient: a part that cannot be understood is skipped with a
  * warning, and the rest of the config still applies.
  *
- * @param tntStoppedTicks how long without TNT counts as stopped (after_seconds of tnt_stopped)
+ * @param tntStoppedTicks how long without TNT counts as stopped (after_ticks of tnt_stopped)
  */
 public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Scene, List<Action>> tasks,
 		int tntStoppedTicks, ObsidianClusters.Settings obsidian) {
-	private static final int TICKS_PER_SECOND = 20;
-	public static final int DEFAULT_TNT_STOPPED_SECONDS = 30;
+	/** 30 seconds at 20 ticks a second: long enough to also cover the eater's return trip. */
+	public static final int DEFAULT_TNT_STOPPED_TICKS = 600;
+	// The longest time setting: a day of game ticks.
+	private static final int MAX_TICKS = 24 * 60 * 60 * 20;
 
 	/** The config of a server without a config file: watching on, no tasks. */
 	public static final HookConfig DEFAULT = new HookConfig(true, Map.of(), Map.of(),
-			DEFAULT_TNT_STOPPED_SECONDS * TICKS_PER_SECOND, ObsidianClusters.Settings.DEFAULT);
+			DEFAULT_TNT_STOPPED_TICKS, ObsidianClusters.Settings.DEFAULT);
 
 	/** The actions of the scene, empty when it has no task. */
 	public List<Action> actions(Scene scene) {
@@ -65,14 +67,14 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 				tasks.put(scene, parseActions(task.get("actions"), where, webhooks, warn));
 				switch (scene) {
 					case TNT_STOPPED -> tntStoppedTicks =
-							seconds(task, "after_seconds", DEFAULT_TNT_STOPPED_SECONDS, 1, where, warn) * TICKS_PER_SECOND;
+							ticks(task, "after_ticks", DEFAULT_TNT_STOPPED_TICKS, 1, where, warn);
 					case OBSIDIAN_APPEARED -> {
 						ObsidianClusters.Settings d = ObsidianClusters.Settings.DEFAULT;
 						obsidian = new ObsidianClusters.Settings(
 								integer(task, "merge_distance", d.mergeDistance(), 0, 16, where, warn),
-								seconds(task, "settle_seconds", d.settleTicks() / TICKS_PER_SECOND, 1, where, warn) * TICKS_PER_SECOND,
-								seconds(task, "max_wait_seconds", d.maxWaitTicks() / TICKS_PER_SECOND, 1, where, warn) * TICKS_PER_SECOND,
-								seconds(task, "remember_seconds", d.rememberTicks() / TICKS_PER_SECOND, 0, where, warn) * TICKS_PER_SECOND);
+								ticks(task, "settle_ticks", d.settleTicks(), 1, where, warn),
+								ticks(task, "max_wait_ticks", d.maxWaitTicks(), 1, where, warn),
+								ticks(task, "remember_ticks", d.rememberTicks(), 0, where, warn));
 					}
 					default -> {
 					}
@@ -216,8 +218,8 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 		return null;
 	}
 
-	private static int seconds(JsonObject task, String key, int fallback, int min, String where, Consumer<String> warn) {
-		return integer(task, key, fallback, min, 24 * 60 * 60, where, warn);
+	private static int ticks(JsonObject task, String key, int fallback, int min, String where, Consumer<String> warn) {
+		return integer(task, key, fallback, min, MAX_TICKS, where, warn);
 	}
 
 	private static int integer(JsonObject task, String key, int fallback, int min, int max, String where,

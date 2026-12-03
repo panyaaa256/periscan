@@ -5,7 +5,7 @@ package com.panyaaa256.periscan.server.hook;
  * Each fires once when the situation starts, not while it lasts.
  */
 public enum Scene {
-	/** No TNT was primed in the profile for the task's after_seconds, after some was. */
+	/** No TNT was primed in the profile for the task's after_ticks, after some was. */
 	TNT_STOPPED("tnt_stopped"),
 	/** TNT is primed again after tnt_stopped. */
 	TNT_RESUMED("tnt_resumed"),

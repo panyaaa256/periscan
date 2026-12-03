@@ -99,8 +99,9 @@ public final class PeriServerCommand {
 				.then(literal("schematic")
 						.then(profileArgument()
 								.then(literal("set")
-										// Syncmatica placement names may contain spaces.
-										.then(argument("placement", StringArgumentType.greedyString())
+										// A placement whose name has other characters than a
+										// word's can be given by its UUID (see ServerProfile#isValidName).
+										.then(argument("placement", StringArgumentType.word())
 												.executes(PeriServerCommand::schematicSet)))
 								.then(literal("clear").executes(PeriServerCommand::schematicClear))))
 				.then(literal("reload").executes(ctx -> reload(ctx.getSource()))));
@@ -217,7 +218,22 @@ public final class PeriServerCommand {
 		success(ctx.getSource(), message(enabled
 				? "periscan.server.msg.watch_enabled" : "periscan.server.msg.watch_disabled", profile.name()));
 		reportSave(ctx.getSource(), saved);
+		if (enabled) {
+			// Allowed, but TNT and obsidian in the overlap fire the tasks of both.
+			for (ServerProfile other : ServerProfileStore.profiles().values()) {
+				if (other.watch() && !other.name().equals(profile.name()) && overlaps(profile.area(), other.area())) {
+					failure(ctx.getSource(), message("periscan.server.msg.watch_overlap",
+							profile.name(), other.name()));
+				}
+			}
+		}
 		return 1;
+	}
+
+	private static boolean overlaps(PeriProfile a, PeriProfile b) {
+		return a.dimension().equals(b.dimension())
+				&& a.minX() <= b.maxX() && b.minX() <= a.maxX()
+				&& a.minZ() <= b.maxZ() && b.minZ() <= a.maxZ();
 	}
 
 	private static int schematicSet(CommandContext<CommandSourceStack> ctx) {
@@ -225,12 +241,7 @@ public final class PeriServerCommand {
 		if (profile == null) {
 			return 0;
 		}
-		// greedyString also accepts only spaces after "set".
-		String placement = StringArgumentType.getString(ctx, "placement").strip();
-		if (placement.isEmpty()) {
-			failure(ctx.getSource(), message("periscan.server.msg.schematic_empty"));
-			return 0;
-		}
+		String placement = StringArgumentType.getString(ctx, "placement");
 		boolean saved = ServerProfileStore.put(profile.withSchematic(placement));
 		PeriScan.LOGGER.info("PeriScan: {} set the schematic of server profile '{}' to the Syncmatica placement '{}'",
 				ctx.getSource().getTextName(), profile.name(), placement);

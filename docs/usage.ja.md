@@ -313,7 +313,7 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 
 | 場面 | 起きるとき |
 |---|---|
-| `tnt_stopped` | 範囲内でTNTが着火されないまま`after_seconds`秒たったとき |
+| `tnt_stopped` | 範囲内でTNTが着火されないまま`after_ticks`tick（20tickで1秒）たったとき |
 | `tnt_resumed` | `tnt_stopped`のあと、範囲内でまたTNTが着火されたとき |
 | `obsidian_appeared` | 範囲内で、溶岩と水から黒曜石ができたとき |
 
@@ -326,8 +326,8 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 溶岩溜まりに水が流れ込むと、黒曜石は数秒かけて一気にできます。PeriScanは、近くでできた黒曜石をひとかたまりにまとめ、1回だけ知らせます。
 
 - できた黒曜石から`merge_distance`ブロック以内（縦横高さそれぞれ）にかたまりがあれば、そのかたまりに加えます。
-- かたまりに`settle_seconds`秒新しい黒曜石が加わらなければ、そこで知らせます。広がり続けていても、最初の黒曜石から`max_wait_seconds`秒たったら知らせます。
-- 知らせたかたまりは`remember_seconds`秒覚えておき、その近くでできた黒曜石は知らせません。
+- かたまりに`settle_ticks`tick新しい黒曜石が加わらなければ、そこで知らせます。広がり続けていても、最初の黒曜石から`max_wait_ticks`tickたったら知らせます。
+- 知らせたかたまりは`remember_ticks`tick覚えておき、その近くでできた黒曜石は知らせません。
 
 数えるのは、溶岩の水源が水に触れてできた黒曜石だけです。プレイヤーが置いた黒曜石、ピストンで動いた黒曜石、丸石・石・玄武岩は数えません。
 
@@ -335,7 +335,7 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 
 何をするかは、サーバーの`config/periscan-server.json`に書きます。ファイルがなければ、サーバーの初回起動時にひな形が作られます。書き換えたあとは`/periserver reload`で読み込み直せます。読み飛ばした部分があれば、そのときチャットとサーバーのログに出ます。
 
-例: TNTが30秒止まったらDiscordに知らせ、botに1回右クリックさせる。
+例: TNTが30秒（600tick）止まったらDiscordに知らせ、botに1回右クリックさせる。
 
 ```json
 {
@@ -345,7 +345,7 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 	},
 	"tasks": {
 		"tnt_stopped": {
-			"after_seconds": 30,
+			"after_ticks": 600,
 			"actions": [
 				{ "log": {} },
 				{ "webhook": "discord" },
@@ -357,9 +357,9 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 		},
 		"obsidian_appeared": {
 			"merge_distance": 3,
-			"settle_seconds": 5,
-			"max_wait_seconds": 30,
-			"remember_seconds": 60,
+			"settle_ticks": 100,
+			"max_wait_ticks": 600,
+			"remember_ticks": 1200,
 			"actions": [ { "log": {} }, { "webhook": "discord" } ]
 		}
 	}
@@ -387,10 +387,11 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 | 変数 | 中身 |
 |---|---|
 | `{profile}` | プロファイル名 |
-| `{schematic}` | プロファイルの設計図（`/periserver schematic`で設定したSyncmaticaの配置名） |
+| `{schematic}` | プロファイルの設計図（`/periserver schematic`で設定したSyncmaticaの配置名かUUID） |
 | `{dimension}` | プロファイルのディメンション |
 | `{message}` | 場面の決まったメッセージ |
 | `{elapsed}` | `tnt_stopped`: TNTが最後に着火されてからの秒数。`tnt_resumed`: 止まっていた秒数 |
+| `{elapsed_ticks}` | `{elapsed}`のtick数 |
 | `{count}` `{center}` `{min}` `{max}` | `obsidian_appeared`: 黒曜石の数、中心付近の黒曜石の座標、かたまりの範囲の角の座標 |
 
 #### webhook
@@ -434,7 +435,7 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 | `/periserver remove <名前>` | サーバーのプロファイルを削除します |
 | `/periserver list` | サーバーのプロファイルの一覧を、監視のオン/オフと設計図付きで表示します |
 | `/periserver watch <名前> on\|off` | プロファイルの監視を始めます / やめます |
-| `/periserver schematic <名前> set <配置名>` | プロファイルの設計図（Syncmaticaの配置名）を設定します。`clear`で外します |
+| `/periserver schematic <名前> set <配置名>` | プロファイルの設計図（Syncmaticaの配置名）を設定します。使える文字は英数字と`_ . + -`だけです。ほかの文字を含む配置は、配置のUUIDで指定してください。`clear`で外します |
 | `/periserver reload` | `config/periscan-server.json`を読み込み直します |
 
 ## 困ったとき

@@ -65,7 +65,7 @@ public final class WatchManager {
 		for (Watch watch : watchesAt(level, x, z)) {
 			if (watch.tntStopped) {
 				FIRED.add(new Fired(watch.area.name(), Scene.TNT_RESUMED,
-						Map.of("elapsed", seconds(tick - watch.lastTntTick))));
+						elapsed(tick - watch.lastTntTick)));
 				watch.tntStopped = false;
 			}
 			watch.lastTntTick = tick;
@@ -131,7 +131,7 @@ public final class WatchManager {
 			if (!watch.tntStopped && watch.lastTntTick >= 0 && tick - watch.lastTntTick >= config.tntStoppedTicks()) {
 				watch.tntStopped = true;
 				FIRED.add(new Fired(profile.name(), Scene.TNT_STOPPED,
-						Map.of("elapsed", seconds(tick - watch.lastTntTick))));
+						elapsed(tick - watch.lastTntTick)));
 			}
 			for (ObsidianClusters.Report report : watch.obsidian.poll(tick, config.obsidian())) {
 				FIRED.add(new Fired(profile.name(), Scene.OBSIDIAN_APPEARED, Map.of(
@@ -155,8 +155,9 @@ public final class WatchManager {
 		}
 	}
 
-	private static String seconds(long ticks) {
-		return Long.toString(ticks / 20);
+	/** {elapsed} in seconds (at 20 ticks a second) and {elapsed_ticks}. */
+	private static Map<String, String> elapsed(long ticks) {
+		return Map.of("elapsed", Long.toString(ticks / 20), "elapsed_ticks", Long.toString(ticks));
 	}
 
 	private static String format(BlockPos pos) {

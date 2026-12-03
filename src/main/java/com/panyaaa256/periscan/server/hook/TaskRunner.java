@@ -5,6 +5,7 @@ import com.panyaaa256.periscan.compat.CommandCompat;
 import com.panyaaa256.periscan.server.ServerConfig;
 import com.panyaaa256.periscan.server.ServerLang;
 import com.panyaaa256.periscan.server.profile.ServerProfile;
+import com.panyaaa256.periscan.server.profile.ServerProfileStore;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.CommandSourceStack;
@@ -120,7 +121,11 @@ public final class TaskRunner {
 			Action action = actions.get(i);
 			int next = i + 1;
 			if (action instanceof Action.Wait wait) {
-				WAITING.add(new Waiting(server.getTickCount() + wait.ticks(), () -> runFrom(actions, next, done)));
+				WAITING.add(new Waiting(server.getTickCount() + wait.ticks(), () -> {
+					if (stillWatched()) {
+						runFrom(actions, next, done);
+					}
+				}));
 				return;
 			}
 			try {
@@ -154,6 +159,21 @@ public final class TaskRunner {
 		if (!succeeded[0]) {
 			reportError("the command failed: /" + command);
 		}
+	}
+
+	/**
+	 * Whether the task's profile is still watched, as the watch checks before it
+	 * starts a task; checked when a wait_ticks resumes the task, ticks
+	 * later. When it is not, the rest of the task is dropped.
+	 */
+	private boolean stillWatched() {
+		ServerProfile current = ServerProfileStore.get(profile.name());
+		if (ServerConfig.hooks().enabled() && current != null && current.watch()) {
+			return true;
+		}
+		PeriScan.LOGGER.info("PeriScan: dropped the rest of the {} task of profile '{}': it is no longer watched",
+				scene.id(), profile.name());
+		return false;
 	}
 
 	/** The action's message (a language key or plain text), or the scene's own. */

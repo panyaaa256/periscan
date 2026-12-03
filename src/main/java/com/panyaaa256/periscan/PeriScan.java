@@ -1,7 +1,9 @@
 package com.panyaaa256.periscan;
 
 import com.panyaaa256.periscan.network.PeriPayloads;
+import com.panyaaa256.periscan.server.PeriServerCommand;
 import com.panyaaa256.periscan.server.ServerScanManager;
+import com.panyaaa256.periscan.server.profile.ServerProfileStore;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
@@ -20,6 +22,8 @@ public class PeriScan implements ModInitializer {
 		// Payload types are registered before the handlers that receive them.
 		PeriPayloads.register();
 		ServerScanManager.init();
+		ServerProfileStore.init();
+		PeriServerCommand.init();
 	}
 
 	/** An identifier in this mod's namespace. */

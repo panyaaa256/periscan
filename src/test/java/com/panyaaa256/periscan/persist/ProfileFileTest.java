@@ -118,12 +118,48 @@ class ProfileFileTest {
 					"{\"minX\":3000000000,\"minZ\":0,\"maxX\":1,\"maxZ\":1,\"dimension\":\"minecraft:overworld\"}",
 					"{\"minX\":0,\"minZ\":0,\"maxX\":" + (PeriProfile.MAX_CHUNK_COORD + 1)
 							+ ",\"maxZ\":1,\"dimension\":\"minecraft:overworld\"}",
+					"{\"minX\":0,\"minZ\":0,\"maxX\":1,\"maxZ\":1,\"dimension\":\"minecraft:overworld\",\"createdAt\":{}}",
+					"{\"minX\":0,\"minZ\":0,\"maxX\":1,\"maxZ\":1,\"dimension\":\"minecraft:overworld\",\"createdAt\":[]}",
 			};
 			for (String entry : invalid) {
 				Data data = readWithProfile(entry);
 				assertEquals(List.of("ok"), List.copyOf(data.profiles.keySet()), entry);
+				assertEquals(List.of("bad"), List.copyOf(data.invalid.keySet()), entry);
 				assertTrue(Files.exists(file()), "a skipped entry must not mark the file broken: " + entry);
+				assertTrue(data.writable, entry);
 			}
+		}
+
+		@Test
+		void invalidEntriesAreWrittenBackWithOtherChanges() throws IOException {
+			Data data = readWithProfile("{\"minX\":0}");
+			data.put("new", OW);
+			assertTrue(ProfileFile.write(file(), data));
+
+			Data read = ProfileFile.read(file(), TODAY);
+			assertEquals(List.of("ok", "new"), List.copyOf(read.profiles.keySet()));
+			assertEquals(List.of("bad"), List.copyOf(read.invalid.keySet()));
+			assertEquals(data.invalid.get("bad"), read.invalid.get("bad"));
+		}
+
+		@Test
+		void addingAProfileReplacesAnInvalidEntryOfTheSameName() throws IOException {
+			Data data = readWithProfile("null");
+			data.put("bad", OW);
+			ProfileFile.write(file(), data);
+
+			Data read = ProfileFile.read(file(), TODAY);
+			assertEquals(OW, read.profiles.get("bad"));
+			assertTrue(read.invalid.isEmpty());
+		}
+
+		@Test
+		void invalidLastScannedIsIgnored() throws IOException {
+			writeRaw("{\"profiles\":{\"ok\":" + VALID + "},\"lastScanned\":{}}");
+			Data data = ProfileFile.read(file(), TODAY);
+			assertNull(data.lastScanned);
+			assertEquals(List.of("ok"), List.copyOf(data.profiles.keySet()));
+			assertTrue(Files.exists(file()));
 		}
 
 		@Test
@@ -283,6 +319,22 @@ class ProfileFileTest {
 
 			ProfileFile.write(file, data);
 			assertEquals(json, Files.readString(file));
+		}
+
+		@Test
+		void filesOfANewerFormatWithoutAProfilesObjectAreLeftAlone() throws IOException {
+			int newer = ProfileFile.FORMAT_VERSION + 1;
+			for (String json : new String[] {
+					"{\"version\":" + newer + "}",
+					"{\"version\":" + newer + ",\"profiles\":[]}",
+			}) {
+				Path file = writeRaw(json);
+				Data data = ProfileFile.read(file, TODAY);
+				assertTrue(data.profiles.isEmpty(), json);
+				assertFalse(data.writable, json);
+				assertEquals(json, Files.readString(file), json);
+				assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".broken")), json);
+			}
 		}
 	}
 

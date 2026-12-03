@@ -426,7 +426,7 @@ Example: when TNT stops, compare the start side with its schematic. If nothing i
 
 Conditions can use `missing`, `extra`, `wrong_block`, `wrong_state`, `wrong` (`wrong_block` plus `wrong_state`) and `mismatches` (all of them), with `==` `!=` `<` `<=` `>` `>=`.
 
-Once the comparison is done, these counts are placeholders too (`{missing}` and so on); when it could not be done, `{error}` says why. Actions after `verify` run once it is done and its `then`, `else` or `error` actions have run.
+Once the comparison is done, these counts are placeholders too (`{missing}` and so on); when it could not be done, `{error}` says why. Actions after `verify` run once it is done and its `then`, `else` or `error` actions have run. If the profile stops being watched, or `enabled` is set to `false`, while it compares, the rest of the task does not run.
 
 #### Webhooks
 

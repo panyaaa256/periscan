@@ -122,7 +122,11 @@ public final class TaskRunner {
 				return;
 			}
 			if (action instanceof Action.Wait wait) {
-				WAITING.add(new Waiting(server.getTickCount() + wait.ticks(), () -> runFrom(actions, next, done)));
+				WAITING.add(new Waiting(server.getTickCount() + wait.ticks(), () -> {
+					if (stillWatched()) {
+						runFrom(actions, next, done);
+					}
+				}));
 				return;
 			}
 			try {
@@ -175,9 +179,6 @@ public final class TaskRunner {
 
 	private void verified(Action.Verify verify, ServuxVerify.Outcome outcome, Runnable then) {
 		if (!stillWatched()) {
-			// The profile stopped being watched, or the hooks were turned off, while Servux was verifying.
-			PeriScan.LOGGER.info("PeriScan: dropped the rest of the {} task of profile '{}': it is no longer watched",
-					scene.id(), profile.name());
 			return;
 		}
 		if (outcome.error() != null) {
@@ -202,10 +203,19 @@ public final class TaskRunner {
 		runFrom(branch, 0, then);
 	}
 
-	/** Whether the task's profile is still watched, as the watch checks before it starts a task. */
+	/**
+	 * Whether the task's profile is still watched, as the watch checks before it
+	 * starts a task; checked when a verify or a wait_ticks resumes the task, ticks
+	 * later. When it is not, the rest of the task is dropped.
+	 */
 	private boolean stillWatched() {
 		ServerProfile current = ServerProfileStore.get(profile.name());
-		return ServerConfig.hooks().enabled() && current != null && current.watch();
+		if (ServerConfig.hooks().enabled() && current != null && current.watch()) {
+			return true;
+		}
+		PeriScan.LOGGER.info("PeriScan: dropped the rest of the {} task of profile '{}': it is no longer watched",
+				scene.id(), profile.name());
+		return false;
 	}
 
 	/** The action's message (a language key or plain text), or the scene's own. */

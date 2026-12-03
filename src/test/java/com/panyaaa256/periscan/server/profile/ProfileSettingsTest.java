@@ -20,15 +20,15 @@ class ProfileSettingsTest {
 	void missingPartsUseTheDefaults() {
 		List<String> warnings = new ArrayList<>();
 		assertEquals(ProfileSettings.DEFAULT, parse("{}", warnings));
-		assertEquals(new ProfileSettings(0, 2, 20), ProfileSettings.DEFAULT);
+		assertEquals(new ProfileSettings(0, 2, 20, 100), ProfileSettings.DEFAULT);
 		assertTrue(warnings.isEmpty());
 	}
 
 	@Test
 	void readsTheSettings() {
 		List<String> warnings = new ArrayList<>();
-		assertEquals(new ProfileSettings(1, 3, 0), parse("""
-				{"permissions": {"sync": 1, "manage": 3}, "profiles": {"expire_after_days": 0}}""", warnings));
+		assertEquals(new ProfileSettings(1, 3, 0, 5), parse("""
+				{"permissions": {"sync": 1, "manage": 3}, "profiles": {"expire_after_days": 0, "max_count": 5}}""", warnings));
 		assertTrue(warnings.isEmpty());
 	}
 

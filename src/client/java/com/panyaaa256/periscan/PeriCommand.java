@@ -219,6 +219,7 @@ public final class PeriCommand {
 			case OK -> source.sendFeedback(Component.translatable("periscan.msg.server_profile_added", name));
 			case EXISTS -> source.sendFeedback(warning(Component.translatable("periscan.msg.server_profile_exists", name)));
 			case INVALID -> source.sendFeedback(warning(Component.translatable("periscan.msg.server_profile_invalid", name)));
+			case FULL -> source.sendFeedback(warning(Component.translatable("periscan.msg.server_profiles_full", name)));
 			case SAVE_FAILED -> source.sendFeedback(warning(Component.translatable("periscan.msg.server_save_failed")));
 			default -> {
 			}

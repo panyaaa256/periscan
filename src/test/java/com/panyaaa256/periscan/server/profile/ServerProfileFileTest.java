@@ -1,0 +1,110 @@
+package com.panyaaa256.periscan.server.profile;
+
+import com.panyaaa256.periscan.persist.PeriProfile;
+import com.panyaaa256.periscan.server.profile.ServerProfileFile.Data;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ServerProfileFileTest {
+	private static final ServerProfile EATER = new ServerProfile(
+			new PeriProfile("eater1", -20, -20, 19, 19, "minecraft:overworld", "2026-12-03"), true, "eater1 start");
+	private static final ServerProfile NETHER = new ServerProfile(
+			new PeriProfile("nether", 0, 0, 3, 3, "minecraft:the_nether", "2026-12-01"), false, null);
+
+	@TempDir
+	Path dir;
+
+	private Path file() {
+		return dir.resolve("periscan").resolve("profiles.json");
+	}
+
+	private Path writeRaw(String json) throws IOException {
+		Files.createDirectories(file().getParent());
+		Files.writeString(file(), json);
+		return file();
+	}
+
+	@Test
+	void missingFileIsEmptyAndNotCreated() {
+		Data data = ServerProfileFile.read(file());
+		assertTrue(data.profiles.isEmpty());
+		assertTrue(data.writable);
+		assertFalse(Files.exists(file()));
+	}
+
+	@Test
+	void roundTripKeepsOrderWatchAndSchematic() {
+		Data data = new Data();
+		data.profiles.put(NETHER.name(), NETHER);
+		data.profiles.put(EATER.name(), EATER);
+		assertTrue(ServerProfileFile.write(file(), data));
+
+		Data read = ServerProfileFile.read(file());
+		assertEquals(List.of("nether", "eater1"), List.copyOf(read.profiles.keySet()));
+		assertEquals(EATER, read.profiles.get("eater1"));
+		assertEquals(NETHER, read.profiles.get("nether"));
+	}
+
+	@Test
+	void unsetSchematicIsNotWritten() throws IOException {
+		Data data = new Data();
+		data.profiles.put(NETHER.name(), NETHER);
+		ServerProfileFile.write(file(), data);
+		assertFalse(Files.readString(file()).contains("schematic"));
+	}
+
+	@Test
+	void missingWatchAndSchematicReadAsOffAndNone() throws IOException {
+		writeRaw("""
+				{"version": 1, "profiles": {"a": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1,
+				"dimension": "minecraft:overworld"}}}""");
+		ServerProfile profile = ServerProfileFile.read(file()).profiles.get("a");
+		assertFalse(profile.watch());
+		assertNull(profile.schematic());
+	}
+
+	@Test
+	void invalidProfilesAreSkipped() throws IOException {
+		writeRaw("""
+				{"version": 1, "profiles": {
+				"ok": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld"},
+				"noDimension": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1},
+				"badWatch": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "watch": "yes"},
+				"badSchematic": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "schematic": 3}
+				}}""");
+		assertEquals(List.of("ok"), List.copyOf(ServerProfileFile.read(file()).profiles.keySet()));
+	}
+
+	@Test
+	void brokenFileIsMovedAside() throws IOException {
+		writeRaw("{not json");
+		Data data = ServerProfileFile.read(file());
+		assertTrue(data.profiles.isEmpty());
+		assertTrue(data.writable);
+		assertFalse(Files.exists(file()));
+		assertTrue(Files.exists(file().resolveSibling("profiles.json.broken")));
+	}
+
+	@Test
+	void newerFormatIsReadButNotWritten() throws IOException {
+		String json = """
+				{"version": 99, "profiles": {"a": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1,
+				"dimension": "minecraft:overworld"}}}""";
+		writeRaw(json);
+		Data data = ServerProfileFile.read(file());
+		assertFalse(data.writable);
+		assertEquals(List.of("a"), List.copyOf(data.profiles.keySet()));
+		assertFalse(ServerProfileFile.write(file(), data));
+		assertEquals(json, Files.readString(file()));
+	}
+}

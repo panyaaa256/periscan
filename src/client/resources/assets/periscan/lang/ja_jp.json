@@ -119,5 +119,19 @@
 	"periscan.msg.remote_pending_chunks": "PeriScan: サーバーで走査中です - 残り %s チャンク",
 	"periscan.msg.ungenerated_chunks": "PeriScan: 範囲内の %s チャンクは未生成のため走査していません。生成されたら /peri scan reload を実行してください。",
 	"periscan.msg.unreadable_chunks": "PeriScan: %s チャンクはサーバーのセーブデータを読み込めなかったため走査していません。詳細はサーバーのログにあります。",
-	"periscan.msg.all_disabled": "PeriScan: すべてのゾーンが無効です。configで少なくとも1つのゾーンを有効にしてください。"
+	"periscan.msg.all_disabled": "PeriScan: すべてのゾーンが無効です。configで少なくとも1つのゾーンを有効にしてください。",
+	"periscan.server.msg.profile_added": "PeriScan: サーバーのprofile「%s」を追加しました (%s x %s ブロック、%s)。まだ監視していません。/periserver watch <name> on で監視を始めてください。",
+	"periscan.server.msg.no_profile": "PeriScan: サーバーにprofile「%s」はありません",
+	"periscan.server.msg.no_profiles": "PeriScan: サーバーにprofileがまだありません。/periserver add <x1> <z1> <x2> <z2> <name> で作成してください。",
+	"periscan.server.msg.end_not_supported": "PeriScan: エンドでperiを作ることはないため、指定されたディメンションは使えません。",
+	"periscan.server.msg.profile_list_entry": "  %s: チャンク (%s, %s) - (%s, %s)、%s x %s ブロック、%s、監視: %s、設計図: %s",
+	"periscan.server.msg.watch_on": "オン",
+	"periscan.server.msg.watch_off": "オフ",
+	"periscan.server.msg.schematic_none": "なし",
+	"periscan.server.msg.watch_enabled": "PeriScan: profile「%s」の監視を始めました",
+	"periscan.server.msg.watch_disabled": "PeriScan: profile「%s」の監視をやめました",
+	"periscan.server.msg.schematic_set": "PeriScan: profile「%s」の設計図を、Syncmaticaの配置「%s」にしました",
+	"periscan.server.msg.schematic_empty": "PeriScan: set の後ろにSyncmaticaの配置の名前を指定してください",
+	"periscan.server.msg.schematic_cleared": "PeriScan: profile「%s」の設計図を外しました",
+	"periscan.server.msg.save_failed": "PeriScan: 変更をワールドのフォルダに保存できませんでした。サーバーを止めると失われます。詳細はサーバーのログにあります。"
 }

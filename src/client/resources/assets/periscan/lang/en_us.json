@@ -119,5 +119,19 @@
 	"periscan.msg.remote_pending_chunks": "PeriScan: the server is scanning - %s chunks left",
 	"periscan.msg.ungenerated_chunks": "PeriScan: %s chunks of the region are not generated yet, so they were not scanned. Run /peri scan reload once they are.",
 	"periscan.msg.unreadable_chunks": "PeriScan: %s chunks could not be read from the server's save, so they were not scanned. The server log has the details.",
-	"periscan.msg.all_disabled": "PeriScan: all zones are disabled. Enable at least one zone in the config."
+	"periscan.msg.all_disabled": "PeriScan: all zones are disabled. Enable at least one zone in the config.",
+	"periscan.server.msg.profile_added": "PeriScan: added server profile '%s' (%s x %s blocks, %s). It is not watched yet; turn it on with /periserver watch <name> on.",
+	"periscan.server.msg.no_profile": "PeriScan: the server has no profile named '%s'",
+	"periscan.server.msg.no_profiles": "PeriScan: the server has no profiles yet. Create one with /periserver add <x1> <z1> <x2> <z2> <name>.",
+	"periscan.server.msg.end_not_supported": "PeriScan: peris are not built in the end, so the specified dimension cannot be used.",
+	"periscan.server.msg.profile_list_entry": "  %s: chunks (%s, %s) - (%s, %s), %s x %s blocks, %s, watch: %s, schematic: %s",
+	"periscan.server.msg.watch_on": "on",
+	"periscan.server.msg.watch_off": "off",
+	"periscan.server.msg.schematic_none": "none",
+	"periscan.server.msg.watch_enabled": "PeriScan: the server now watches profile '%s'",
+	"periscan.server.msg.watch_disabled": "PeriScan: the server no longer watches profile '%s'",
+	"periscan.server.msg.schematic_set": "PeriScan: the schematic of profile '%s' is now the Syncmatica placement '%s'",
+	"periscan.server.msg.schematic_empty": "PeriScan: give the name of the Syncmatica placement after set",
+	"periscan.server.msg.schematic_cleared": "PeriScan: profile '%s' no longer has a schematic",
+	"periscan.server.msg.save_failed": "PeriScan: the change could not be saved to the world folder and is lost when the server stops. The server log has the details."
 }

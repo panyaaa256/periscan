@@ -1,4 +1,7 @@
-The eater area can now skip the layers below a set Y. On Minecraft 1.21.9 and newer, update PeriScan on the server and in your game together: the server scan does not work while their versions differ.
+The server can now watch your perimeters while you are away: when TNT stops being primed, starts again, or obsidian forms from lava and water, it runs what you set up in its config, such as posting to Discord or running a command. On Minecraft 1.21.9 and newer, update PeriScan on the server and in your game together.
 
 ### Added
-- Add "Minimum scanned Y" to the eater area settings. The eater area only highlights blocks at this Y or above, so the layers a World Eater leaves alone stay unmarked. The other zones still scan down to the bedrock floor. The default, -2032, sets no lower limit
+- Add `/periserver` for operators and the server console, to keep profiles on the server (saved in the world folder) and choose which ones the server watches. New profiles are not watched until `/periserver watch <name> on`
+- Add watching on the server, set up in `config/periscan-server.json`, which is created from a template on the first start. It works with no players online. Three scenes can run actions (log, command, webhook): `tnt_stopped`, `tnt_resumed` and `obsidian_appeared`. Obsidian formed close together is reported once as a group, and only obsidian made from lava and water counts
+- Add webhooks that post a Discord embed by default, or any JSON or plain text body, so services other than Discord work too
+- Add the server's language setting: players without PeriScan and the console see the server's messages in it

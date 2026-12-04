@@ -5,7 +5,6 @@ import com.panyaaa256.periscan.compat.CommandCompat;
 import com.panyaaa256.periscan.server.ServerConfig;
 import com.panyaaa256.periscan.server.ServerLang;
 import com.panyaaa256.periscan.server.profile.ServerProfile;
-import com.panyaaa256.periscan.server.profile.ServerProfileStore;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,37 +16,11 @@ import java.util.Map;
 
 /**
  * Runs the task of a scene for a profile: its actions in order, with the
- * placeholders of the scene filled in. Runs on the server thread.
- * <p>
- * A verify takes a while: the actions after it, and the branch it picks, run
- * when Servux has finished, ticks later. The verify counts are then
- * placeholders too.
+ * placeholders of the scene filled in. Runs on the server thread, at the end
+ * of a tick.
  */
 public final class TaskRunner {
-	private final MinecraftServer server;
-	private final ServerProfile profile;
-	private final Scene scene;
-	// The config the task started with, so a reload in the middle of a verify
-	// does not mix two configs.
-	private final HookConfig config;
-	private final Map<String, String> vars;
-	private final String sceneMessage;
-
-	private TaskRunner(MinecraftServer server, ServerProfile profile, Scene scene, HookConfig config,
-			Map<String, String> sceneVars) {
-		this.server = server;
-		this.profile = profile;
-		this.scene = scene;
-		this.config = config;
-		vars = new HashMap<>(sceneVars);
-		vars.put("profile", profile.name());
-		vars.put("schematic", profile.schematic() != null ? profile.schematic() : "");
-		vars.put("dimension", profile.area().dimension());
-		vars.put("scene", scene.id());
-		vars.put("timestamp", Instant.now().toString());
-		vars.put("title", Template.fill(ServerLang.template(scene.titleKey()), vars));
-		sceneMessage = Template.fill(ServerLang.template(scene.messageKey()), vars);
-		vars.put("message", sceneMessage);
+	private TaskRunner() {
 	}
 
 	/**
@@ -56,28 +29,26 @@ public final class TaskRunner {
 	static void run(MinecraftServer server, ServerProfile profile, Scene scene, Map<String, String> sceneVars) {
 		HookConfig config = ServerConfig.hooks();
 		List<Action> actions = config.actions(scene);
-		if (!actions.isEmpty()) {
-			new TaskRunner(server, profile, scene, config, sceneVars).runFrom(actions, 0, () -> {
-			});
+		if (actions.isEmpty()) {
+			return;
 		}
-	}
+		Map<String, String> vars = new HashMap<>(sceneVars);
+		vars.put("profile", profile.name());
+		vars.put("schematic", profile.schematic() != null ? profile.schematic() : "");
+		vars.put("dimension", profile.area().dimension());
+		vars.put("scene", scene.id());
+		vars.put("timestamp", Instant.now().toString());
+		vars.put("title", Template.fill(ServerLang.template(scene.titleKey()), vars));
+		String sceneMessage = Template.fill(ServerLang.template(scene.messageKey()), vars);
+		vars.put("message", sceneMessage);
 
-	/** Runs the actions from the index on, then {@code done}. */
-	private void runFrom(List<Action> actions, int index, Runnable done) {
-		for (int i = index; i < actions.size(); i++) {
-			Action action = actions.get(i);
-			if (action instanceof Action.Verify verify) {
-				int next = i + 1;
-				verify(verify, () -> runFrom(actions, next, done));
-				return;
-			}
+		for (Action action : actions) {
 			try {
 				switch (action) {
-					case Action.Log log -> log(message(log.message()));
+					case Action.Log log -> log(server, message(log.message(), sceneMessage, vars));
 					case Action.Command command -> server.getCommands().performPrefixedCommand(
 							server.createCommandSourceStack(), Template.fill(command.command(), vars));
-					case Action.SendWebhook send -> sendWebhook(send, message(send.message()));
-					case Action.Verify ignored -> throw new AssertionError();
+					case Action.SendWebhook send -> sendWebhook(config, send, message(send.message(), sceneMessage, vars), vars);
 				}
 			} catch (RuntimeException e) {
 				// One failing action must not stop the others, nor the server tick.
@@ -85,58 +56,17 @@ public final class TaskRunner {
 						action, e);
 			}
 		}
-		done.run();
-	}
-
-	private void verify(Action.Verify verify, Runnable then) {
-		String placement = Template.fill(verify.placement(), vars);
-		vars.put("error", "");
-		// An earlier verify of this task left its counts; a failed verify has none to replace them.
-		VerifyCondition.COUNTS.forEach(vars::remove);
-		vars.remove("unloaded");
-		vars.remove("ungenerated");
-		if (placement.isBlank()) {
-			verified(verify, ServuxVerify.Outcome.failed("the profile has no schematic; set one with /periserver schematic"), then);
-			return;
-		}
-		ServuxVerify.start(server, placement, outcome -> verified(verify, outcome, then));
-	}
-
-	private void verified(Action.Verify verify, ServuxVerify.Outcome outcome, Runnable then) {
-		if (!stillWatched()) {
-			// The profile stopped being watched, or the hooks were turned off, while Servux was verifying.
-			PeriScan.LOGGER.info("PeriScan: dropped the rest of the {} task of profile '{}': it is no longer watched",
-					scene.id(), profile.name());
-			return;
-		}
-		outcome.counts().forEach((name, count) -> vars.put(name, Integer.toString(count)));
-		List<Action> branch;
-		if (outcome.error() != null) {
-			vars.put("error", outcome.error());
-			PeriScan.LOGGER.warn("PeriScan: could not verify the schematic of profile '{}': {}", profile.name(),
-					outcome.error());
-			branch = verify.error();
-		} else {
-			branch = verify.when().test(outcome.counts()) ? verify.then() : verify.otherwise();
-		}
-		runFrom(branch, 0, then);
-	}
-
-	/** Whether the task's profile is still watched, as the watch checks before it starts a task. */
-	private boolean stillWatched() {
-		ServerProfile current = ServerProfileStore.get(profile.name());
-		return ServerConfig.hooks().enabled() && current != null && current.watch();
 	}
 
 	/** The action's message (a language key or plain text), or the scene's own. */
-	private String message(String message) {
+	private static String message(String message, String sceneMessage, Map<String, String> vars) {
 		if (message == null) {
 			return sceneMessage;
 		}
 		return Template.fill(ServerLang.has(message) ? ServerLang.template(message) : message, vars);
 	}
 
-	private void log(String text) {
+	private static void log(MinecraftServer server, String text) {
 		PeriScan.LOGGER.info("PeriScan: {}", text);
 		Component chat = Component.literal("PeriScan: " + text);
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -146,7 +76,8 @@ public final class TaskRunner {
 		}
 	}
 
-	private void sendWebhook(Action.SendWebhook send, String message) {
+	private static void sendWebhook(HookConfig config, Action.SendWebhook send, String message,
+			Map<String, String> vars) {
 		Webhook webhook = config.webhooks().get(send.webhook());
 		if (webhook == null || webhook.url() == null) {
 			PeriScan.LOGGER.warn("PeriScan: the webhook '{}' has no URL in the server config; not sent", send.webhook());

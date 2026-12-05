@@ -395,7 +395,8 @@ A key PeriScan does not know is reported when the file is read, so a misspelt ke
 | Action | What it does |
 |---|---|
 | `{ "log": {} }` | Writes the message to the server log and to the chat of the operators online (`permissions.manage` level or higher) |
-| `{ "command": "..." }` | Runs the command with the server's (console) permissions. No leading `/` needed |
+| `{ "command": "..." }` | Runs the command with the server's (console) permissions. No leading `/` needed. When the command fails (or does not exist), `on_error` runs |
+| `{ "wait_ticks": 200 }` | Waits that many ticks before the next action, e.g. after a command starts a backup that runs in the background. If the profile stops being watched, or `enabled` is set to `false`, while it waits, the rest of the task does not run |
 | `{ "webhook": "name" }` | Posts the message to the webhook of that name in `webhooks` |
 
 `log` and `webhook` take a `"message"` to change the message: a key of the language files (its English text is used), or the text itself. Without one, they use the scene's own message. These messages are always in English.
@@ -457,6 +458,19 @@ Example: when TNT stops, compare the world with the schematic. If nothing is ext
 The counts are `missing`, `extra`, `wrong_block`, `wrong_state`, `wrong` (`wrong_block` plus `wrong_state`) and `mismatches` (all of them).
 
 A profile is compared once at a time. If a scene of `on` happens again while it is being compared, it is compared once more afterwards. If the profile stops being watched, or its area or schematic changes, while it is compared, the result is dropped. Nothing is reported when the server stops in the middle either.
+
+#### Reporting errors (on_error)
+
+`on_error` at the top of the config file holds the actions to run when a task goes wrong, for every scene and profile.
+
+```json
+"on_error": [ { "log": {} }, { "webhook": "discord" } ]
+```
+
+- Be careful with `{error}` in commands: `say`, for one, expands an `@e[...]` of a failed command quoted in `{error}`.
+- It runs when the world could not be compared with the schematic and there is no `verify_error` task, when a command fails, when a webhook could not be sent (or answered other than 2xx), and when an action fails.
+- The placeholders are the scene's, plus `{error}`, which says what happened. `{message}` and `{title}` become the error's (`periscan.task.error`).
+- When `on_error` itself fails, that is only logged; it does not run `on_error` again.
 
 #### Webhooks
 

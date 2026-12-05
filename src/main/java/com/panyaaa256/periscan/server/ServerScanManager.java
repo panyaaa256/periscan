@@ -1,8 +1,10 @@
 package com.panyaaa256.periscan.server;
 
 import com.panyaaa256.periscan.PeriScan;
+import com.panyaaa256.periscan.compat.ChunkPosCompat;
 import com.panyaaa256.periscan.network.ScanStartPayload;
 import com.panyaaa256.periscan.network.ScanStopPayload;
+import com.panyaaa256.periscan.server.profile.ServerProfileStore;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -63,6 +65,12 @@ public final class ServerScanManager {
 
 	private static void start(ServerPlayer player, ScanStartPayload request) {
 		SESSIONS.put(player.getUUID(), new ServerScanSession(player.getUUID(), request));
+		// Scanning a server profile's area keeps the profile (see ServerProfile#expired).
+		ServerProfileStore.touchArea(request.dimension().identifier().toString(),
+				Math.min(ChunkPosCompat.chunkX(request.cornerA()), ChunkPosCompat.chunkX(request.cornerB())),
+				Math.min(ChunkPosCompat.chunkZ(request.cornerA()), ChunkPosCompat.chunkZ(request.cornerB())),
+				Math.max(ChunkPosCompat.chunkX(request.cornerA()), ChunkPosCompat.chunkX(request.cornerB())),
+				Math.max(ChunkPosCompat.chunkZ(request.cornerA()), ChunkPosCompat.chunkZ(request.cornerB())));
 		PeriScan.LOGGER.debug("PeriScan: {} started a scan of chunks {} to {} in {}", player.getName().getString(),
 				request.cornerA(), request.cornerB(), request.dimension());
 	}

@@ -413,7 +413,9 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 {
 	"verify": {
 		"on": ["tnt_stopped"],
-		"max": { "extra": 0 }
+		"max": { "extra": 0 },
+		"load_chunks": true,
+		"generate_chunks": true
 	},
 	"tasks": {
 		"tnt_stopped": { "after_ticks": 600, "actions": [ { "log": {} } ] },
@@ -428,12 +430,14 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 |---|---|
 | `on` | 比べ始める場面のリストです。`tnt_stopped`、`tnt_resumed`、`obsidian_appeared`から選びます |
 | `max` | 数ごとの上限です。全部が上限以下なら`verify_passed`、1つでも超えたら`verify_failed`です。書かない数は数えません。`max`を省くと「違いが1つもない」（`{ "mismatches": 0 }`）です |
+| `load_chunks` | `true`にすると、配置の範囲で読み込まれていないチャンクを読み込んでから比べます。`false`にすると読み込まず、そのチャンクがあれば`verify_error`です。省くとServuxの`chunk_walk_force_load_chunks`に従います（初期値は`true`） |
+| `generate_chunks` | `true`にすると、配置の範囲でまだ生成されていないチャンクを生成してから比べます。生成したチャンクはワールドに残ります。省くとServuxの`chunk_walk_generate_missing_chunks`に従います（初期値は`false`で、生成されていないチャンクがあれば`verify_error`です）。`true`のときは`load_chunks`も`true`になります |
 
 | 場面 | 起きるとき |
 |---|---|
 | `verify_passed` | 比べ終わり、どの数も`max`以下だったとき |
 | `verify_failed` | 比べ終わり、`max`を超えた数があったとき |
-| `verify_error` | 比べられなかったとき。配置が見つからない、Servuxがない、読み込まれていないチャンクがあった、などです |
+| `verify_error` | 比べられなかったとき。配置が見つからない、Servuxがない、読み込まれていない・生成されていないチャンクがあった（`load_chunks`・`generate_chunks`で読み込み・生成しなかったとき）、などです |
 
 数は`missing`、`extra`、`wrong_block`、`wrong_state`、`wrong`（`wrong_block`と`wrong_state`の合計）、`mismatches`（全部の合計）です。
 

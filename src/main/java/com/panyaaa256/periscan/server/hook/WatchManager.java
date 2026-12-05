@@ -218,7 +218,7 @@ public final class WatchManager {
 		watch.verifyStartTick = tick;
 		watch.verifyNext = null;
 		String name = profile.name();
-		ServuxVerify.start(server, placement,
+		ServuxVerify.start(server, placement, ServerConfig.hooks().verify(),
 				outcome -> VERIFIED.add(new Verified(name, watch, verify, placement, trigger, outcome)));
 	}
 

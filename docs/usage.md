@@ -413,7 +413,9 @@ Example: when TNT stops, compare the world with the schematic. If nothing is ext
 {
 	"verify": {
 		"on": ["tnt_stopped"],
-		"max": { "extra": 0 }
+		"max": { "extra": 0 },
+		"load_chunks": true,
+		"generate_chunks": true
 	},
 	"tasks": {
 		"tnt_stopped": { "after_ticks": 600, "actions": [ { "log": {} } ] },
@@ -428,12 +430,14 @@ Example: when TNT stops, compare the world with the schematic. If nothing is ext
 |---|---|
 | `on` | The scenes that start a comparison: any of `tnt_stopped`, `tnt_resumed` and `obsidian_appeared` |
 | `max` | The most of each count that still passes. If every count is within its limit, `verify_passed` happens; if any is above it, `verify_failed`. Counts not listed are not limited. Without `max`, the world must match exactly (`{ "mismatches": 0 }`) |
+| `load_chunks` | `true` loads the chunks of the placement that are not loaded before comparing them. `false` does not, and such a chunk ends in `verify_error`. Left out, Servux's `chunk_walk_force_load_chunks` decides (`true` by default) |
+| `generate_chunks` | `true` generates the chunks of the placement that were never generated before comparing them; they stay in the world. Left out, Servux's `chunk_walk_generate_missing_chunks` decides (`false` by default, and such a chunk ends in `verify_error`). `true` also turns `load_chunks` on |
 
 | Scene | When it happens |
 |---|---|
 | `verify_passed` | The comparison is done, and every count is within `max` |
 | `verify_failed` | The comparison is done, and some count is above `max` |
-| `verify_error` | The comparison could not be done: no such placement, no Servux, chunks that were not loaded, and so on |
+| `verify_error` | The comparison could not be done: no such placement, no Servux, chunks that were not loaded or not generated (when `load_chunks` or `generate_chunks` did not load or generate them), and so on |
 
 The counts are `missing`, `extra`, `wrong_block`, `wrong_state`, `wrong` (`wrong_block` plus `wrong_state`) and `mismatches` (all of them).
 

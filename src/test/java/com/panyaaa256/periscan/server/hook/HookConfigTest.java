@@ -106,7 +106,7 @@ class HookConfigTest {
 				           "verify_error": {"actions": [{"log": {}}]}}}""");
 		assertEquals(List.of(), warnings);
 		assertEquals(new VerifySettings(Set.of(Scene.TNT_STOPPED, Scene.OBSIDIAN_APPEARED),
-				Map.of("extra", 0, "missing", 4)), config.verify());
+				Map.of("extra", 0, "missing", 4), null, null), config.verify());
 		assertEquals(List.of(new Action.Command("player bot use once")), config.actions(Scene.VERIFY_PASSED));
 	}
 
@@ -124,9 +124,35 @@ class HookConfigTest {
 				{"verify": {"on": ["verify_failed", "nope", 3, "tnt_resumed"],
 				            "max": {"extra": -1, "tnt": 0, "wrong": 1.5, "missing": 2},
 				            "when": "extra == 0"}}""");
-		assertEquals(new VerifySettings(Set.of(Scene.TNT_RESUMED), Map.of("missing", 2)), config.verify());
+		assertEquals(new VerifySettings(Set.of(Scene.TNT_RESUMED), Map.of("missing", 2), null, null), config.verify());
 		// when, verify_failed, nope, 3, extra, tnt, wrong
 		assertEquals(7, warnings.size(), warnings.toString());
+	}
+
+	@Test
+	void readsWhetherToLoadAndGenerateChunks() {
+		HookConfig config = parse("""
+				{"verify": {"on": ["tnt_stopped"], "load_chunks": true, "generate_chunks": true}}""");
+		assertEquals(List.of(), warnings);
+		assertEquals(true, config.verify().loadChunks());
+		assertEquals(true, config.verify().generateChunks());
+	}
+
+	@Test
+	void chunkSettingsLeftOutAreLeftToServux() {
+		HookConfig config = parse("""
+				{"verify": {"on": ["tnt_stopped"], "load_chunks": "yes"}}""");
+		assertEquals(null, config.verify().loadChunks());
+		assertEquals(null, config.verify().generateChunks());
+		assertEquals(1, warnings.size(), warnings.toString());
+	}
+
+	@Test
+	void generatingChunksLoadsThem() {
+		HookConfig config = parse("""
+				{"verify": {"on": ["tnt_stopped"], "load_chunks": false, "generate_chunks": true}}""");
+		assertEquals(true, config.verify().loadChunks());
+		assertEquals(1, warnings.size(), warnings.toString());
 	}
 
 	@Test
@@ -161,7 +187,7 @@ class HookConfigTest {
 
 	@Test
 	void passesWhenEveryCountIsWithinItsMax() {
-		VerifySettings settings = new VerifySettings(Set.of(), Map.of("extra", 0, "missing", 4));
+		VerifySettings settings = new VerifySettings(Set.of(), Map.of("extra", 0, "missing", 4), null, null);
 		assertTrue(settings.passes(Map.of("extra", 0, "missing", 4, "wrong", 9)));
 		assertFalse(settings.passes(Map.of("extra", 1, "missing", 0)));
 		assertFalse(settings.passes(Map.of("extra", 0, "missing", 5)));

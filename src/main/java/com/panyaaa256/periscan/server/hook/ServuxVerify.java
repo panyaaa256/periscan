@@ -7,6 +7,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
@@ -26,13 +27,17 @@ final class ServuxVerify {
 	/**
 	 * How a verify ended.
 	 *
-	 * @param counts the mismatch counts (see {@link VerifyCondition#COUNTS}), plus
-	 *               "unloaded" and "ungenerated" chunks
-	 * @param error  why the verify could not be done or is incomplete, or null
+	 * @param counts    the mismatch counts (see {@link VerifySettings#COUNTS}), plus
+	 *                  "unloaded" and "ungenerated" chunks
+	 * @param error     why the verify could not be done or is incomplete, or null
+	 * @param cancelled whether the session was cancelled (e.g. the server is stopping):
+	 *                  there is no result, and nothing went wrong to report
 	 */
-	record Outcome(Map<String, Integer> counts, String error) {
+	record Outcome(Map<String, Integer> counts, String error, boolean cancelled) {
+		static final Outcome CANCELLED = new Outcome(Map.of(), null, true);
+
 		static Outcome failed(String error) {
-			return new Outcome(Map.of(), error);
+			return new Outcome(Map.of(), error, false);
 		}
 	}
 
@@ -50,6 +55,12 @@ final class ServuxVerify {
 		Method getUnloadedChunks;
 		Method getUngeneratedChunks;
 		Class<? extends Enum> mismatchType;
+		// Servux's chunk_walk_force_load_chunks and chunk_walk_generate_missing_chunks, or null if
+		// this Servux lacks them.
+		Object forceLoadSetting;
+		Object generateSetting;
+		Method getValue;
+		Method setValue;
 	}
 
 	private static Api api;
@@ -60,18 +71,20 @@ final class ServuxVerify {
 	}
 
 	/**
-	 * Starts verifying the named placement. The callback runs exactly once,
-	 * on the server thread: right away when the verify cannot start, or when
-	 * Servux has walked the placement.
+	 * Starts verifying the named placement. The callback runs exactly once:
+	 * right away when the verify cannot start, or when Servux ends the session,
+	 * from inside Servux and maybe not on the server thread. So it must only
+	 * hand the outcome over (see WatchManager), not act on it.
 	 * <p>
-	 * Each verify runs under an owner of its own: Servux runs one verify per owner
-	 * at a time, and the verifies of a profile may overlap (groups of obsidian
-	 * settling a few ticks apart).
+	 * WatchManager runs at most one verify per watched profile. Each still gets
+	 * an owner of its own, so that a verify still running for a watch that was
+	 * replaced (its profile turned off and on again) does not stop the new
+	 * watch's verify: Servux runs one verify per owner.
+	 *
+	 * @param settings whether to load and generate the placement's chunks (null leaves it to Servux)
 	 */
-	static void start(MinecraftServer server, String placementName, Consumer<Outcome> done) {
-		// Called only once here, outside the try: done runs the rest of the task, and an
-		// exception from there must not be taken for a failure of the verify and run it again.
-		String error = begin(server, placementName, done);
+	static void start(MinecraftServer server, String placementName, VerifySettings settings, Consumer<Outcome> done) {
+		String error = begin(server, placementName, settings, done);
 		if (error != null) {
 			done.accept(Outcome.failed(error));
 		}
@@ -82,7 +95,8 @@ final class ServuxVerify {
 	 *
 	 * @return why it could not start, or null once Servux has it
 	 */
-	private static String begin(MinecraftServer server, String placementName, Consumer<Outcome> done) {
+	private static String begin(MinecraftServer server, String placementName, VerifySettings settings,
+			Consumer<Outcome> done) {
 		Api api = api();
 		if (api == null) {
 			return unavailable;
@@ -105,33 +119,62 @@ final class ServuxVerify {
 			}
 			// The server's own source: Servux lets the console verify. Its messages are not needed.
 			CommandSourceStack source = server.createCommandSourceStack().withSuppressedOutput();
-			Consumer<Object> onComplete = finished -> {
-				// Runs inside Servux's own end of the session, which must not be cut short.
-				try {
-					done.accept(outcomeOf(api, finished));
-				} catch (RuntimeException e) {
-					PeriScan.LOGGER.error("PeriScan: the task after verifying \"{}\" failed", placementName, e);
-				}
-			};
-			Object session = api.startVerify.invoke(api.provider, level, placement, null, UUID.randomUUID(), source,
-					onComplete);
+			// outcomeOf does not throw, and done only hands the outcome over.
+			Consumer<Object> onComplete = finished -> done.accept(outcomeOf(api, finished));
+			Object session = startVerify(api, settings, level, placement, source, onComplete);
 			if (session == null) {
-				// The owner is fresh, so not a verify already running
+				// The owner is fresh, so not a verify already running.
 				return "Servux refused to start the verify: the server console lacks the permission for verify, "
 						+ "or this Servux is too old to verify from the console";
 			}
 			return null;
 		} catch (ReflectiveOperationException | RuntimeException e) {
 			PeriScan.LOGGER.error("PeriScan: verifying \"{}\" with Servux failed", placementName, e);
-			return "Servux failed: " + e;
+			return "Servux failed: " + reason(e);
+		}
+	}
+
+	/**
+	 * Calls Servux's startVerify with its chunk settings as the config asks.
+	 * startVerify reads them once, when it makes the verify's chunk loader, on
+	 * this (the server) thread; they are put back right after, so Servux's own
+	 * settings, and every other chunk walk, are left as they were.
+	 */
+	private static Object startVerify(Api api, VerifySettings settings, ServerLevel level, Object placement,
+			CommandSourceStack source, Consumer<Object> onComplete) throws ReflectiveOperationException {
+		boolean override = settings.loadChunks() != null || settings.generateChunks() != null;
+		if (override && api.forceLoadSetting == null) {
+			PeriScan.LOGGER.warn("PeriScan: this Servux has no chunk_walk_force_load_chunks or "
+					+ "chunk_walk_generate_missing_chunks; verify.load_chunks and verify.generate_chunks are ignored");
+			override = false;
+		}
+		if (!override) {
+			return api.startVerify.invoke(api.provider, level, placement, null, UUID.randomUUID(), source, onComplete);
+		}
+		Object loadBefore = api.getValue.invoke(api.forceLoadSetting);
+		Object generateBefore = api.getValue.invoke(api.generateSetting);
+		try {
+			if (settings.loadChunks() != null) {
+				api.setValue.invoke(api.forceLoadSetting, settings.loadChunks());
+			}
+			if (settings.generateChunks() != null) {
+				api.setValue.invoke(api.generateSetting, settings.generateChunks());
+			}
+			return api.startVerify.invoke(api.provider, level, placement, null, UUID.randomUUID(), source, onComplete);
+		} finally {
+			api.setValue.invoke(api.forceLoadSetting, loadBefore);
+			api.setValue.invoke(api.generateSetting, generateBefore);
 		}
 	}
 
 	private static Outcome outcomeOf(Api api, Object session) {
 		try {
 			String state = ((Enum<?>) api.getState.invoke(session)).name();
-			if (state.equals("CANCELLED") || state.equals("FAILED")) {
-				return Outcome.failed("the verify was " + state.toLowerCase());
+			if (state.equals("CANCELLED")) {
+				return Outcome.CANCELLED;
+			}
+			if (state.equals("FAILED")) {
+				return Outcome.failed("Servux could not finish the verify");
 			}
 			Object result = api.getResult.invoke(session);
 			Map<String, Integer> counts = new HashMap<>();
@@ -152,13 +195,19 @@ final class ServuxVerify {
 			if (unloaded > 0 || ungenerated > 0) {
 				// The counts miss those chunks, so they cannot be trusted for the condition.
 				return new Outcome(counts, unloaded + " unloaded and " + ungenerated
-						+ " ungenerated chunks of the placement were not verified");
+						+ " ungenerated chunks of the placement were not verified", false);
 			}
-			return new Outcome(counts, null);
+			return new Outcome(counts, null, false);
 		} catch (ReflectiveOperationException | RuntimeException e) {
 			PeriScan.LOGGER.error("PeriScan: reading the Servux verify result failed", e);
-			return Outcome.failed("reading the Servux result failed: " + e);
+			return Outcome.failed("reading the Servux result failed: " + reason(e));
 		}
+	}
+
+	/** What went wrong: the exception Servux threw, rather than the reflection's wrapper of it. */
+	private static String reason(Exception e) {
+		return e instanceof InvocationTargetException wrapper && wrapper.getCause() != null
+				? wrapper.getCause().toString() : e.toString();
 	}
 
 	@SuppressWarnings({ "unchecked", "rawtypes" })
@@ -199,6 +248,7 @@ final class ServuxVerify {
 			found.getCategoryCount = resultClass.getMethod("getCategoryCount", found.mismatchType);
 			found.getUnloadedChunks = resultClass.getMethod("getUnloadedChunks");
 			found.getUngeneratedChunks = resultClass.getMethod("getUngeneratedChunks");
+			findChunkSettings(found, providerClass);
 			api = found;
 			PeriScan.LOGGER.info("PeriScan: verify actions use Servux's server side verify");
 		} catch (ReflectiveOperationException | RuntimeException e) {
@@ -206,6 +256,25 @@ final class ServuxVerify {
 			PeriScan.LOGGER.warn("PeriScan: {}: {}", unavailable, e.toString());
 		}
 		return api;
+	}
+
+	/** Servux's chunk settings, which a Servux without them simply lacks. */
+	private static void findChunkSettings(Api found, Class<?> providerClass) {
+		try {
+			Object forceLoad = providerClass.getField("chunkWalkForceLoadChunks").get(found.provider);
+			Object generate = providerClass.getField("chunkWalkGenerateMissingChunks").get(found.provider);
+			Class<?> settingClass = Class.forName("fi.dy.masa.servux.settings.IServuxSetting");
+			Method getValue = settingClass.getMethod("getValue");
+			// Without the callback: nothing is saved or announced, and the old value is put back right after.
+			Method setValue = settingClass.getMethod("setValueNoCallback", Object.class);
+			found.forceLoadSetting = forceLoad;
+			found.generateSetting = generate;
+			found.getValue = getValue;
+			found.setValue = setValue;
+		} catch (ReflectiveOperationException | RuntimeException e) {
+			PeriScan.LOGGER.warn("PeriScan: this Servux has no chunk_walk settings to load or generate chunks with: {}",
+					e.toString());
+		}
 	}
 
 	private static Object staticField(Class<?> owner, String name) throws ReflectiveOperationException {

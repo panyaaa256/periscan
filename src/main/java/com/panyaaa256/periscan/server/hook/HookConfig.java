@@ -7,26 +7,30 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
  * The watching part of the server config: whether watching is on, the
- * webhooks and the tasks of each scene, shared by every watched profile.
+ * webhooks, the tasks of each scene and when to verify, shared by every
+ * watched profile.
  * <p>
  * Parsing is lenient: a part that cannot be understood is skipped with a
- * warning, and the rest of the config still applies.
+ * warning, and the rest of the config still applies. Keys the config does not
+ * know are reported too, so a misspelt one does not go unnoticed.
  *
  * @param tntStoppedTicks how long without TNT counts as stopped (after_ticks of tnt_stopped)
- * @param onError         run when a task goes wrong: a verify without its own
- *                        "error" actions fails, a webhook is not delivered or
- *                        an action throws. Never verifies, and its own failures
- *                        are only logged.
+ * @param onError         run when a task goes wrong: a verify_error without actions
+ *                        of its own, a webhook not delivered, a command that fails
+ *                        or an action that throws. Its own failures are only logged.
  */
 public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Scene, List<Action>> tasks,
-		int tntStoppedTicks, ObsidianClusters.Settings obsidian, List<Action> onError) {
+		int tntStoppedTicks, ObsidianClusters.Settings obsidian, VerifySettings verify,
+		List<Action> onError) {
 	/** 30 seconds at 20 ticks a second: long enough to also cover the eater's return trip. */
 	public static final int DEFAULT_TNT_STOPPED_TICKS = 600;
 	// The longest time setting: a day of game ticks.
@@ -34,7 +38,16 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 
 	/** The config of a server without a config file: watching on, no tasks. */
 	public static final HookConfig DEFAULT = new HookConfig(true, Map.of(), Map.of(),
-			DEFAULT_TNT_STOPPED_TICKS, ObsidianClusters.Settings.DEFAULT, List.of());
+			DEFAULT_TNT_STOPPED_TICKS, ObsidianClusters.Settings.DEFAULT, VerifySettings.NONE, List.of());
+
+	private static final Set<String> ROOT_KEYS = Set.of("enabled", "webhooks", "tasks", "verify", "on_error", "permissions", "profiles");
+	private static final Set<String> WEBHOOK_KEYS = Set.of("url", "headers", "body");
+	private static final Set<String> VERIFY_KEYS = Set.of("on", "max", "load_chunks", "generate_chunks");
+	private static final Set<String> TASK_KEYS = Set.of("actions");
+	private static final Set<String> TNT_STOPPED_KEYS = Set.of("actions", "after_ticks");
+	private static final Set<String> OBSIDIAN_KEYS =
+			Set.of("actions", "merge_distance", "settle_ticks", "max_wait_ticks", "remember_ticks");
+	private static final List<String> ACTION_TYPES = List.of("log", "command", "webhook", "wait_ticks");
 
 	/** The actions of the scene, empty when it has no task. */
 	public List<Action> actions(Scene scene) {
@@ -47,6 +60,7 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 	 * @param warn receives a message for each part that is skipped
 	 */
 	public static HookConfig parse(JsonObject root, Consumer<String> warn) {
+		warnUnknownKeys(root, ROOT_KEYS, null, warn);
 		boolean enabled = !root.has("enabled") || bool(root.get("enabled"), true, "enabled", warn);
 		Map<String, Webhook> webhooks = parseWebhooks(root.get("webhooks"), warn);
 
@@ -61,7 +75,7 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 				String where = "tasks." + entry.getKey();
 				Scene scene = Scene.byId(entry.getKey());
 				if (scene == null) {
-					warn.accept("unknown task \"" + entry.getKey() + "\"; known tasks are tnt_stopped, tnt_resumed, obsidian_appeared");
+					warn.accept("unknown task \"" + entry.getKey() + "\"; known tasks are " + Scene.ids());
 					continue;
 				}
 				if (!entry.getValue().isJsonObject()) {
@@ -69,6 +83,11 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 					continue;
 				}
 				JsonObject task = entry.getValue().getAsJsonObject();
+				warnUnknownKeys(task, switch (scene) {
+					case TNT_STOPPED -> TNT_STOPPED_KEYS;
+					case OBSIDIAN_APPEARED -> OBSIDIAN_KEYS;
+					default -> TASK_KEYS;
+				}, where, warn);
 				tasks.put(scene, parseActions(task.get("actions"), where + ".actions", webhooks, warn));
 				switch (scene) {
 					case TNT_STOPPED -> tntStoppedTicks =
@@ -87,21 +106,82 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 			}
 		}
 		return new HookConfig(enabled, Map.copyOf(webhooks), Map.copyOf(tasks), tntStoppedTicks, obsidian,
-				parseOnError(root.get("on_error"), webhooks, warn));
+				parseVerify(root.get("verify"), warn), parseActions(root.get("on_error"), "on_error", webhooks, warn));
 	}
 
-	/** The on_error actions; a verify there could fail again, so it is skipped. */
-	private static List<Action> parseOnError(JsonElement element, Map<String, Webhook> webhooks, Consumer<String> warn) {
-		List<Action> actions = new ArrayList<>();
-		List<Action> parsed = parseActions(element, "on_error", webhooks, warn);
-		for (int i = 0; i < parsed.size(); i++) {
-			if (parsed.get(i) instanceof Action.Verify) {
-				warn.accept("on_error cannot verify; its verify action was skipped");
-			} else {
-				actions.add(parsed.get(i));
+	private static VerifySettings parseVerify(JsonElement element, Consumer<String> warn) {
+		if (element == null) {
+			return VerifySettings.NONE;
+		}
+		if (!element.isJsonObject()) {
+			warn.accept("\"verify\" is not an object; nothing is verified");
+			return VerifySettings.NONE;
+		}
+		JsonObject verify = element.getAsJsonObject();
+		warnUnknownKeys(verify, VERIFY_KEYS, "verify", warn);
+
+		Set<Scene> on = EnumSet.noneOf(Scene.class);
+		JsonElement onElement = verify.get("on");
+		if (onElement == null || !onElement.isJsonArray()) {
+			warn.accept("verify.on must be a list of scenes, like [\"tnt_stopped\"]; nothing is verified");
+		} else {
+			for (JsonElement item : onElement.getAsJsonArray()) {
+				Scene scene = isString(item) ? Scene.byId(item.getAsString()) : null;
+				if (scene == null || !scene.startsVerify()) {
+					warn.accept("verify.on: " + item + " is not a scene that can start a verify (tnt_stopped, "
+							+ "tnt_resumed, obsidian_appeared); skipped");
+				} else {
+					on.add(scene);
+				}
 			}
 		}
-		return List.copyOf(actions);
+
+		Map<String, Integer> max = VerifySettings.EXACT;
+		JsonElement maxElement = verify.get("max");
+		if (maxElement != null && !maxElement.isJsonObject()) {
+			warn.accept("verify.max is not an object like {\"extra\": 0}; the world must match exactly");
+		} else if (maxElement != null) {
+			Map<String, Integer> limits = new LinkedHashMap<>();
+			for (Map.Entry<String, JsonElement> limit : maxElement.getAsJsonObject().entrySet()) {
+				String at = "verify.max." + limit.getKey();
+				if (!VerifySettings.COUNTS.contains(limit.getKey())) {
+					warn.accept(at + " is not a count; the counts are " + String.join(", ", VerifySettings.COUNTS)
+							+ "; skipped");
+					continue;
+				}
+				JsonElement value = limit.getValue();
+				if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
+					double number = value.getAsDouble();
+					if (number == Math.floor(number) && number >= 0 && number <= Integer.MAX_VALUE) {
+						limits.put(limit.getKey(), (int) number);
+						continue;
+					}
+				}
+				warn.accept(at + " must be a whole number, 0 or more; skipped");
+			}
+			max = Map.copyOf(limits);
+		}
+		Boolean loadChunks = optionalBool(verify, "load_chunks", warn);
+		Boolean generateChunks = optionalBool(verify, "generate_chunks", warn);
+		if (Boolean.TRUE.equals(generateChunks) && Boolean.FALSE.equals(loadChunks)) {
+			// A chunk is generated by loading it, so generating needs loading.
+			warn.accept("verify.generate_chunks needs verify.load_chunks; load_chunks is turned on");
+			loadChunks = true;
+		}
+		return new VerifySettings(Set.copyOf(on), max, loadChunks, generateChunks);
+	}
+
+	/** verify.key as true or false, or null when it is left out (or not a boolean, with a warning). */
+	private static Boolean optionalBool(JsonObject verify, String key, Consumer<String> warn) {
+		JsonElement element = verify.get(key);
+		if (element == null) {
+			return null;
+		}
+		if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isBoolean()) {
+			return element.getAsBoolean();
+		}
+		warn.accept("verify." + key + " is not true or false; Servux's own setting is used");
+		return null;
 	}
 
 	private static Map<String, Webhook> parseWebhooks(JsonElement element, Consumer<String> warn) {
@@ -121,6 +201,7 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 				continue;
 			}
 			JsonObject webhook = entry.getValue().getAsJsonObject();
+			warnUnknownKeys(webhook, WEBHOOK_KEYS, where, warn);
 			URI url = parseUrl(webhook.get("url"), where, warn);
 
 			Map<String, String> headers = new LinkedHashMap<>();
@@ -209,84 +290,79 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 		return List.copyOf(actions);
 	}
 
+	/**
+	 * Reads an action: exactly one of log, command, webhook or wait_ticks, and a
+	 * message for log and webhook.
+	 */
 	private static Action parseAction(JsonObject action, String at, Map<String, Webhook> webhooks,
 			Consumer<String> warn) {
+		List<String> types = ACTION_TYPES.stream().filter(action::has).toList();
+		if (types.size() != 1) {
+			warn.accept(at + (types.isEmpty() ? " is none of " : " is more than one of ") + String.join(", ", ACTION_TYPES)
+					+ "; skipped");
+			return null;
+		}
+		String type = types.getFirst();
+		warnUnknownKeys(action, type.equals("log") || type.equals("webhook") ? Set.of(type, "message") : Set.of(type), at, warn);
+
 		JsonElement messageElement = action.get("message");
 		String message = null;
 		if (messageElement != null && isString(messageElement)) {
 			message = messageElement.getAsString();
-		} else if (messageElement != null) {
+		} else if (messageElement != null && (type.equals("log") || type.equals("webhook"))) {
 			warn.accept(at + ".message is not a string; using the task's own message");
 		}
 
-		if (action.has("log")) {
-			return new Action.Log(message);
-		}
-		if (action.has("command")) {
-			JsonElement command = action.get("command");
-			if (!isString(command) || command.getAsString().isBlank()) {
-				warn.accept(at + ".command is not a command; skipped");
-				return null;
+		switch (type) {
+			case "log" -> {
+				return new Action.Log(message);
 			}
-			String text = command.getAsString().strip();
-			return new Action.Command(text.startsWith("/") ? text.substring(1) : text);
-		}
-		if (action.has("wait_ticks")) {
-			JsonElement ticks = action.get("wait_ticks");
-			if (ticks.isJsonPrimitive() && ticks.getAsJsonPrimitive().isNumber()) {
-				double value = ticks.getAsDouble();
-				if (value == Math.floor(value) && value >= 1 && value <= MAX_TICKS) {
-					return new Action.Wait((int) value);
+			case "command" -> {
+				JsonElement command = action.get("command");
+				if (!isString(command) || command.getAsString().isBlank()) {
+					warn.accept(at + ".command is not a command; skipped");
+					return null;
 				}
+				String text = command.getAsString().strip();
+				return new Action.Command(text.startsWith("/") ? text.substring(1) : text);
 			}
-			warn.accept(at + ".wait_ticks must be a whole number from 1 to " + MAX_TICKS + "; skipped");
-			return null;
-		}
-		if (action.has("webhook")) {
-			JsonElement name = action.get("webhook");
-			if (!isString(name)) {
-				warn.accept(at + ".webhook is not the name of a webhook; skipped");
+			case "wait_ticks" -> {
+				JsonElement ticks = action.get("wait_ticks");
+				if (ticks.isJsonPrimitive() && ticks.getAsJsonPrimitive().isNumber()) {
+					double value = ticks.getAsDouble();
+					if (value == Math.floor(value) && value >= 1 && value <= MAX_TICKS) {
+						return new Action.Wait((int) value);
+					}
+				}
+				warn.accept(at + ".wait_ticks must be a whole number from 1 to " + MAX_TICKS + "; skipped");
 				return null;
 			}
-			if (!webhooks.containsKey(name.getAsString())) {
-				warn.accept(at + " names the webhook \"" + name.getAsString() + "\", which is not in \"webhooks\"; skipped");
-				return null;
+			default -> {
+				JsonElement name = action.get("webhook");
+				if (!isString(name)) {
+					warn.accept(at + ".webhook is not the name of a webhook; skipped");
+					return null;
+				}
+				if (!webhooks.containsKey(name.getAsString())) {
+					warn.accept(at + " names the webhook \"" + name.getAsString() + "\", which is not in \"webhooks\"; skipped");
+					return null;
+				}
+				return new Action.SendWebhook(name.getAsString(), message);
 			}
-			return new Action.SendWebhook(name.getAsString(), message);
 		}
-		if (action.has("verify")) {
-			return parseVerify(action, at, webhooks, warn);
-		}
-		warn.accept(at + " is none of log, command, webhook, wait_ticks or verify; skipped");
-		return null;
 	}
 
-	private static Action parseVerify(JsonObject action, String at, Map<String, Webhook> webhooks,
-			Consumer<String> warn) {
-		JsonElement placement = action.get("verify");
-		if (!isString(placement) || placement.getAsString().isBlank()) {
-			warn.accept(at + ".verify is not the name of a placement (usually \"{schematic}\"); skipped");
-			return null;
-		}
-		VerifyCondition when = VerifyCondition.PERFECT;
-		JsonElement whenElement = action.get("when");
-		if (whenElement != null) {
-			if (!isString(whenElement)) {
-				warn.accept(at + ".when is not a condition like \"extra == 0\"; skipped");
-				return null;
-			}
-			try {
-				when = VerifyCondition.parse(whenElement.getAsString());
-			} catch (IllegalArgumentException e) {
-				warn.accept(at + ".when: " + e.getMessage() + "; skipped");
-				return null;
+	/**
+	 * Reports the keys of the object that are not among the known ones.
+	 *
+	 * @param where the object's path in the config, or null for the root
+	 */
+	private static void warnUnknownKeys(JsonObject object, Set<String> known, String where, Consumer<String> warn) {
+		for (String key : object.keySet()) {
+			if (!known.contains(key)) {
+				warn.accept((where == null ? "" : where + ": ") + "unknown key \"" + key + "\"; ignored");
 			}
 		}
-		return new Action.Verify(placement.getAsString().strip(), when,
-				parseActions(action.get("then"), at + ".then", webhooks, warn),
-				parseActions(action.get("else"), at + ".else", webhooks, warn),
-				// Without "error", a failure runs on_error; an empty list runs nothing.
-				action.has("error") ? parseActions(action.get("error"), at + ".error", webhooks, warn) : null);
 	}
 
 	private static int ticks(JsonObject task, String key, int fallback, int min, String where, Consumer<String> warn) {

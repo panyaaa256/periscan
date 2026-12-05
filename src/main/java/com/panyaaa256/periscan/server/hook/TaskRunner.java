@@ -23,9 +23,7 @@ import java.util.Map;
  * Runs the task of a scene for a profile: its actions in order, with the
  * placeholders of the scene filled in. Runs on the server thread.
  * <p>
- * A verify takes a while: the actions after it, and the branch it picks, run
- * when Servux has finished, ticks later. The verify counts are then
- * placeholders too. A wait_ticks likewise holds the actions after it.
+ * A wait_ticks holds the actions after it for that many ticks.
  * <p>
  * When something goes wrong (see {@link HookConfig#onError}), the config's
  * on_error actions run with the same placeholders plus {error}; the message
@@ -45,7 +43,7 @@ public final class TaskRunner {
 	private final MinecraftServer server;
 	private final ServerProfile profile;
 	private final Scene scene;
-	// The config the task started with, so a reload in the middle of a verify
+	// The config the task started with, so a reload in the middle of a wait_ticks
 	// does not mix two configs.
 	private final HookConfig config;
 	private final Map<String, String> vars;
@@ -109,6 +107,11 @@ public final class TaskRunner {
 		if (!actions.isEmpty()) {
 			new TaskRunner(server, profile, scene, config, sceneVars).runFrom(actions, 0, () -> {
 			});
+		} else if (scene == Scene.VERIFY_ERROR) {
+			// A verify that could not be done is a task gone wrong: without verify_error
+			// actions of its own, on_error hears of it.
+			new TaskRunner(server, profile, scene, config, sceneVars)
+					.reportError("could not verify " + profile.schematic() + ": " + sceneVars.get("error"));
 		}
 	}
 
@@ -117,10 +120,6 @@ public final class TaskRunner {
 		for (int i = index; i < actions.size(); i++) {
 			Action action = actions.get(i);
 			int next = i + 1;
-			if (action instanceof Action.Verify verify) {
-				verify(verify, () -> runFrom(actions, next, done));
-				return;
-			}
 			if (action instanceof Action.Wait wait) {
 				WAITING.add(new Waiting(server.getTickCount() + wait.ticks(), () -> {
 					if (stillWatched()) {
@@ -134,7 +133,6 @@ public final class TaskRunner {
 					case Action.Log log -> log(message(log.message()));
 					case Action.Command command -> runCommand(Template.fill(command.command(), vars));
 					case Action.SendWebhook send -> sendWebhook(send, message(send.message()));
-					case Action.Verify ignored -> throw new AssertionError();
 					case Action.Wait ignored -> throw new AssertionError();
 				}
 			} catch (RuntimeException e) {
@@ -163,49 +161,9 @@ public final class TaskRunner {
 		}
 	}
 
-	private void verify(Action.Verify verify, Runnable then) {
-		String placement = Template.fill(verify.placement(), vars);
-		vars.put("error", "");
-		// An earlier verify of this task left its counts; a failed verify has none to replace them.
-		VerifyCondition.COUNTS.forEach(vars::remove);
-		vars.remove("unloaded");
-		vars.remove("ungenerated");
-		if (placement.isBlank()) {
-			verified(verify, ServuxVerify.Outcome.failed("the profile has no schematic; set one with /periserver schematic"), then);
-			return;
-		}
-		ServuxVerify.start(server, placement, outcome -> verified(verify, outcome, then));
-	}
-
-	private void verified(Action.Verify verify, ServuxVerify.Outcome outcome, Runnable then) {
-		if (!stillWatched()) {
-			return;
-		}
-		if (outcome.error() != null) {
-			// The counts it has not got are blank rather than left as "{missing}" in the messages.
-			VerifyCondition.COUNTS.forEach(name -> vars.put(name, ""));
-		}
-		outcome.counts().forEach((name, count) -> vars.put(name, Integer.toString(count)));
-		List<Action> branch;
-		if (outcome.error() != null) {
-			vars.put("error", outcome.error());
-			PeriScan.LOGGER.warn("PeriScan: could not verify the schematic of profile '{}': {}", profile.name(),
-					outcome.error());
-			if (verify.error() != null) {
-				branch = verify.error();
-			} else {
-				reportError("could not verify " + vars.get("schematic") + ": " + outcome.error());
-				branch = List.of();
-			}
-		} else {
-			branch = verify.when().test(outcome.counts()) ? verify.then() : verify.otherwise();
-		}
-		runFrom(branch, 0, then);
-	}
-
 	/**
 	 * Whether the task's profile is still watched, as the watch checks before it
-	 * starts a task; checked when a verify or a wait_ticks resumes the task, ticks
+	 * starts a task; checked when a wait_ticks resumes the task, ticks
 	 * later. When it is not, the rest of the task is dropped.
 	 */
 	private boolean stillWatched() {

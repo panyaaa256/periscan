@@ -9,12 +9,13 @@ PeriScan の変更点の日本語版です。リリースノート（GitHub Rele
 ### 追加
 - 次のアクションまで待つ`wait_ticks`アクションを追加。裏で動くバックアップを待つときなどに使えます
 - `config/periscan-server.json`に`profiles.max_count`（100）を追加。`/peri add`でサーバーに保存できるプロファイル数の上限です
-- `config/periscan-server.json`に`on_error`を追加。コマンドが失敗したとき、`error`を書いていない`verify`が失敗したとき、webhookを送れなかったときなどに実行し、`{error}`に何が起きたかが入ります
+- `config/periscan-server.json`に`on_error`を追加。コマンドが失敗したとき、設計図と比べられず`verify_error`のタスクもないとき、webhookを送れなかったときなどに実行し、`{error}`に何が起きたかが入ります
 - サーバーにPeriScanがあれば、`/peri add`したプロファイルをサーバーにも保存するように。`/peri download <名前>`でサーバーのプロファイルを取り込めます。`/peri list`は両方を欄を分けて表示します。20日使われなかったサーバーのプロファイルは消えます（監視中のもの、設計図を設定したものは除く）
 - `config/periscan-server.json`に`permissions`（`sync`・`manage`）と`profiles.expire_after_days`を追加
 - OPとサーバーのコンソール向けに`/periserver`を追加。プロファイルをサーバーに保存し（ワールドのフォルダに保存）、サーバーが監視するプロファイルを選べます。新しいプロファイルは`/periserver watch <名前> on`するまで監視しません
 - サーバーでの監視を追加。`config/periscan-server.json`で設定し、ファイルは初回起動時にひな形から作られます。プレイヤーがいなくても動きます。`tnt_stopped`、`tnt_resumed`、`obsidian_appeared`の3つの場面で、アクション（ログ・コマンド・webhook）を実行できます。近くでできた黒曜石はひとかたまりとして1回だけ知らせ、溶岩と水からできた黒曜石だけを数えます
-- `verify`アクションを追加。panyaaa256版のServuxでSyncmaticaの配置とワールドを比べ、`extra == 0`のような条件で`then`・`else`・`error`のアクションを選びます。プレイヤーがいなくても動きます
+- 決めた場面が起きたときに、panyaaa256版のServuxでプロファイルの設計図とワールドを比べる機能を追加（設定ファイルの`verify`）。結果は`verify_passed`・`verify_failed`・`verify_error`の場面になり、`max`で違いの数の上限を決められます。プレイヤーがいなくても動きます。`load_chunks`・`generate_chunks`で、読み込まれていない・生成されていないチャンクを読み込み・生成してから比べられます
+- サーバーの設定ファイルに知らないキーがあれば警告するように。キーの書き間違いに気づけます
 - webhookを追加。初期設定ではDiscordの埋め込みを送り、任意のJSONやプレーンテキストも送れるので、Discord以外のサービスにも使えます
 
 ## 2.2.0 (2026-12-02)

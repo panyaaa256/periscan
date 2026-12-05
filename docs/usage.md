@@ -386,6 +386,9 @@ Example: when TNT has stopped for 30 seconds (600 ticks), post to Discord and ha
 | `permissions.manage` | The permission level needed to use `/periserver` and get the `log` messages in chat. `2` (operators) by default |
 | `profiles.max_count` | The most profiles `/peri add` can save on the server; `100` by default, `0` for no limit. Past it, profiles are only added in the player's game. `/periserver add` is not limited |
 | `profiles.expire_after_days` | Days before an unused server profile is removed; `20` by default, `0` keeps them. Adding, downloading, scanning the area and changing it with `/periserver` count as use. Watched profiles and profiles with a schematic are kept |
+| `verify` | Which scenes compare the world with the schematic (see "Comparing with a schematic" below) |
+
+A key PeriScan does not know is reported when the file is read, so a misspelt key does not go unnoticed.
 
 #### Actions
 
@@ -395,7 +398,6 @@ Example: when TNT has stopped for 30 seconds (600 ticks), post to Discord and ha
 | `{ "command": "..." }` | Runs the command with the server's (console) permissions. No leading `/` needed. When the command fails (or does not exist), `on_error` runs |
 | `{ "wait_ticks": 200 }` | Waits that many ticks before the next action, e.g. after a command starts a backup that runs in the background. If the profile stops being watched, or `enabled` is set to `false`, while it waits, the rest of the task does not run |
 | `{ "webhook": "name" }` | Posts the message to the webhook of that name in `webhooks` |
-| `{ "verify": "...", ... }` | Compares the world with a Syncmatica schematic and picks the next actions from the result (see "Comparing with a schematic" below) |
 
 `log` and `webhook` take a `"message"` to change the message: a key of the language files (its English text is used), or the text itself. Without one, they use the scene's own message. These messages are always in English.
 
@@ -410,38 +412,52 @@ Commands and messages can use these placeholders:
 | `{elapsed}` | `tnt_stopped`: seconds since TNT was last primed. `tnt_resumed`: how many seconds it was stopped. Rounded up |
 | `{elapsed_ticks}` | `{elapsed}` in ticks |
 | `{count}` `{center}` `{min}` `{max}` | `obsidian_appeared`: the number of obsidian blocks, the obsidian block nearest the middle, and the corners of the group |
+| `{missing}` `{extra}` `{wrong_block}` `{wrong_state}` `{wrong}` `{mismatches}` | `verify_*`: the counts of the comparison (see "Comparing with a schematic" below). Empty when it could not be done |
+| `{unloaded}` `{ungenerated}` | `verify_*`: the number of chunks that were not loaded, and not generated |
+| `{error}` | `verify_error`: why the comparison could not be done |
+| `{trigger}` | `verify_*`: the scene that started the comparison, such as `tnt_stopped` |
 
 #### Comparing with a schematic (verify)
 
-The `verify` action compares the world with a schematic shared through Syncmatica, and picks what to do next from the result. The server needs panyaaa256's Servux ([panyaaa256/servux](https://github.com/panyaaa256/servux), Minecraft 26.2), which does the comparing, with or without players online.
+With `verify` in the config file, chosen scenes also compare the world with the profile's schematic. The result is one of three scenes, `verify_passed`, `verify_failed` and `verify_error`, whose actions go in `tasks` like those of any other scene. The server needs panyaaa256's Servux ([panyaaa256/servux](https://github.com/panyaaa256/servux), Minecraft 26.2), which does the comparing, with or without players online.
 
-Example: when TNT stops, compare the start side with its schematic. If nothing is extra, have a bot right-click once; otherwise, post to Discord.
+The schematic is the Syncmatica placement set for the profile with `/periserver schematic <name> set <placement>`. Profiles without a schematic are not compared.
+
+Example: when TNT stops, compare the world with the schematic. If nothing is extra, have a bot right-click once; otherwise, post to Discord.
 
 ```json
-"tnt_stopped": {
-	"after_ticks": 600,
-	"actions": [
-		{
-			"verify": "{schematic}",
-			"when": "extra == 0",
-			"then": [ { "command": "player bot use once" } ],
-			"else": [ { "webhook": "discord", "message": "periscan.task.verify_mismatch" } ]
-		}
-	]
+{
+	"verify": {
+		"on": ["tnt_stopped"],
+		"max": { "extra": 0 },
+		"load_chunks": true,
+		"generate_chunks": true
+	},
+	"tasks": {
+		"tnt_stopped": { "after_ticks": 600, "actions": [ { "log": {} } ] },
+		"verify_passed": { "actions": [ { "command": "player bot use once" } ] },
+		"verify_failed": { "actions": [ { "webhook": "discord" } ] },
+		"verify_error": { "actions": [ { "webhook": "discord" } ] }
+	}
 }
 ```
 
 | Key | Meaning |
 |---|---|
-| `verify` | The name of the Syncmatica placement to compare. Usually `{schematic}`, set with `/periserver schematic <name> set <placement>` |
-| `when` | When to pick `then`: comparisons like `extra == 0`, joined with `and`. Without it, the world must match exactly (`mismatches == 0`) |
-| `then` | The actions when the condition holds |
-| `else` | The actions when it does not |
-| `error` | The actions when the comparison could not be done: no schematic set, no such placement, no Servux, chunks that were not loaded, and so on. Without it, the config's `on_error` runs; `[]` does nothing |
+| `on` | The scenes that start a comparison: any of `tnt_stopped`, `tnt_resumed` and `obsidian_appeared` |
+| `max` | The most of each count that still passes. If every count is within its limit, `verify_passed` happens; if any is above it, `verify_failed`. Counts not listed are not limited. Without `max`, the world must match exactly (`{ "mismatches": 0 }`) |
+| `load_chunks` | `true` loads the chunks of the placement that are not loaded before comparing them. `false` does not, and such a chunk ends in `verify_error`. Left out, Servux's `chunk_walk_force_load_chunks` decides (`true` by default) |
+| `generate_chunks` | `true` generates the chunks of the placement that were never generated before comparing them; they stay in the world. Left out, Servux's `chunk_walk_generate_missing_chunks` decides (`false` by default, and such a chunk ends in `verify_error`). `true` also turns `load_chunks` on |
 
-Conditions can use `missing`, `extra`, `wrong_block`, `wrong_state`, `wrong` (`wrong_block` plus `wrong_state`) and `mismatches` (all of them), with `==` `!=` `<` `<=` `>` `>=`.
+| Scene | When it happens |
+|---|---|
+| `verify_passed` | The comparison is done, and every count is within `max` |
+| `verify_failed` | The comparison is done, and some count is above `max` |
+| `verify_error` | The comparison could not be done: no such placement, no Servux, chunks that were not loaded or not generated (when `load_chunks` or `generate_chunks` did not load or generate them), and so on |
 
-Once the comparison is done, these counts are placeholders too (`{missing}` and so on); when it could not be done, `{error}` says why and the counts it did not get are blank. Actions after `verify` run once it is done and its `then`, `else` or `error` actions have run. If the profile stops being watched, or `enabled` is set to `false`, while it compares, the rest of the task does not run.
+The counts are `missing`, `extra`, `wrong_block`, `wrong_state`, `wrong` (`wrong_block` plus `wrong_state`) and `mismatches` (all of them).
+
+A profile is compared once at a time. If a scene of `on` happens again while it is being compared, it is compared once more afterwards. If the profile stops being watched, or its area or schematic changes, while it is compared, the result is dropped. Nothing is reported when the server stops in the middle either.
 
 #### Reporting errors (on_error)
 
@@ -452,9 +468,9 @@ Once the comparison is done, these counts are placeholders too (`{missing}` and 
 ```
 
 - Be careful with `{error}` in commands: `say`, for one, expands an `@e[...]` of a failed command quoted in `{error}`.
-- It runs when a `verify` without its own `error` could not compare, when a command fails, when a webhook could not be sent (or answered other than 2xx), and when an action fails.
+- It runs when the world could not be compared with the schematic and there is no `verify_error` task, when a command fails, when a webhook could not be sent (or answered other than 2xx), and when an action fails.
 - The placeholders are the scene's, plus `{error}`, which says what happened. `{message}` and `{title}` become the error's (`periscan.task.error`).
-- `on_error` cannot `verify`. When `on_error` itself fails, that is only logged; it does not run `on_error` again.
+- When `on_error` itself fails, that is only logged; it does not run `on_error` again.
 
 #### Webhooks
 

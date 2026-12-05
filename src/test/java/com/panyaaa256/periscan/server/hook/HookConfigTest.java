@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -74,7 +75,7 @@ class HookConfigTest {
 				 "tasks": {
 				   "nope": {},
 				   "tnt_stopped": {"after_ticks": 0, "actions": [
-				     {"webhook": "missing"}, {"command": ""}, {"verify": "x", "when": "extra = 0"}, {"sing": true}, 5, {"log": 1}]}}}""");
+				     {"webhook": "missing"}, {"command": ""}, {"verify": "x"}, {"sing": true}, 5, {"log": 1}]}}}""");
 		assertNull(config.webhooks().get("ftp").url());
 		assertFalse(config.webhooks().containsKey("bad"));
 		assertEquals(HookConfig.DEFAULT_TNT_STOPPED_TICKS, config.tntStoppedTicks());
@@ -97,30 +98,107 @@ class HookConfigTest {
 	}
 
 	@Test
-	void readsVerifyWithItsBranches() {
+	void readsVerify() {
 		HookConfig config = parse("""
-				{"webhooks": {"d": {"url": "https://example.com/x"}},
-				 "tasks": {"tnt_stopped": {"actions": [
-				   {"verify": "{schematic}", "when": "extra == 0",
-				    "then": [{"command": "player bot use once"}],
-				    "else": [{"webhook": "d", "message": "periscan.task.verify_mismatch"}],
-				    "error": [{"verify": "other", "then": [{"log": {}}]}]},
-				   {"log": {}}]}}}""");
+				{"verify": {"on": ["tnt_stopped", "obsidian_appeared"], "max": {"extra": 0, "missing": 4}},
+				 "tasks": {"verify_passed": {"actions": [{"command": "player bot use once"}]},
+				           "verify_failed": {"actions": [{"log": {}}]},
+				           "verify_error": {"actions": [{"log": {}}]}}}""");
 		assertEquals(List.of(), warnings);
-		assertEquals(List.of(
-				new Action.Verify("{schematic}", VerifyCondition.parse("extra == 0"),
-						List.of(new Action.Command("player bot use once")),
-						List.of(new Action.SendWebhook("d", "periscan.task.verify_mismatch")),
-						List.of(new Action.Verify("other", VerifyCondition.PERFECT, List.of(new Action.Log(null)),
-								List.of(), List.of()))),
-				new Action.Log(null)), config.actions(Scene.TNT_STOPPED));
+		assertEquals(new VerifySettings(Set.of(Scene.TNT_STOPPED, Scene.OBSIDIAN_APPEARED),
+				Map.of("extra", 0, "missing", 4), null, null), config.verify());
+		assertEquals(List.of(new Action.Command("player bot use once")), config.actions(Scene.VERIFY_PASSED));
 	}
 
 	@Test
-	void problemsInsideBranchesNameTheirPlace() {
+	void withoutMaxTheWorldMustMatchExactly() {
+		HookConfig config = parse("""
+				{"verify": {"on": ["tnt_stopped"]}}""");
+		assertEquals(List.of(), warnings);
+		assertEquals(VerifySettings.EXACT, config.verify().max());
+	}
+
+	@Test
+	void badVerifyPartsAreSkippedWithAWarning() {
+		HookConfig config = parse("""
+				{"verify": {"on": ["verify_failed", "nope", 3, "tnt_resumed"],
+				            "max": {"extra": -1, "tnt": 0, "wrong": 1.5, "missing": 2},
+				            "when": "extra == 0"}}""");
+		assertEquals(new VerifySettings(Set.of(Scene.TNT_RESUMED), Map.of("missing", 2), null, null), config.verify());
+		// when, verify_failed, nope, 3, extra, tnt, wrong
+		assertEquals(7, warnings.size(), warnings.toString());
+	}
+
+	@Test
+	void readsWhetherToLoadAndGenerateChunks() {
+		HookConfig config = parse("""
+				{"verify": {"on": ["tnt_stopped"], "load_chunks": true, "generate_chunks": true}}""");
+		assertEquals(List.of(), warnings);
+		assertEquals(true, config.verify().loadChunks());
+		assertEquals(true, config.verify().generateChunks());
+	}
+
+	@Test
+	void chunkSettingsLeftOutAreLeftToServux() {
+		HookConfig config = parse("""
+				{"verify": {"on": ["tnt_stopped"], "load_chunks": "yes"}}""");
+		assertEquals(null, config.verify().loadChunks());
+		assertEquals(null, config.verify().generateChunks());
+		assertEquals(1, warnings.size(), warnings.toString());
+	}
+
+	@Test
+	void generatingChunksLoadsThem() {
+		HookConfig config = parse("""
+				{"verify": {"on": ["tnt_stopped"], "load_chunks": false, "generate_chunks": true}}""");
+		assertEquals(true, config.verify().loadChunks());
+		assertEquals(1, warnings.size(), warnings.toString());
+	}
+
+	@Test
+	void verifyWithoutOnVerifiesNothing() {
+		HookConfig config = parse("""
+				{"verify": {"max": {"extra": 0}}}""");
+		assertEquals(Set.of(), config.verify().on());
+		assertEquals(1, warnings.size(), warnings.toString());
+	}
+
+	@Test
+	void theProfileSettingsAreNotUnknownKeys() {
 		parse("""
-				{"tasks": {"tnt_stopped": {"actions": [{"verify": "x", "then": [{"webhook": "nope"}]}]}}}""");
-		assertEquals(List.of("tasks.tnt_stopped.actions[0].then[0] names the webhook \"nope\", which is not in \"webhooks\"; skipped"),
-				warnings);
+				{"permissions": {"sync": 0, "manage": 2}, "profiles": {"max_count": 100}}""");
+		assertEquals(List.of(), warnings);
+	}
+
+	@Test
+	void unknownKeysAreReported() {
+		HookConfig config = parse("""
+				{"enabeld": false,
+				 "webhooks": {"d": {"url": "https://example.com/x", "headrs": {}}},
+				 "tasks": {"tnt_stopped": {"after_tick": 900, "actions": [
+				   {"log": {}, "mesage": "hi"},
+				   {"command": "say hi", "message": "hi"},
+				   {"log": {}, "webhook": "d"}]},
+				   "tnt_resumed": {"after_ticks": 10}}}""");
+		assertTrue(config.enabled());
+		assertEquals(List.of(new Action.Log(null), new Action.Command("say hi")), config.actions(Scene.TNT_STOPPED));
+		assertEquals(List.of(
+				"unknown key \"enabeld\"; ignored",
+				"webhooks.d: unknown key \"headrs\"; ignored",
+				"tasks.tnt_stopped: unknown key \"after_tick\"; ignored",
+				"tasks.tnt_stopped.actions[0]: unknown key \"mesage\"; ignored",
+				"tasks.tnt_stopped.actions[1]: unknown key \"message\"; ignored",
+				"tasks.tnt_stopped.actions[2] is more than one of log, command, webhook; skipped",
+				"tasks.tnt_resumed: unknown key \"after_ticks\"; ignored"), warnings);
+	}
+
+	@Test
+	void passesWhenEveryCountIsWithinItsMax() {
+		VerifySettings settings = new VerifySettings(Set.of(), Map.of("extra", 0, "missing", 4), null, null);
+		assertTrue(settings.passes(Map.of("extra", 0, "missing", 4, "wrong", 9)));
+		assertFalse(settings.passes(Map.of("extra", 1, "missing", 0)));
+		assertFalse(settings.passes(Map.of("extra", 0, "missing", 5)));
+		assertTrue(VerifySettings.NONE.passes(Map.of("mismatches", 0)));
+		assertFalse(VerifySettings.NONE.passes(Map.of("mismatches", 1)));
 	}
 }

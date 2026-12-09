@@ -42,7 +42,8 @@ class ZoneScannerTest {
 				new BlockZone(true, List.of("#periscan:immovable"), false),
 				bottomTrench,
 				new BlockZone(true, List.of("minecraft:obsidian"), false),
-				List.of(), 10, eaterIncludeTrench, eaterMinY, true, List.of());
+				List.of(), 10, eaterIncludeTrench, eaterMinY, true, List.of(),
+				ScanSettings.ObsidianRisk.DISABLED);
 		List<String> invalid = new ArrayList<>();
 		ZoneScanner scanner = new ZoneScanner(new ChunkPos(0, 0), new ChunkPos(2, 2), settings, invalid);
 		assertEquals(List.of(), invalid);

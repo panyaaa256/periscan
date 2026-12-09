@@ -5,10 +5,16 @@ import com.panyaaa256.periscan.compat.ChunkPosCompat;
 import com.panyaaa256.periscan.network.BlockUpdatesPayload;
 import com.panyaaa256.periscan.network.ChunkResultPayload;
 import com.panyaaa256.periscan.network.FallingRunsPayload;
+import com.panyaaa256.periscan.network.ObsidianRiskPayload;
 import com.panyaaa256.periscan.network.ScanFinishedPayload;
 import com.panyaaa256.periscan.network.ScanStartPayload;
+import com.panyaaa256.periscan.obsidian.FluidClasses;
+import com.panyaaa256.periscan.obsidian.ObsidianRiskSolver;
+import com.panyaaa256.periscan.obsidian.TntBlast;
 import com.panyaaa256.periscan.scan.ChunkIndexedPositions;
 import com.panyaaa256.periscan.scan.FallingRunTracker;
+import com.panyaaa256.periscan.scan.ObsidianRiskTracker;
+import com.panyaaa256.periscan.scan.ScanSettings;
 import com.panyaaa256.periscan.scan.ZoneScanner;
 import com.panyaaa256.periscan.zone.Zone;
 import com.panyaaa256.periscan.zone.ZoneLayout;
@@ -33,7 +39,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * One player's scan on the server. The chunks of the region are scanned a few
@@ -41,8 +50,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * from the save, read in the background. Each chunk's highlights are sent to
  * the player as soon as it is scanned, and ScanFinishedPayload follows the last.
  * Blocks that change in scanned chunks afterwards are sent each tick (see
- * sendBlockUpdates), until the session ends. Falling-block runs are worked out
- * once the scan is done, and kept up to date from then on.
+ * sendBlockUpdates), until the session ends. Falling-block runs, and the lava
+ * the world eater will turn to obsidian when the scan asks for it, are worked
+ * out once the scan is done, and kept up to date from then on.
  */
 final class ServerScanSession {
 	// Chunks being read from the save at once, so a large region does not flood
@@ -50,6 +60,15 @@ final class ServerScanSession {
 	private static final int MAX_READS_IN_FLIGHT = 32;
 	// Chunks per FallingRunsPayload, so the first flush of a large region is split.
 	private static final int RUN_CHUNKS_PER_PAYLOAD = 256;
+	// Lava positions per ObsidianRiskPayload (8 bytes each), well below its size limit.
+	private static final int RISK_POSITIONS_PER_PAYLOAD = 1 << 20;
+	// Works out the obsidian prediction's areas, one at a time for all sessions,
+	// so a large region does not take the server's cores.
+	private static final ExecutorService RISK_SOLVER = Executors.newSingleThreadExecutor(task -> {
+		Thread thread = new Thread(task, "PeriScan obsidian prediction");
+		thread.setDaemon(true);
+		return thread;
+	});
 
 	private final UUID player;
 	private final int scanId;
@@ -72,6 +91,24 @@ final class ServerScanSession {
 	// Made once the level, and so the scanned height, is known (see runBlocks()).
 	private RunBlockCache runBlocks;
 
+	// The obsidian prediction; null when the scan does not ask for it, or until
+	// the level is known (see obsidianRisk()).
+	private final ScanSettings.ObsidianRisk riskSettings;
+	// The eater zone's lowest Y: lava below it does not matter.
+	private final int eaterMinY;
+	private ObsidianRiskTracker risk;
+	// The area being worked out (-1 for none), the chunks it still needs, the
+	// ones being read from the save, and the solver's result once it runs.
+	private long riskArea = -1;
+	private final LongArrayList riskMissing = new LongArrayList();
+	private final LongOpenHashSet riskReading = new LongOpenHashSet();
+	private final Queue<RiskChunk> riskRead = new ConcurrentLinkedQueue<>();
+	private CompletableFuture<LongOpenHashSet> riskSolving;
+
+	/** A chunk's classes read from the save (null: no blocks), keyed as the tracker keys chunks. */
+	private record RiskChunk(long key, byte[] classes) {
+	}
+
 	ServerScanSession(UUID player, ScanStartPayload request) {
 		this.player = player;
 		this.scanId = request.scanId();
@@ -80,14 +117,20 @@ final class ServerScanSession {
 		// the same settings itself and shows them.
 		this.scanner = new ZoneScanner(request.cornerA(), request.cornerB(), request.settings(), new ArrayList<>());
 		this.fallingRunLength = request.settings().fallingRunLength();
+		this.riskSettings = request.settings().obsidianRisk();
+		this.eaterMinY = request.settings().eaterMinY();
 		for (ChunkPos chunk : scanner.layout().chunks()) {
 			queue.enqueue(ChunkPosCompat.chunkKey(chunk));
 		}
 	}
 
-	/** Whether every chunk has had its turn, the player has been told, and the runs are up to date. */
+	/**
+	 * Whether every chunk has had its turn, the player has been told, and the
+	 * runs and the obsidian prediction are up to date.
+	 */
 	boolean done() {
-		return finished && !fallingRuns.hasDirtyLines();
+		return finished && !fallingRuns.hasDirtyLines()
+				&& (risk == null || !risk.hasPendingAreas() && riskArea == -1 && riskSolving == null);
 	}
 
 	/** Remembers a block change in this session's dimension and zone columns (see LevelChunkMixin). */
@@ -113,6 +156,8 @@ final class ServerScanSession {
 		}
 		int minY = ZoneScanner.minY(level);
 		int maxY = scanner.maxY(level);
+		ObsidianRiskTracker risk = obsidianRisk(level);
+		long tick = server.getTickCount();
 		LongArrayList positions = new LongArrayList();
 		ByteArrayList zoneMasks = new ByteArrayList();
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
@@ -122,15 +167,18 @@ final class ServerScanSession {
 			pos.set(BlockPos.getX(key), BlockPos.getY(key), BlockPos.getZ(key));
 			int chunkX = pos.getX() >> 4;
 			int chunkZ = pos.getZ() >> 4;
-			if (pos.getY() < minY || pos.getY() > maxY
-					|| !scanned.contains(ChunkPosCompat.chunkKey(new ChunkPos(chunkX, chunkZ)))) {
-				continue;
-			}
 			LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
 			if (chunk == null) {
 				continue;
 			}
 			BlockState state = chunk.getBlockState(pos);
+			if (risk != null) {
+				risk.onBlockChanged(pos.getX(), pos.getY(), pos.getZ(), state, tick);
+			}
+			if (pos.getY() < minY || pos.getY() > maxY
+					|| !scanned.contains(ChunkPosCompat.chunkKey(new ChunkPos(chunkX, chunkZ)))) {
+				continue;
+			}
 			int[] mask = {0};
 			scanner.scanBlock(pos.getX(), pos.getY(), pos.getZ(), state, minY,
 					(zone, ignored) -> mask[0] |= zone.mask());
@@ -143,6 +191,10 @@ final class ServerScanSession {
 		changedBlocks.clear();
 		if (!positions.isEmpty()) {
 			ServerPlayNetworking.send(target, new BlockUpdatesPayload(scanId, positions.toLongArray(), zoneMasks.toByteArray()));
+		}
+		// Lava that stopped being lava is no longer at risk right away.
+		if (risk != null) {
+			sendObsidianRisk(target);
 		}
 	}
 
@@ -211,7 +263,121 @@ final class ServerScanSession {
 			fallingRuns.flush(runBlocks, scanner.layout().region(), fallingRunLength, deadline);
 			sendFallingRuns(target);
 		}
+		// Like the runs, the prediction waits for the scan: it reads the same chunks again.
+		if (finished && obsidianRisk(level) != null) {
+			stepObsidianRisk(server, level, target, deadline);
+		}
 		return scanned.size() - scannedBefore;
+	}
+
+	/**
+	 * The obsidian prediction of the region, made once the level is known; null
+	 * when the scan does not ask for it.
+	 */
+	private ObsidianRiskTracker obsidianRisk(ServerLevel level) {
+		if (risk == null && riskSettings.enabled()) {
+			ZoneLayout.Rect region = scanner.layout().region();
+			// Values from the client are clamped here too: a pass digs at least one layer.
+			FluidClasses classes = new FluidClasses(TntBlast.explosionHeight(
+					Math.clamp(riskSettings.tntPrimedHeight(), 0, 400)));
+			ObsidianRiskSolver.Settings settings = ObsidianRiskSolver.Settings.of(
+					Math.clamp(riskSettings.layersPerPass(), 1, 16), riskSettings.originY(),
+					Math.max(eaterMinY, ZoneScanner.minY(level)), classes);
+			risk = new ObsidianRiskTracker(region.minX() >> 4, region.minZ() >> 4, region.maxX() >> 4,
+					region.maxZ() >> 4, classes, settings, level.getMinY(), level.getMaxY());
+		}
+		return risk;
+	}
+
+	/**
+	 * Moves the obsidian prediction on: takes the result of the area worked out
+	 * last, loads the chunks of the next area due (the loaded ones here, the
+	 * others from the save in the background) and hands it to the solver.
+	 */
+	private void stepObsidianRisk(MinecraftServer server, ServerLevel level, ServerPlayer target, long deadline) {
+		ObsidianRiskTracker risk = this.risk;
+		if (riskSolving != null) {
+			if (!riskSolving.isDone()) {
+				return;
+			}
+			try {
+				risk.apply(riskArea, riskSolving.join());
+			} catch (RuntimeException e) {
+				PeriScan.LOGGER.warn("PeriScan: could not work out the obsidian prediction of an area", e);
+			}
+			riskSolving = null;
+			riskArea = -1;
+			sendObsidianRisk(target);
+		}
+		RiskChunk read;
+		while ((read = riskRead.poll()) != null) {
+			riskReading.remove(read.key());
+			risk.putChunk(read.key(), read.classes());
+		}
+		if (riskArea == -1) {
+			riskArea = risk.nextArea(server.getTickCount());
+			if (riskArea == -1) {
+				return;
+			}
+			riskMissing.clear();
+			riskMissing.addAll(risk.missingChunks(riskArea));
+		}
+		while (!riskMissing.isEmpty() && System.nanoTime() < deadline) {
+			long key = riskMissing.popLong();
+			int chunkX = ChunkIndexedPositions.chunkX(key);
+			int chunkZ = ChunkIndexedPositions.chunkZ(key);
+			LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+			if (chunk != null) {
+				risk.putChunk(key, risk.extract(chunk.getSections(), chunk.getMinSectionY()));
+			} else if (riskReading.size() < MAX_READS_IN_FLIGHT) {
+				readRiskChunk(level, risk, key, chunkX, chunkZ);
+			} else {
+				riskMissing.add(key);
+				break;
+			}
+		}
+		if (riskMissing.isEmpty() && riskReading.isEmpty()) {
+			ObsidianRiskTracker.AreaWork work = risk.volume(riskArea);
+			riskSolving = CompletableFuture.supplyAsync(work::solve, RISK_SOLVER);
+		}
+	}
+
+	/** Reads a chunk the server has not loaded from the save, and classes its blocks, in the background. */
+	private void readRiskChunk(ServerLevel level, ObsidianRiskTracker risk, long key, int chunkX, int chunkZ) {
+		riskReading.add(key);
+		ChunkPos pos = new ChunkPos(chunkX, chunkZ);
+		level.getChunkSource().chunkMap.readChunk(pos)
+				.thenApply(tag -> {
+					SavedChunk saved = SavedChunk.parse(level, ChunkPosCompat.chunkKey(pos), tag);
+					return saved.state() == SavedChunk.State.GENERATED
+							? risk.extract(saved.sections(), level.getMinSectionY()) : null;
+				})
+				.exceptionally(e -> {
+					PeriScan.LOGGER.warn("PeriScan: could not read chunk {} for the obsidian prediction", pos, e);
+					return null;
+				})
+				.thenAccept(classes -> riskRead.add(new RiskChunk(key, classes)));
+	}
+
+	/** Sends the lava at risk of every chunk whose prediction changed since the last call. */
+	private void sendObsidianRisk(ServerPlayer target) {
+		ChunkIndexedPositions highlights = risk.highlights();
+		List<ObsidianRiskPayload.ChunkLava> chunks = new ArrayList<>();
+		int[] positionCount = {0};
+		highlights.drainDirty(key -> {
+			long[] positions = positionsIn(highlights, key);
+			if (!chunks.isEmpty() && positionCount[0] + positions.length > RISK_POSITIONS_PER_PAYLOAD) {
+				ServerPlayNetworking.send(target, new ObsidianRiskPayload(scanId, List.copyOf(chunks)));
+				chunks.clear();
+				positionCount[0] = 0;
+			}
+			chunks.add(new ObsidianRiskPayload.ChunkLava(ChunkIndexedPositions.chunkX(key),
+					ChunkIndexedPositions.chunkZ(key), positions));
+			positionCount[0] += positions.length;
+		});
+		if (!chunks.isEmpty()) {
+			ServerPlayNetworking.send(target, new ObsidianRiskPayload(scanId, chunks));
+		}
 	}
 
 	private RunBlockCache runBlocks(ServerLevel level) {

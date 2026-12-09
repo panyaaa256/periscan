@@ -102,7 +102,7 @@ public class PeriScanConfig {
 		return new ScanSettings(northSouthWidth, eastWestWidth, scanMaxY,
 				blockZone(trenchOuter), blockZone(trenchInner), bottomTrench.enabled, blockZone(eater),
 				List.copyOf(trenchInner.fenceBlocks), trenchInner.fallingRunLength, eater.includeTrench, eater.minY,
-				waterloggedExcludePushDestroy, List.copyOf(waterloggedBlacklist));
+				waterloggedExcludePushDestroy, List.copyOf(waterloggedBlacklist), ScanSettings.ObsidianRisk.DISABLED);
 	}
 
 	private static ScanSettings.BlockZone blockZone(BlockZoneSettings settings) {

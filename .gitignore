@@ -54,3 +54,7 @@ replay_*.log
 # windows (files copied into WSL)
 
 *:Zone.Identifier
+
+# local notes
+
+dist/

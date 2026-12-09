@@ -27,9 +27,13 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static com.panyaaa256.periscan.config.PeriScanConfig.MAX_FALLING_RUN;
+import static com.panyaaa256.periscan.config.PeriScanConfig.MAX_LAYERS_PER_PASS;
+import static com.panyaaa256.periscan.config.PeriScanConfig.MAX_TNT_HEIGHT;
 import static com.panyaaa256.periscan.config.PeriScanConfig.MAX_SCAN_Y;
 import static com.panyaaa256.periscan.config.PeriScanConfig.MAX_TRENCH_WIDTH;
 import static com.panyaaa256.periscan.config.PeriScanConfig.MIN_FALLING_RUN;
+import static com.panyaaa256.periscan.config.PeriScanConfig.MIN_LAYERS_PER_PASS;
+import static com.panyaaa256.periscan.config.PeriScanConfig.MIN_TNT_HEIGHT;
 import static com.panyaaa256.periscan.config.PeriScanConfig.MIN_SCAN_Y;
 import static com.panyaaa256.periscan.config.PeriScanConfig.MIN_TRENCH_WIDTH;
 
@@ -96,6 +100,21 @@ public final class PeriScanConfigScreen {
 						.option(option("eater.min_y", "eater.min_y.desc", defaults.eater.minY,
 								() -> config.eater.minY, v -> config.eater.minY = v)
 								.controller(opt -> IntegerFieldControllerBuilder.create(opt).range(MIN_SCAN_Y, MAX_SCAN_Y))
+								.build())
+						.build())
+				.category(zoneCategory("obsidian_risk", "obsidian_risk.desc", defaults.obsidianRisk,
+						() -> config.obsidianRisk)
+						.option(slider("obsidian_risk.layers_per_pass", "obsidian_risk.layers_per_pass.desc",
+								MIN_LAYERS_PER_PASS, MAX_LAYERS_PER_PASS, defaults.obsidianRisk.layersPerPass,
+								() -> config.obsidianRisk.layersPerPass, v -> config.obsidianRisk.layersPerPass = v))
+						.option(option("obsidian_risk.origin_y", "obsidian_risk.origin_y.desc", defaults.obsidianRisk.originY,
+								() -> config.obsidianRisk.originY, v -> config.obsidianRisk.originY = v)
+								.controller(opt -> IntegerFieldControllerBuilder.create(opt).range(MIN_SCAN_Y, MAX_SCAN_Y))
+								.build())
+						.option(option("obsidian_risk.tnt_height", "obsidian_risk.tnt_height.desc",
+								defaults.obsidianRisk.tntPrimedHeight,
+								() -> config.obsidianRisk.tntPrimedHeight, v -> config.obsidianRisk.tntPrimedHeight = v)
+								.controller(opt -> IntegerFieldControllerBuilder.create(opt).range(MIN_TNT_HEIGHT, MAX_TNT_HEIGHT))
 								.build())
 						.build())
 				.save(() -> {

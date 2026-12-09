@@ -37,6 +37,10 @@ public class PeriScanConfig {
 	public static final int MAX_SCAN_Y = 2031;
 	public static final int MIN_FALLING_RUN = 2;
 	public static final int MAX_FALLING_RUN = 64;
+	public static final int MIN_LAYERS_PER_PASS = 1;
+	public static final int MAX_LAYERS_PER_PASS = 8;
+	public static final int MIN_TNT_HEIGHT = 1;
+	public static final int MAX_TNT_HEIGHT = 384;
 
 	// YACL is optional (the server side does not need it). Without it the config
 	// file can be neither read, saved nor edited: the defaults are used, and
@@ -102,7 +106,9 @@ public class PeriScanConfig {
 		return new ScanSettings(northSouthWidth, eastWestWidth, scanMaxY,
 				blockZone(trenchOuter), blockZone(trenchInner), bottomTrench.enabled, blockZone(eater),
 				List.copyOf(trenchInner.fenceBlocks), trenchInner.fallingRunLength, eater.includeTrench, eater.minY,
-				waterloggedExcludePushDestroy, List.copyOf(waterloggedBlacklist), ScanSettings.ObsidianRisk.DISABLED);
+				waterloggedExcludePushDestroy, List.copyOf(waterloggedBlacklist),
+				new ScanSettings.ObsidianRisk(obsidianRisk.enabled, obsidianRisk.layersPerPass,
+						obsidianRisk.originY, obsidianRisk.tntPrimedHeight));
 	}
 
 	private static ScanSettings.BlockZone blockZone(BlockZoneSettings settings) {
@@ -233,6 +239,27 @@ public class PeriScanConfig {
 	@SerialEntry
 	public EaterSettings eater = new EaterSettings();
 
+	/**
+	 * The obsidian prediction: lava sources the world eater will turn to
+	 * obsidian, worked out by a server with PeriScan. It is not a zone of its
+	 * own: it only adds to a scan of the zones.
+	 */
+	public static final class ObsidianRiskSettings extends ZoneSettings {
+		// Layers the eater digs per pass, and the highest layer of its first pass.
+		public int layersPerPass = 2;
+		public int originY = 63;
+		// Height of the eater's TNT when primed, above the top of the plane it digs.
+		public int tntPrimedHeight = 75;
+
+		ObsidianRiskSettings() {
+			super(false);
+			color = new Color(0xAA00FF);
+		}
+	}
+
+	@SerialEntry
+	public ObsidianRiskSettings obsidianRisk = new ObsidianRiskSettings();
+
 	// Waterlogged-check exclusions, shared by all zones. Only waterlogged blocks are
 	// highlighted (plain water sources never are). Blocks destroyed by a piston push
 	// (leaves, coral, pointed dripstone, ...) can be excluded automatically.
@@ -262,10 +289,15 @@ public class PeriScanConfig {
 		trenchInner = fix.orDefault(trenchInner, defaults.trenchInner);
 		bottomTrench = fix.orDefault(bottomTrench, defaults.bottomTrench);
 		eater = fix.orDefault(eater, defaults.eater);
+		obsidianRisk = fix.orDefault(obsidianRisk, defaults.obsidianRisk);
 		fix.zone(trenchOuter, defaults.trenchOuter);
 		fix.zone(trenchInner, defaults.trenchInner);
 		fix.zone(bottomTrench, defaults.bottomTrench);
 		fix.zone(eater, defaults.eater);
+		fix.zone(obsidianRisk, defaults.obsidianRisk);
+		obsidianRisk.layersPerPass = fix.clamp(obsidianRisk.layersPerPass, MIN_LAYERS_PER_PASS, MAX_LAYERS_PER_PASS);
+		obsidianRisk.originY = fix.clamp(obsidianRisk.originY, MIN_SCAN_Y, MAX_SCAN_Y);
+		obsidianRisk.tntPrimedHeight = fix.clamp(obsidianRisk.tntPrimedHeight, MIN_TNT_HEIGHT, MAX_TNT_HEIGHT);
 		eater.minY = fix.clamp(eater.minY, MIN_SCAN_Y, MAX_SCAN_Y);
 		trenchInner.fenceBlocks = fix.entries(trenchInner.fenceBlocks, defaults.trenchInner.fenceBlocks);
 		trenchInner.fallingRunLength = fix.clamp(trenchInner.fallingRunLength, MIN_FALLING_RUN, MAX_FALLING_RUN);

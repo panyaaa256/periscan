@@ -10,6 +10,7 @@ PeriScan is a Fabric mod that highlights the blocks you need to clear out before
 - Lets you set the highlighted blocks and colors separately for the trenches, the area around them and the inside of the perimeter.
 - Saves areas per world as named profiles.
 - Places the schematics you use often in bulk, with Litematica.
+- With PeriScan on the server, highlights the lava a World Eater's water will turn to obsidian (Minecraft 1.21.9 and newer).
 - With PeriWatch, a separate mod for the server, the server watches your areas even with no one online, and reports when TNT stops or obsidian forms (Minecraft 1.21.9 and newer).
 - On the server, keeps the profiles you `/peri add`, so other players can `/peri download` them (Minecraft 1.21.9 and newer).
 

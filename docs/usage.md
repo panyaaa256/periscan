@@ -169,6 +169,7 @@ When a World Eater's blast opens a layer, water flows into it and turns the lava
 The server goes through the eater's passes from "Origin Y" down to the eater area's "Minimum scanned Y", "Layers per pass" layers at a time. For each pass it works out how deep the blast breaks each block, from the height the TNT falls from, then lets the water of the layers flow:
 
 - Water flows 7 blocks sideways, and again from where it falls into an opened block below.
+- Water that reaches a block with two water sources beside it and a solid block or a source below becomes a new source, as in the game, and flows 7 blocks from there.
 - Lava already touching water (above or beside it) is highlighted too.
 - Water falling into caves below the opened layers is not followed, so lava reached only that way is not highlighted.
 

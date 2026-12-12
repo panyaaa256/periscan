@@ -472,9 +472,9 @@ public class ScanManager {
 		};
 	}
 
-	/** Lowest scanned Y (inclusive): the bedrock floor is skipped where it is known. */
+	/** Lowest scanned Y (inclusive), from the config; the bedrock floor is skipped where it is known. */
 	public static int scanMinY(ClientLevel level) {
-		return ZoneScanner.minY(level);
+		return Math.max(ZoneScanner.floorY(level), PeriScanConfig.get().scanMinY);
 	}
 
 	/** Highest scanned Y (inclusive), from the config. */

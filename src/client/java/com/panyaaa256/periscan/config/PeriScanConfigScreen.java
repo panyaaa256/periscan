@@ -69,6 +69,10 @@ public final class PeriScanConfigScreen {
 								() -> config.scanMaxY, v -> config.scanMaxY = v)
 								.controller(opt -> IntegerFieldControllerBuilder.create(opt).range(MIN_SCAN_Y, MAX_SCAN_Y))
 								.build())
+						.option(option("scan_min_y", "scan_min_y.desc", defaults.scanMinY,
+								() -> config.scanMinY, v -> config.scanMinY = v)
+								.controller(opt -> IntegerFieldControllerBuilder.create(opt).range(MIN_SCAN_Y, MAX_SCAN_Y))
+								.build())
 						.option(tickBox("show_pending", "show_pending.desc", defaults.showPendingChunks,
 								() -> config.showPendingChunks, v -> config.showPendingChunks = v))
 						.option(color("pending_color", defaults.pendingChunkColor,
@@ -97,10 +101,6 @@ public final class PeriScanConfigScreen {
 				.category(blockZoneCategory("eater", suggestions, defaults.eater, () -> config.eater)
 						.option(tickBox("eater.include_trench", "eater.include_trench.desc", defaults.eater.includeTrench,
 								() -> config.eater.includeTrench, v -> config.eater.includeTrench = v))
-						.option(option("eater.min_y", "eater.min_y.desc", defaults.eater.minY,
-								() -> config.eater.minY, v -> config.eater.minY = v)
-								.controller(opt -> IntegerFieldControllerBuilder.create(opt).range(MIN_SCAN_Y, MAX_SCAN_Y))
-								.build())
 						.build())
 				.category(zoneCategory("obsidian_risk", "obsidian_risk.desc", defaults.obsidianRisk,
 						() -> config.obsidianRisk)

@@ -94,8 +94,6 @@ final class ServerScanSession {
 	// The obsidian prediction; null when the scan does not ask for it, or until
 	// the level is known (see obsidianRisk()).
 	private final ScanSettings.ObsidianRisk riskSettings;
-	// The eater zone's lowest Y: lava below it does not matter.
-	private final int eaterMinY;
 	private ObsidianRiskTracker risk;
 	// The area being worked out (-1 for none), the chunks it still needs, the
 	// ones being read from the save, and the solver's result once it runs.
@@ -118,7 +116,6 @@ final class ServerScanSession {
 		this.scanner = new ZoneScanner(request.cornerA(), request.cornerB(), request.settings(), new ArrayList<>());
 		this.fallingRunLength = request.settings().fallingRunLength();
 		this.riskSettings = request.settings().obsidianRisk();
-		this.eaterMinY = request.settings().eaterMinY();
 		for (ChunkPos chunk : scanner.layout().chunks()) {
 			queue.enqueue(ChunkPosCompat.chunkKey(chunk));
 		}
@@ -154,7 +151,7 @@ final class ServerScanSession {
 			changedBlocks.clear();
 			return;
 		}
-		int minY = ZoneScanner.minY(level);
+		int minY = scanner.minY(level);
 		int maxY = scanner.maxY(level);
 		ObsidianRiskTracker risk = obsidianRisk(level);
 		long tick = server.getTickCount();
@@ -212,7 +209,7 @@ final class ServerScanSession {
 			return 0;
 		}
 		int scannedBefore = scanned.size();
-		int minY = ZoneScanner.minY(level);
+		int minY = scanner.minY(level);
 		int maxY = scanner.maxY(level);
 		runBlocks(level);
 
@@ -282,7 +279,7 @@ final class ServerScanSession {
 					Math.clamp(riskSettings.tntPrimedHeight(), 0, 400)));
 			ObsidianRiskSolver.Settings settings = ObsidianRiskSolver.Settings.of(
 					Math.clamp(riskSettings.layersPerPass(), 1, 16), riskSettings.originY(),
-					Math.max(eaterMinY, ZoneScanner.minY(level)), classes);
+					scanner.minY(level), classes);
 			risk = new ObsidianRiskTracker(region.minX() >> 4, region.minZ() >> 4, region.maxX() >> 4,
 					region.maxZ() >> 4, classes, settings, level.getMinY(), level.getMaxY());
 		}
@@ -382,7 +379,7 @@ final class ServerScanSession {
 
 	private RunBlockCache runBlocks(ServerLevel level) {
 		if (runBlocks == null) {
-			runBlocks = new RunBlockCache(ZoneScanner.minY(level), scanner.maxY(level));
+			runBlocks = new RunBlockCache(scanner.minY(level), scanner.maxY(level));
 		}
 		return runBlocks;
 	}

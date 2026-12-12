@@ -35,7 +35,8 @@ final class RunBlockCache implements BlockView {
 	 * first, starting at section minSectionY; a null section is air).
 	 */
 	void storeChunk(int chunkX, int chunkZ, LevelChunkSection[] sections, int minSectionY) {
-		long[] packed = new long[(256 * (maxY - minY + 1) * BITS + 63) / 64];
+		// Empty when the minimum scanned Y is set above the maximum.
+		long[] packed = new long[(256 * Math.max(0, maxY - minY + 1) * BITS + 63) / 64];
 		chunks.put(chunkKey(chunkX, chunkZ), packed);
 		lastKey = Long.MIN_VALUE;
 		for (int y = minY; y <= maxY; y++) {

@@ -77,10 +77,20 @@ public final class ZoneScanner {
 		}
 	}
 
-	/** Lowest scanned Y (inclusive): the bedrock floor is skipped where it is known. */
-	public static int minY(Level level) {
+	/** Lowest Y (inclusive) any scan covers: the bedrock floor is skipped where it is known. */
+	public static int floorY(Level level) {
 		PeriDimension dimension = PeriDimension.of(level.dimension());
 		return dimension == null ? level.getMinY() : Math.max(level.getMinY(), dimension.scanFloorY());
+	}
+
+	/** Lowest scanned Y (inclusive), from the settings, but never below the floor. */
+	public int minY(Level level) {
+		return minY(floorY(level));
+	}
+
+	/** Lowest scanned Y (inclusive) above the given floor (see {@link #floorY}). */
+	public int minY(int floorY) {
+		return Math.max(floorY, settings.scanMinY());
 	}
 
 	/** Highest scanned Y (inclusive), from the settings. */
@@ -151,7 +161,6 @@ public final class ZoneScanner {
 	 * The bottom trench zone is the lowest scanned layers (up to bottomTopY); the
 	 * trench inner zone starts above them. With the bottom trench zone disabled
 	 * bottomTopY is below the scan, so the trench inner zone takes every layer.
-	 * The eater zone skips the layers below its own lower bound.
 	 */
 	private void addMatchingZones(int mask, int x, int y, int z, BlockState state, int bottomTopY, Sink sink) {
 		for (Zone zone : Zone.VALUES) {
@@ -159,9 +168,6 @@ public final class ZoneScanner {
 				continue;
 			}
 			if (zone == Zone.BOTTOM_TRENCH ? y > bottomTopY : zone == Zone.TRENCH_INNER && y <= bottomTopY) {
-				continue;
-			}
-			if (zone == Zone.EATER && y < settings.eaterMinY()) {
 				continue;
 			}
 			if (matchers.get(zone).matches(state, x, z)) {

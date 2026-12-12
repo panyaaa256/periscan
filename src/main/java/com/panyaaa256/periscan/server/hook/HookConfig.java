@@ -36,7 +36,7 @@ public record HookConfig(boolean enabled, Map<String, Webhook> webhooks, Map<Sce
 	public static final HookConfig DEFAULT = new HookConfig(true, Map.of(), Map.of(),
 			DEFAULT_TNT_STOPPED_TICKS, ObsidianClusters.Settings.DEFAULT, VerifySettings.NONE);
 
-	private static final Set<String> ROOT_KEYS = Set.of("enabled", "webhooks", "tasks", "verify");
+	private static final Set<String> ROOT_KEYS = Set.of("enabled", "webhooks", "tasks", "verify", "permissions", "profiles");
 	private static final Set<String> WEBHOOK_KEYS = Set.of("url", "headers", "body");
 	private static final Set<String> VERIFY_KEYS = Set.of("on", "max", "load_chunks", "generate_chunks");
 	private static final Set<String> TASK_KEYS = Set.of("actions");

@@ -6,6 +6,7 @@ import com.panyaaa256.periscan.server.ServerConfig;
 import com.panyaaa256.periscan.server.ServerScanManager;
 import com.panyaaa256.periscan.server.hook.WatchManager;
 import com.panyaaa256.periscan.server.profile.ServerProfileStore;
+import com.panyaaa256.periscan.server.profile.ServerProfileSync;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.Identifier;
@@ -27,6 +28,7 @@ public class PeriScan implements ModInitializer {
 		ServerScanManager.init();
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> ServerConfig.load());
 		ServerProfileStore.init();
+		ServerProfileSync.init();
 		PeriServerCommand.init();
 		WatchManager.init();
 	}

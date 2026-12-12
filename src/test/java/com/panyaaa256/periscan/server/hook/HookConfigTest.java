@@ -164,6 +164,13 @@ class HookConfigTest {
 	}
 
 	@Test
+	void theProfileSettingsAreNotUnknownKeys() {
+		parse("""
+				{"permissions": {"sync": 0, "manage": 2}, "profiles": {"max_count": 100}}""");
+		assertEquals(List.of(), warnings);
+	}
+
+	@Test
 	void unknownKeysAreReported() {
 		HookConfig config = parse("""
 				{"enabeld": false,

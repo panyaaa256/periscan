@@ -12,7 +12,10 @@ import com.panyaaa256.periscan.integration.litematica.LitematicaIntegration;
 import com.panyaaa256.periscan.integration.litematica.LitematicaIntegration.PlannedPlacement;
 import com.panyaaa256.periscan.integration.litematica.LitematicaIntegration.Result;
 import com.panyaaa256.periscan.persist.PeriProfile;
+import com.panyaaa256.periscan.network.ProfileSyncResponsePayload;
+import com.panyaaa256.periscan.network.ProfileSyncResponsePayload.Entry;
 import com.panyaaa256.periscan.persist.ProfileStore;
+import com.panyaaa256.periscan.persist.ServerProfiles;
 import com.panyaaa256.periscan.scan.ScanManager;
 import com.panyaaa256.periscan.schematic.SchematicEntry;
 import com.panyaaa256.periscan.schematic.SchematicPlanner;
@@ -21,6 +24,7 @@ import com.panyaaa256.periscan.schematic.SchematicProfileStore;
 import com.panyaaa256.periscan.schematic.SchematicProfileStore.UpdateResult;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ChunkPos;
@@ -36,7 +40,8 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 /**
- * The /peri command: peri profiles (add/remove/list), scanning bound to them
+ * The /peri command: peri profiles (add/remove/list, and download from the
+ * server; add also adds to the server when it runs PeriScan), scanning bound to them
  * (scan start/clear/reload), schematic profiles and their litematica
  * placement (schematic create/edit/place/clear/list/copy/remove) and the config
  * screen (config).
@@ -70,6 +75,14 @@ public final class PeriCommand {
 		}
 		return builder.buildFuture();
 	};
+	private static final SuggestionProvider<FabricClientCommandSource> SUGGEST_SERVER_PROFILE = (ctx, builder) -> {
+		for (String name : ServerProfiles.knownNames()) {
+			if (name.startsWith(builder.getRemaining())) {
+				builder.suggest(name);
+			}
+		}
+		return builder.buildFuture();
+	};
 	private static final SuggestionProvider<FabricClientCommandSource> SUGGEST_SCHEMATIC_PROFILE = (ctx, builder) -> {
 		for (String name : SchematicProfileStore.names(SchematicProfileStore.root())) {
 			if (name.startsWith(builder.getRemaining())) {
@@ -95,6 +108,9 @@ public final class PeriCommand {
 								.then(argument("name", StringArgumentType.word()).suggests(SUGGEST_PROFILE)
 										.executes(PeriCommand::remove)))
 						.then(literal("list").executes(ctx -> list(ctx.getSource())))
+						.then(literal("download")
+								.then(argument("name", StringArgumentType.word()).suggests(SUGGEST_SERVER_PROFILE)
+										.executes(PeriCommand::download)))
 						.then(literal("scan")
 								.then(literal("start")
 										.then(argument("name", StringArgumentType.word()).suggests(SUGGEST_PROFILE)
@@ -187,7 +203,76 @@ public final class PeriCommand {
 		ProfileStore.put(profile);
 		source.sendFeedback(Component.translatable("periscan.msg.profile_added",
 				name, profile.sizeBlocksX(), profile.sizeBlocksZ()));
+		if (ServerProfiles.isAvailable()) {
+			ServerProfiles.add(profile, response -> reportServerAdd(source, name, response.status()));
+		}
 		return 1;
+	}
+
+	/**
+	 * The server's side of /peri add. The client's profile is kept whatever the
+	 * server says; a server that does not let the player add profiles stays quiet.
+	 */
+	private static void reportServerAdd(FabricClientCommandSource source, String name,
+			ProfileSyncResponsePayload.Status status) {
+		switch (status) {
+			case OK -> source.sendFeedback(Component.translatable("periscan.msg.server_profile_added", name));
+			case EXISTS -> source.sendFeedback(warning(Component.translatable("periscan.msg.server_profile_exists", name)));
+			case INVALID -> source.sendFeedback(warning(Component.translatable("periscan.msg.server_profile_invalid", name)));
+			case FULL -> source.sendFeedback(warning(Component.translatable("periscan.msg.server_profiles_full", name)));
+			case SAVE_FAILED -> source.sendFeedback(warning(Component.translatable("periscan.msg.server_save_failed")));
+			default -> {
+			}
+		}
+	}
+
+	private static int download(CommandContext<FabricClientCommandSource> ctx) {
+		FabricClientCommandSource source = ctx.getSource();
+		String name = StringArgumentType.getString(ctx, "name");
+		if (!ServerProfiles.isAvailable()) {
+			source.sendError(Component.translatable("periscan.msg.server_sync_unavailable"));
+			return 0;
+		}
+		// Names stay unique: the client's profile of that name is not replaced.
+		if (ProfileStore.get(name) != null) {
+			source.sendError(Component.translatable("periscan.msg.profile_exists", name));
+			return 0;
+		}
+		ServerProfiles.download(name, response -> {
+			switch (response.status()) {
+				case OK -> {
+					if (!response.profiles().isEmpty()) {
+						addDownloaded(source, response.profiles().get(0).profile());
+					}
+				}
+				case NOT_FOUND -> source.sendError(Component.translatable("periscan.msg.server_no_profile", name));
+				case DENIED -> source.sendError(Component.translatable("periscan.msg.server_sync_denied"));
+				default -> source.sendError(Component.translatable("periscan.msg.server_sync_failed"));
+			}
+		});
+		return 1;
+	}
+
+	private static void addDownloaded(FabricClientCommandSource source, PeriProfile profile) {
+		// Checked again: the answer comes some time after the command.
+		if (ProfileStore.get(profile.name()) != null) {
+			source.sendError(Component.translatable("periscan.msg.profile_exists", profile.name()));
+			return;
+		}
+		if (rejectTooLarge(source::sendError, profile)) {
+			return;
+		}
+		ProfileStore.put(profile);
+		source.sendFeedback(Component.translatable("periscan.msg.profile_downloaded",
+				profile.name(), profile.sizeBlocksX(), profile.sizeBlocksZ(), profile.dimension()));
+	}
+
+	private static Component warning(Component message) {
+		return Component.empty().append(message).withStyle(ChatFormatting.YELLOW);
+	}
+
+	private static Component section(String key) {
+		return Component.translatable(key).withStyle(ChatFormatting.GOLD);
 	}
 
 	private static int remove(CommandContext<FabricClientCommandSource> ctx) {
@@ -211,10 +296,57 @@ public final class PeriCommand {
 	}
 
 	private static int list(FabricClientCommandSource source) {
+		boolean server = ServerProfiles.isAvailable();
+		if (server) {
+			source.sendFeedback(section("periscan.msg.profile_list_client"));
+		}
+		listClient(source);
+		if (server) {
+			ServerProfiles.list(response -> listServer(source, response));
+		}
+		return 1;
+	}
+
+	private static void listServer(FabricClientCommandSource source, ProfileSyncResponsePayload response) {
+		source.sendFeedback(section("periscan.msg.profile_list_server"));
+		if (response.status() == ProfileSyncResponsePayload.Status.DENIED) {
+			source.sendFeedback(Component.translatable("periscan.msg.server_sync_denied"));
+			return;
+		}
+		if (response.profiles().isEmpty()) {
+			source.sendFeedback(Component.translatable("periscan.msg.no_server_profiles"));
+			return;
+		}
+		Map<String, PeriProfile> local = ProfileStore.profiles();
+		source.sendFeedback(Component.translatable("periscan.msg.profile_list_header", response.profiles().size()));
+		for (Entry entry : response.profiles()) {
+			PeriProfile p = entry.profile();
+			Component line = Component.translatable("periscan.server.msg.profile_list_entry",
+					p.name(), p.minX(), p.minZ(), p.maxX(), p.maxZ(), p.sizeBlocksX(), p.sizeBlocksZ(), p.dimension(),
+					entry.watch()
+							? Component.translatable("periscan.server.msg.watch_on").withStyle(ChatFormatting.GREEN)
+							: Component.translatable("periscan.server.msg.watch_off"),
+					entry.schematic() != null
+							? Component.literal(entry.schematic())
+							: Component.translatable("periscan.server.msg.schematic_none"));
+			PeriProfile mine = local.get(p.name());
+			if (mine != null && sameArea(mine, p)) {
+				line = Component.empty().append(line).append(Component.translatable("periscan.msg.profile_list_on_client"));
+			}
+			source.sendFeedback(line);
+		}
+	}
+
+	private static boolean sameArea(PeriProfile a, PeriProfile b) {
+		return a.dimension().equals(b.dimension()) && a.minX() == b.minX() && a.minZ() == b.minZ()
+				&& a.maxX() == b.maxX() && a.maxZ() == b.maxZ();
+	}
+
+	private static void listClient(FabricClientCommandSource source) {
 		Map<String, PeriProfile> profiles = ProfileStore.profiles();
 		if (profiles.isEmpty()) {
 			source.sendFeedback(Component.translatable("periscan.msg.no_profiles"));
-			return 1;
+			return;
 		}
 		String last = ProfileStore.lastScanned();
 		source.sendFeedback(Component.translatable("periscan.msg.profile_list_header", profiles.size()));
@@ -228,7 +360,6 @@ public final class PeriCommand {
 			}
 			source.sendFeedback(line);
 		}
-		return 1;
 	}
 
 	private static int scanStart(CommandContext<FabricClientCommandSource> ctx) {

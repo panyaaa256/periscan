@@ -70,7 +70,8 @@ public final class TaskRunner {
 		PeriScan.LOGGER.info("PeriScan: {}", text);
 		Component chat = Component.literal("PeriScan: " + text);
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-			if (CommandCompat.GAMEMASTERS.test(player.createCommandSourceStack())) {
+			// Those who may run /periserver: the ones who set the watching up.
+			if (CommandCompat.hasLevel(player, ServerConfig.profiles().manageLevel())) {
 				player.sendSystemMessage(chat);
 			}
 		}

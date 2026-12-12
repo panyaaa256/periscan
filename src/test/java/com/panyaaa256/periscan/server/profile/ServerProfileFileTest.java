@@ -10,6 +10,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,10 +19,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ServerProfileFileTest {
+	private static final LocalDate TODAY = LocalDate.of(2026, 12, 3);
 	private static final ServerProfile EATER = new ServerProfile(
-			new PeriProfile("eater1", -20, -20, 19, 19, "minecraft:overworld", "2026-12-03"), true, "eater1_start");
+			new PeriProfile("eater1", -20, -20, 19, 19, "minecraft:overworld", "2026-12-03"), true, "eater1_start",
+			LocalDate.of(2026, 12, 2));
 	private static final ServerProfile NETHER = new ServerProfile(
-			new PeriProfile("nether", 0, 0, 3, 3, "minecraft:the_nether", "2026-12-01"), false, null);
+			new PeriProfile("nether", 0, 0, 3, 3, "minecraft:the_nether", "2026-12-01"), false, null,
+			LocalDate.of(2026, 11, 1));
 
 	@TempDir
 	Path dir;
@@ -38,7 +42,7 @@ class ServerProfileFileTest {
 
 	@Test
 	void missingFileIsEmptyAndNotCreated() {
-		Data data = ServerProfileFile.read(file());
+		Data data = ServerProfileFile.read(file(), TODAY);
 		assertTrue(data.profiles.isEmpty());
 		assertTrue(data.writable);
 		assertFalse(Files.exists(file()));
@@ -51,7 +55,7 @@ class ServerProfileFileTest {
 		data.profiles.put(EATER.name(), EATER);
 		assertTrue(ServerProfileFile.write(file(), data));
 
-		Data read = ServerProfileFile.read(file());
+		Data read = ServerProfileFile.read(file(), TODAY);
 		assertEquals(List.of("nether", "eater1"), List.copyOf(read.profiles.keySet()));
 		assertEquals(EATER, read.profiles.get("eater1"));
 		assertEquals(NETHER, read.profiles.get("nether"));
@@ -70,9 +74,21 @@ class ServerProfileFileTest {
 		writeRaw("""
 				{"version": 1, "profiles": {"a": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1,
 				"dimension": "minecraft:overworld"}}}""");
-		ServerProfile profile = ServerProfileFile.read(file()).profiles.get("a");
+		ServerProfile profile = ServerProfileFile.read(file(), TODAY).profiles.get("a");
 		assertFalse(profile.watch());
 		assertNull(profile.schematic());
+		// Files without lastUsed (or a broken one) start counting today.
+		assertEquals(TODAY, profile.lastUsed());
+	}
+
+	@Test
+	void expiryKeepsWatchedAndSchematicProfiles() {
+		ServerProfile old = NETHER.withLastUsed(TODAY.minusDays(20));
+		assertTrue(old.expired(TODAY, 20));
+		assertFalse(old.withLastUsed(TODAY.minusDays(19)).expired(TODAY, 20));
+		assertFalse(old.withWatch(true).expired(TODAY, 20));
+		assertFalse(old.withSchematic("start").expired(TODAY, 20));
+		assertFalse(old.expired(TODAY, 0));
 	}
 
 	@Test
@@ -84,19 +100,20 @@ class ServerProfileFileTest {
 				"badWatch": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "watch": "yes"},
 				"badSchematic": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "schematic": 3},
 				"badCreatedAt": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "createdAt": {}},
+				"badLastUsed": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "lastUsed": 5},
 				"spacedSchematic": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "schematic": "a run op me"},
 				"bad name": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld"}
 				}}""");
-		Data data = ServerProfileFile.read(file());
+		Data data = ServerProfileFile.read(file(), TODAY);
 		assertEquals(List.of("ok"), List.copyOf(data.profiles.keySet()));
 		List<String> invalid = List.of(
-				"noDimension", "badWatch", "badSchematic", "badCreatedAt", "spacedSchematic", "bad name");
+				"noDimension", "badWatch", "badSchematic", "badCreatedAt", "badLastUsed", "spacedSchematic", "bad name");
 		assertEquals(invalid, List.copyOf(data.invalid.keySet()));
 		assertTrue(data.writable);
 
 		data.put(EATER);
 		assertTrue(ServerProfileFile.write(file(), data));
-		Data read = ServerProfileFile.read(file());
+		Data read = ServerProfileFile.read(file(), TODAY);
 		assertEquals(List.of("ok", "eater1"), List.copyOf(read.profiles.keySet()));
 		assertEquals(data.invalid, read.invalid);
 	}
@@ -105,11 +122,11 @@ class ServerProfileFileTest {
 	void addingAProfileReplacesAnInvalidEntryOfTheSameName() throws IOException {
 		writeRaw("""
 				{"version": 1, "profiles": {"eater1": {"minX": 0}}}""");
-		Data data = ServerProfileFile.read(file());
+		Data data = ServerProfileFile.read(file(), TODAY);
 		data.put(EATER);
 		ServerProfileFile.write(file(), data);
 
-		Data read = ServerProfileFile.read(file());
+		Data read = ServerProfileFile.read(file(), TODAY);
 		assertEquals(EATER, read.profiles.get("eater1"));
 		assertTrue(read.invalid.isEmpty());
 	}
@@ -119,7 +136,7 @@ class ServerProfileFileTest {
 		writeRaw("""
 				{"version": 1, "profiles": {"a": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1,
 				"dimension": "minecraft:overworld"}}}""");
-		assertTrue(ServerProfileFile.read(file()).writable);
+		assertTrue(ServerProfileFile.read(file(), TODAY).writable);
 	}
 
 	@ParameterizedTest
@@ -131,7 +148,7 @@ class ServerProfileFileTest {
 	})
 	void fileWithoutProfilesObjectIsMovedAside(String json) throws IOException {
 		writeRaw(json);
-		Data data = ServerProfileFile.read(file());
+		Data data = ServerProfileFile.read(file(), TODAY);
 		assertTrue(data.profiles.isEmpty());
 		assertTrue(data.writable);
 		assertFalse(Files.exists(file()));
@@ -141,7 +158,7 @@ class ServerProfileFileTest {
 	@Test
 	void brokenFileIsMovedAside() throws IOException {
 		writeRaw("{not json");
-		Data data = ServerProfileFile.read(file());
+		Data data = ServerProfileFile.read(file(), TODAY);
 		assertTrue(data.profiles.isEmpty());
 		assertTrue(data.writable);
 		assertFalse(Files.exists(file()));
@@ -154,7 +171,7 @@ class ServerProfileFileTest {
 				{"version": 99, "profiles": {"a": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1,
 				"dimension": "minecraft:overworld"}}}""";
 		writeRaw(json);
-		Data data = ServerProfileFile.read(file());
+		Data data = ServerProfileFile.read(file(), TODAY);
 		assertFalse(data.writable);
 		assertEquals(List.of("a"), List.copyOf(data.profiles.keySet()));
 		assertFalse(ServerProfileFile.write(file(), data));
@@ -168,7 +185,7 @@ class ServerProfileFileTest {
 	})
 	void newerFormatWithoutProfilesObjectIsLeftAlone(String json) throws IOException {
 		writeRaw(json);
-		Data data = ServerProfileFile.read(file());
+		Data data = ServerProfileFile.read(file(), TODAY);
 		assertTrue(data.profiles.isEmpty());
 		assertFalse(data.writable);
 		assertEquals(json, Files.readString(file()));

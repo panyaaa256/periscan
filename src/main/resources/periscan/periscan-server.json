@@ -1,38 +1,9 @@
 {
-	"enabled": true,
 	"permissions": {
-		"sync": 0,
-		"manage": 2
+		"sync": 0
 	},
 	"profiles": {
 		"expire_after_days": 20,
 		"max_count": 100
-	},
-	"webhooks": {
-		"discord": {
-			"url": ""
-		}
-	},
-	"tasks": {
-		"tnt_stopped": {
-			"after_ticks": 600,
-			"actions": [
-				{ "log": {} }
-			]
-		},
-		"tnt_resumed": {
-			"actions": [
-				{ "log": {} }
-			]
-		},
-		"obsidian_appeared": {
-			"merge_distance": 3,
-			"settle_ticks": 100,
-			"max_wait_ticks": 600,
-			"remember_ticks": 1200,
-			"actions": [
-				{ "log": {} }
-			]
-		}
 	}
 }

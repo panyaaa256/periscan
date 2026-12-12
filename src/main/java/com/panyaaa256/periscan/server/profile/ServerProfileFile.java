@@ -20,8 +20,8 @@ import java.util.Map;
 
 /**
  * The on-disk format of the server's profiles, {@code <world>/periscan/profiles.json}:
- * the area fields of the client's profile files, plus the server-only watch
- * flag, schematic and the day the profile was last used. Knows nothing about which world is loaded; see
+ * the area fields of the client's profile files, plus the day the profile was
+ * last used. Knows nothing about which world is loaded; see
  * {@link ServerProfileStore}.
  */
 final class ServerProfileFile {
@@ -30,15 +30,14 @@ final class ServerProfileFile {
 	// changes, so older PeriScan versions leave newer files alone.
 	static final int FORMAT_VERSION = 1;
 
-	/** One profile as written to the file; schematic is left out when unset. */
+	/** One profile as written to the file. */
 	record SavedProfile(int minX, int minZ, int maxX, int maxZ, String dimension, String createdAt,
-			boolean watch, String schematic, String lastUsed) {
+			String lastUsed) {
 
 		static SavedProfile of(ServerProfile profile) {
 			PeriProfile area = profile.area();
 			return new SavedProfile(area.minX(), area.minZ(), area.maxX(), area.maxZ(),
-					area.dimension(), area.createdAt(), profile.watch(), profile.schematic(),
-					profile.lastUsed().toString());
+					area.dimension(), area.createdAt(), profile.lastUsed().toString());
 		}
 
 		/** A missing or unreadable lastUsed counts as today, so no profile expires by surprise. */
@@ -52,8 +51,7 @@ final class ServerProfileFile {
 							name, lastUsed);
 				}
 			}
-			return new ServerProfile(new PeriProfile(name, minX, minZ, maxX, maxZ, dimension, createdAt),
-					watch, schematic, used);
+			return new ServerProfile(new PeriProfile(name, minX, minZ, maxX, maxZ, dimension, createdAt), used);
 		}
 	}
 
@@ -144,34 +142,19 @@ final class ServerProfileFile {
 		return data;
 	}
 
-	/**
-	 * The area checks of the client's files; watch and schematic, when present,
-	 * must have their types, and the schematic the characters of a name (see
-	 * {@link ServerProfile#isValidName}).
-	 */
+	/** The area checks of the client's files, and lastUsed, when present, must be a string. */
 	private static boolean isValid(JsonElement element) {
 		if (!ProfileJson.isValidProfile(element)) {
 			return false;
 		}
-		JsonObject profile = element.getAsJsonObject();
-		JsonElement watch = profile.get("watch");
-		if (watch != null && !(watch.isJsonPrimitive() && watch.getAsJsonPrimitive().isBoolean())) {
-			return false;
-		}
-		JsonElement lastUsed = profile.get("lastUsed");
-		if (lastUsed != null && !lastUsed.isJsonNull() && !ProfileJson.isString(lastUsed)) {
-			return false;
-		}
-		JsonElement schematic = profile.get("schematic");
-		return ProfileJson.isOptionalString(schematic)
-				&& (!ProfileJson.isString(schematic) || ServerProfile.isValidName(schematic.getAsString()));
+		JsonElement lastUsed = element.getAsJsonObject().get("lastUsed");
+		return lastUsed == null || lastUsed.isJsonNull() || ProfileJson.isString(lastUsed);
 	}
 
 	private static JsonObject toJson(Data data) {
 		JsonObject root = new JsonObject();
 		root.addProperty("version", FORMAT_VERSION);
 		JsonObject profiles = new JsonObject();
-		// Gson leaves out null fields, so an unset schematic is not written.
 		data.profiles.forEach((name, p) -> profiles.add(name, GSON.toJsonTree(SavedProfile.of(p))));
 		data.invalid.forEach(profiles::add);
 		root.add("profiles", profiles);

@@ -4,7 +4,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.panyaaa256.periscan.PeriScan;
 import com.panyaaa256.periscan.persist.SafeFiles;
-import com.panyaaa256.periscan.server.hook.HookConfig;
 import com.panyaaa256.periscan.server.profile.ProfileSettings;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -17,17 +16,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The server's settings, {@code config/periscan-server.json}: the webhooks
- * and tasks of the watching (see {@link HookConfig}), and the permissions and
- * expiry of the profiles (see {@link ProfileSettings}). Written by the
+ * The server's settings, {@code config/periscan-server.json}: the permissions
+ * and expiry of the profiles (see {@link ProfileSettings}). Written by the
  * server's admin; PeriScan only creates it from a template when it is
- * missing, and reads it when the server starts and on
- * {@code /periserver reload}.
+ * missing, and reads it when the server starts and when an addon asks (see
+ * {@link com.panyaaa256.periscan.api.PeriScanServer#reloadConfig}).
  */
 public final class ServerConfig {
 	private static final String TEMPLATE = "/periscan/periscan-server.json";
 
-	private static HookConfig hooks = HookConfig.DEFAULT;
 	private static ProfileSettings profiles = ProfileSettings.DEFAULT;
 
 	private ServerConfig() {
@@ -35,11 +32,6 @@ public final class ServerConfig {
 
 	public static Path file() {
 		return FabricLoader.getInstance().getConfigDir().resolve("periscan-server.json");
-	}
-
-	/** The watching settings in use. */
-	public static HookConfig hooks() {
-		return hooks;
 	}
 
 	/** The permissions and expiry of the server's profiles. */
@@ -67,7 +59,6 @@ public final class ServerConfig {
 			PeriScan.LOGGER.warn("PeriScan: could not read {}; keeping the current settings: {}", file, e.toString());
 			return new LoadResult(false, List.of());
 		}
-		hooks = HookConfig.parse(root, warnings::add);
 		profiles = ProfileSettings.parse(root, warnings::add);
 		for (String warning : warnings) {
 			PeriScan.LOGGER.warn("PeriScan: {}: {}", file.getFileName(), warning);

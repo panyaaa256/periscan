@@ -15,17 +15,14 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ServerProfileFileTest {
 	private static final LocalDate TODAY = LocalDate.of(2026, 12, 3);
 	private static final ServerProfile EATER = new ServerProfile(
-			new PeriProfile("eater1", -20, -20, 19, 19, "minecraft:overworld", "2026-12-03"), true, "eater1_start",
-			LocalDate.of(2026, 12, 2));
+			new PeriProfile("eater1", -20, -20, 19, 19, "minecraft:overworld", "2026-12-03"), LocalDate.of(2026, 12, 2));
 	private static final ServerProfile NETHER = new ServerProfile(
-			new PeriProfile("nether", 0, 0, 3, 3, "minecraft:the_nether", "2026-12-01"), false, null,
-			LocalDate.of(2026, 11, 1));
+			new PeriProfile("nether", 0, 0, 3, 3, "minecraft:the_nether", "2026-12-01"), LocalDate.of(2026, 11, 1));
 
 	@TempDir
 	Path dir;
@@ -49,7 +46,7 @@ class ServerProfileFileTest {
 	}
 
 	@Test
-	void roundTripKeepsOrderWatchAndSchematic() {
+	void roundTripKeepsOrderAndLastUsed() {
 		Data data = new Data();
 		data.profiles.put(NETHER.name(), NETHER);
 		data.profiles.put(EATER.name(), EATER);
@@ -62,32 +59,33 @@ class ServerProfileFileTest {
 	}
 
 	@Test
-	void unsetSchematicIsNotWritten() throws IOException {
-		Data data = new Data();
-		data.profiles.put(NETHER.name(), NETHER);
-		ServerProfileFile.write(file(), data);
-		assertFalse(Files.readString(file()).contains("schematic"));
-	}
-
-	@Test
-	void missingWatchAndSchematicReadAsOffAndNone() throws IOException {
+	void missingLastUsedReadsAsToday() throws IOException {
 		writeRaw("""
 				{"version": 1, "profiles": {"a": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1,
 				"dimension": "minecraft:overworld"}}}""");
 		ServerProfile profile = ServerProfileFile.read(file(), TODAY).profiles.get("a");
-		assertFalse(profile.watch());
-		assertNull(profile.schematic());
 		// Files without lastUsed (or a broken one) start counting today.
 		assertEquals(TODAY, profile.lastUsed());
 	}
 
 	@Test
-	void expiryKeepsWatchedAndSchematicProfiles() {
+	void watchAndSchematicOfOlderBuildsAreIgnoredAndDropped() throws IOException {
+		writeRaw("""
+				{"version": 1, "profiles": {"a": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1,
+				"dimension": "minecraft:overworld", "watch": true, "schematic": "start"}}}""");
+		Data data = ServerProfileFile.read(file(), TODAY);
+		assertEquals(List.of("a"), List.copyOf(data.profiles.keySet()));
+		assertTrue(ServerProfileFile.write(file(), data));
+		String written = Files.readString(file());
+		assertFalse(written.contains("watch"));
+		assertFalse(written.contains("schematic"));
+	}
+
+	@Test
+	void expiryCountsTheDaysUnused() {
 		ServerProfile old = NETHER.withLastUsed(TODAY.minusDays(20));
 		assertTrue(old.expired(TODAY, 20));
 		assertFalse(old.withLastUsed(TODAY.minusDays(19)).expired(TODAY, 20));
-		assertFalse(old.withWatch(true).expired(TODAY, 20));
-		assertFalse(old.withSchematic("start").expired(TODAY, 20));
 		assertFalse(old.expired(TODAY, 0));
 	}
 
@@ -97,17 +95,14 @@ class ServerProfileFileTest {
 				{"version": 1, "profiles": {
 				"ok": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld"},
 				"noDimension": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1},
-				"badWatch": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "watch": "yes"},
-				"badSchematic": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "schematic": 3},
 				"badCreatedAt": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "createdAt": {}},
 				"badLastUsed": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "lastUsed": 5},
-				"spacedSchematic": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld", "schematic": "a run op me"},
 				"bad name": {"minX": 0, "minZ": 0, "maxX": 1, "maxZ": 1, "dimension": "minecraft:overworld"}
 				}}""");
 		Data data = ServerProfileFile.read(file(), TODAY);
 		assertEquals(List.of("ok"), List.copyOf(data.profiles.keySet()));
 		List<String> invalid = List.of(
-				"noDimension", "badWatch", "badSchematic", "badCreatedAt", "badLastUsed", "spacedSchematic", "bad name");
+				"noDimension", "badCreatedAt", "badLastUsed", "bad name");
 		assertEquals(invalid, List.copyOf(data.invalid.keySet()));
 		assertTrue(data.writable);
 

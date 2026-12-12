@@ -55,10 +55,18 @@ PeriScanは、World Eaterやtrencherの動作を妨げるブロックを、指�
 
 - サーバーに同じ名前のプロファイルがあるときは、自分のゲームにだけ追加され、黄色い警告が出ます。
 - 自分のゲームに同じ名前のプロファイルがあると、`/peri download`はエラーになります。
-- `/peri list`は「このクライアント」と「サーバー」に分けて表示します。サーバーの欄には、監視のオン/オフと設計図も出ます。
-- `/peri remove`で消えるのは自分のゲームのプロファイルだけです。サーバーのプロファイルは、使われないまま一定の日数（初期値20日）がたつと自動で消えます。監視中のもの、設計図を設定したものは消えません。
+- `/peri list`は「このクライアント」と「サーバー」に分けて表示します。
+- `/peri remove`で消えるのは自分のゲームのプロファイルだけです。サーバーのプロファイルは、使われないまま一定の日数（初期値20日）がたつと自動で消えます。サーバーにPeriWatchも入っていれば、PeriWatchが監視しているもの、設計図を設定したものは消えません。
 
-誰がこれらを使えるかは、サーバーの設定ファイルの`permissions`で決まります（初期値は全員）。
+誰がこれらを使えるか、サーバーにプロファイルをいくつ、いつまで残すかは、サーバーの`config/periscan-server.json`で決めます。ファイルがなければ、サーバーの起動時にひな形が作られます。ファイルを読み込むのはサーバーの起動時です。
+
+| キー | 意味 |
+|---|---|
+| `permissions.sync` | `/peri add`でサーバーに保存する、`/peri list`でサーバーの欄を見る、`/peri download`を使うのに要る権限レベル。初期値は`0`（全員） |
+| `profiles.max_count` | `/peri add`でサーバーに保存できるプロファイルの数の上限。初期値は`100`、`0`で上限なし。上限に達すると、自分のゲームにだけ追加されます |
+| `profiles.expire_after_days` | 使われないサーバーのプロファイルを消すまでの日数。初期値は`20`、`0`で消しません。追加、ダウンロード、範囲のスキャンが「使った」に数えられます |
+
+知らないキーを書くと、読み込んだときにサーバーのログに警告が出ます。キーの書き間違いに気づけます。ファイルを書き換えたら、サーバーを再起動してください。サーバーにPeriWatchが入っていれば、`/periserver reload`でも読み込み直せます。
 
 `/peri remove <名前>`でプロファイルを削除すると、そのプロファイルに配置した設計図も一緒に消えます。
 
@@ -303,193 +311,7 @@ PeriScanは、World Eaterやtrencherの動作を妨げるブロックを、指�
 
 ## サーバーで監視する
 
-Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サーバーが範囲を監視して、何か起きたときに決めておいた処理を実行できます。誰もログインしていなくても動きます。World Eaterを放置している間に、止まったことや黒曜石ができたことを知るための機能です。
-
-### 監視するプロファイルを登録する
-
-サーバーで監視するプロファイルは、`/peri add`のプロファイルとは別に、サーバーに保存します。登録には`/periserver`を使います。使えるのは、権限レベル2以上（OP）のプレイヤーと、サーバーのコンソールです（設定ファイルの`permissions.manage`で変えられます）。プレイヤーが`/peri add`したプロファイルも、ここに入ります。
-
-```
-/periserver add <x1> <z1> <x2> <z2> <名前> [ディメンション]
-/periserver watch <名前> on
-```
-
-座標と名前の決まりは`/peri add`と同じです。ディメンションを省くと、コマンドを実行した場所のディメンションになります（コンソールからはオーバーワールド）。
-
-登録したばかりのプロファイルは監視していません。監視すると設定ファイルのコマンドが実行されるので、`/periserver watch <名前> on`で明示的に始めてください。
-
-サーバーのプロファイルは`<ワールドのフォルダ>/periscan/profiles.json`に保存されます。
-
-### 監視する場面
-
-| 場面 | 起きるとき |
-|---|---|
-| `tnt_stopped` | 範囲内でTNTが着火されないまま`after_ticks`tick（20tickで1秒）たったとき |
-| `tnt_resumed` | `tnt_stopped`のあと、範囲内でまたTNTが着火されたとき |
-| `obsidian_appeared` | 範囲内で、溶岩と水から黒曜石ができたとき |
-
-どの場面も、その状態になったときに1回だけ起きます。止まっている間に何度も起きることはありません。
-
-`tnt_stopped`は、サーバーの起動後（または監視を始めてから）一度でもTNTが着火されたあとにだけ起きます。動かしていない装置が「止まった」と知らされることはありません。
-
-#### 黒曜石のまとめ方
-
-溶岩溜まりに水が流れ込むと、黒曜石は数秒かけて一気にできます。PeriScanは、近くでできた黒曜石をひとかたまりにまとめ、1回だけ知らせます。
-
-- できた黒曜石から`merge_distance`ブロック以内（縦横高さそれぞれ）にかたまりがあれば、そのかたまりに加えます。
-- かたまりに`settle_ticks`tick新しい黒曜石が加わらなければ、そこで知らせます。広がり続けていても、最初の黒曜石から`max_wait_ticks`tickたったら知らせます。
-- 知らせたかたまりは`remember_ticks`tick覚えておき、その近くでできた黒曜石は知らせません。まだ知らせていないかたまりは、間にできた黒曜石で知らせたかたまりとつながっても知らせます。
-
-数えるのは、溶岩の水源が水に触れてできた黒曜石だけです。プレイヤーが置いた黒曜石、ピストンで動いた黒曜石、丸石・石・玄武岩は数えません。
-
-### 設定ファイル
-
-何をするかは、サーバーの`config/periscan-server.json`に書きます。ファイルがなければ、サーバーの初回起動時にひな形が作られます。書き換えたあとは`/periserver reload`で読み込み直せます。読み飛ばした部分があれば、そのときチャットとサーバーのログに出ます。
-
-例: TNTが30秒（600tick）止まったらDiscordに知らせ、botに1回右クリックさせる。
-
-```json
-{
-	"enabled": true,
-	"webhooks": {
-		"discord": { "url": "https://discord.com/api/webhooks/..." }
-	},
-	"tasks": {
-		"tnt_stopped": {
-			"after_ticks": 600,
-			"actions": [
-				{ "log": {} },
-				{ "webhook": "discord" },
-				{ "command": "player bot use once" }
-			]
-		},
-		"tnt_resumed": {
-			"actions": [ { "log": {} } ]
-		},
-		"obsidian_appeared": {
-			"merge_distance": 3,
-			"settle_ticks": 100,
-			"max_wait_ticks": 600,
-			"remember_ticks": 1200,
-			"actions": [ { "log": {} }, { "webhook": "discord" } ]
-		}
-	}
-}
-```
-
-| 項目 | 内容 |
-|---|---|
-| `enabled` | `false`にすると、どのプロファイルも監視しません |
-| `webhooks` | 知らせ先のwebhookに名前を付けて並べます |
-| `tasks` | 場面ごとの設定と、その場面で順に実行するアクションです。どのプロファイルにも共通です |
-| `permissions.sync` | `/peri add`でサーバーに保存する、`/peri list`でサーバーの欄を見る、`/peri download`を使うのに要る権限レベル。初期値は`0`（全員） |
-| `permissions.manage` | `/periserver`を使い、`log`のメッセージをチャットで受け取るのに要る権限レベル。初期値は`2`（OP） |
-| `profiles.max_count` | `/peri add`でサーバーに保存できるプロファイルの数の上限。初期値は`100`、`0`で上限なし。上限に達すると、自分のゲームにだけ追加されます。`/periserver add`は制限しません |
-| `profiles.expire_after_days` | 使われないサーバーのプロファイルを消すまでの日数。初期値は`20`、`0`で消しません。追加、ダウンロード、範囲のスキャン、`/periserver`での変更が「使った」に数えられます。監視中のもの、設計図を設定したものは消えません |
-| `verify` | どの場面で設計図とワールドを比べるかです（下の「設計図と比べる」） |
-
-知らないキーを書くと、読み込んだときに警告が出ます。キーの書き間違いに気づけます。
-
-#### アクション
-
-| アクション | 内容 |
-|---|---|
-| `{ "log": {} }` | メッセージをサーバーのログと、オンラインのOP（`permissions.manage`の権限レベル以上）のチャットに出します |
-| `{ "command": "..." }` | コマンドを、サーバー（コンソール）の権限で実行します。先頭の`/`は要りません。コマンドが失敗したとき（存在しないコマンドも含む）は`on_error`が実行されます |
-| `{ "wait_ticks": 200 }` | 次のアクションまで、指定したtick待ちます。非同期で動くバックアップをコマンドで始めたあとなどに使います。待っている間にプロファイルの監視を止めたり`enabled`を`false`にしたりすると、そのタスクの残りは実行しません |
-| `{ "webhook": "名前" }` | メッセージを、`webhooks`のその名前のwebhookに送ります |
-
-`log`と`webhook`には`"message"`を付けて、メッセージを変えられます。言語ファイルのキー（英語の文が使われます）か、そのままの文を書きます。付けなければ、場面ごとの決まったメッセージです。これらのメッセージは常に英語です。
-
-コマンドとメッセージには、次の変数を書けます。
-
-| 変数 | 中身 |
-|---|---|
-| `{profile}` | プロファイル名 |
-| `{schematic}` | プロファイルの設計図（`/periserver schematic`で設定したSyncmaticaの配置名かUUID） |
-| `{dimension}` | プロファイルのディメンション |
-| `{message}` | 場面の決まったメッセージ |
-| `{elapsed}` | `tnt_stopped`: TNTが最後に着火されてからの秒数。`tnt_resumed`: 止まっていた秒数。小数点以下は切り上げます |
-| `{elapsed_ticks}` | `{elapsed}`のtick数 |
-| `{count}` `{center}` `{min}` `{max}` | `obsidian_appeared`: 黒曜石の数、中心付近の黒曜石の座標、かたまりの範囲の角の座標 |
-| `{missing}` `{extra}` `{wrong_block}` `{wrong_state}` `{wrong}` `{mismatches}` | `verify_*`: 比べた結果の数（下の「設計図と比べる」）。比べられなかったときは空です |
-| `{unloaded}` `{ungenerated}` | `verify_*`: 読み込まれていなかったチャンクと、生成されていなかったチャンクの数 |
-| `{error}` | `verify_error`: 比べられなかった理由 |
-| `{trigger}` | `verify_*`: 比べるきっかけになった場面（`tnt_stopped`など） |
-
-#### 設計図と比べる（verify）
-
-設定ファイルの`verify`を書くと、決めた場面が起きたときに、プロファイルの設計図とワールドを比べます。結果は`verify_passed`・`verify_failed`・`verify_error`の3つの場面になるので、ほかの場面と同じように`tasks`でアクションを書きます。サーバーに、panyaaa256版のServux（[panyaaa256/servux](https://github.com/panyaaa256/servux)、Minecraft 26.2）が必要です。比べるのはServuxで、プレイヤーがいなくても動きます。
-
-比べる設計図は、`/periserver schematic <名前> set <配置名>`でプロファイルに設定したSyncmaticaの配置です。設計図を設定していないプロファイルは比べません。
-
-例: TNTが止まったら設計図と比べる。extraが0ならbotに1回右クリックさせ、そうでなければDiscordに知らせる。
-
-```json
-{
-	"verify": {
-		"on": ["tnt_stopped"],
-		"max": { "extra": 0 },
-		"load_chunks": true,
-		"generate_chunks": true
-	},
-	"tasks": {
-		"tnt_stopped": { "after_ticks": 600, "actions": [ { "log": {} } ] },
-		"verify_passed": { "actions": [ { "command": "player bot use once" } ] },
-		"verify_failed": { "actions": [ { "webhook": "discord" } ] },
-		"verify_error": { "actions": [ { "webhook": "discord" } ] }
-	}
-}
-```
-
-| 項目 | 内容 |
-|---|---|
-| `on` | 比べ始める場面のリストです。`tnt_stopped`、`tnt_resumed`、`obsidian_appeared`から選びます |
-| `max` | 数ごとの上限です。全部が上限以下なら`verify_passed`、1つでも超えたら`verify_failed`です。書かない数は数えません。`max`を省くと「違いが1つもない」（`{ "mismatches": 0 }`）です |
-| `load_chunks` | `true`にすると、配置の範囲で読み込まれていないチャンクを読み込んでから比べます。`false`にすると読み込まず、そのチャンクがあれば`verify_error`です。省くとServuxの`chunk_walk_force_load_chunks`に従います（初期値は`true`） |
-| `generate_chunks` | `true`にすると、配置の範囲でまだ生成されていないチャンクを生成してから比べます。生成したチャンクはワールドに残ります。省くとServuxの`chunk_walk_generate_missing_chunks`に従います（初期値は`false`で、生成されていないチャンクがあれば`verify_error`です）。`true`のときは`load_chunks`も`true`になります |
-
-| 場面 | 起きるとき |
-|---|---|
-| `verify_passed` | 比べ終わり、どの数も`max`以下だったとき |
-| `verify_failed` | 比べ終わり、`max`を超えた数があったとき |
-| `verify_error` | 比べられなかったとき。配置が見つからない、Servuxがない、読み込まれていない・生成されていないチャンクがあった（`load_chunks`・`generate_chunks`で読み込み・生成しなかったとき）、などです |
-
-数は`missing`、`extra`、`wrong_block`、`wrong_state`、`wrong`（`wrong_block`と`wrong_state`の合計）、`mismatches`（全部の合計）です。
-
-1つのプロファイルで同時に比べるのは1回だけです。比べている間に`on`の場面がまた起きたら、終わったあとにもう1回だけ比べます。比べている間にプロファイルの監視を止めたり、範囲や設計図を変えたりしたときは、その結果を捨てます。サーバーを止めたときも、結果は知らせません。
-
-#### エラーを知らせる（on_error）
-
-設定ファイルの一番上に`on_error`を書くと、タスクがうまくいかなかったときにそのアクションを実行します。どの場面・どのプロファイルでも共通です。
-
-```json
-"on_error": [ { "log": {} }, { "webhook": "discord" } ]
-```
-
-- 実行されるのは、設計図と比べられなかったのに`verify_error`のタスクがないとき、コマンドが失敗したとき、webhookを送れなかった（または2xx以外が返った）とき、アクションが失敗したときです。
-- `{error}`をコマンドに入れるときは注意してください。たとえば`say`は、`{error}`に入ったコマンドの`@e[...]`をそのまま展開します。
-- 変数は場面のものと同じで、`{error}`に何が起きたかが入ります。`{message}`と`{title}`はエラー用のメッセージ（`periscan.task.error`）になります。
-- `on_error`自体の失敗はログに出るだけで、もう一度`on_error`が動くことはありません。
-
-#### webhook
-
-`url`に送り先を書きます。`url`が空のwebhookには送りません。送る中身は`body`で決まります。
-
-| `body` | 送る中身 |
-|---|---|
-| 書かない | Discordの埋め込み。メッセージが本文、場面がタイトルになります |
-| JSONのオブジェクト | そのJSON。文字列の中の変数を埋めて送ります（Slackなど） |
-| 文字列 | その文字列。変数を埋めて、プレーンテキストで送ります（ntfyなど） |
-
-`headers`で、リクエストのヘッダーを足せます。
-
-```json
-"webhooks": {
-	"slack": { "url": "https://hooks.slack.com/services/...", "body": { "text": "{message}" } },
-	"ntfy": { "url": "https://ntfy.sh/...", "body": "{message}", "headers": { "Title": "PeriScan" } }
-}
-```
+放置している間にTNTが着火されなくなったときや、黒曜石ができたときに知らせる監視は、サーバー用の別のmod、PeriWatchの機能です。`/periserver`コマンドもPeriWatchに入っています。
 
 ## コマンド一覧
 
@@ -510,12 +332,6 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 | `/peri schematic copy <元> <新>` | 設計図プロファイルを、設計図ごと別の名前で複製します |
 | `/peri schematic remove <設計図プロファイル>` | 設計図プロファイルを削除します。コピーした設計図も消えます |
 | `/peri config` | 設定画面を開きます |
-| `/periserver add <x1> <z1> <x2> <z2> <名前> [ディメンション]` | サーバーで監視するプロファイルを登録します（OP） |
-| `/periserver remove <名前>` | サーバーのプロファイルを削除します |
-| `/periserver list` | サーバーのプロファイルの一覧を、監視のオン/オフと設計図付きで表示します |
-| `/periserver watch <名前> on\|off` | プロファイルの監視を始めます / やめます |
-| `/periserver schematic <名前> set <配置名>` | プロファイルの設計図（Syncmaticaの配置名）を設定します。使える文字は英数字と`_ . + -`だけです。ほかの文字を含む配置は、配置のUUIDで指定してください。`clear`で外します |
-| `/periserver reload` | `config/periscan-server.json`を読み込み直します |
 
 ## 困ったとき
 

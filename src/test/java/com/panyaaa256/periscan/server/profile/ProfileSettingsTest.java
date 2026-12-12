@@ -20,15 +20,15 @@ class ProfileSettingsTest {
 	void missingPartsUseTheDefaults() {
 		List<String> warnings = new ArrayList<>();
 		assertEquals(ProfileSettings.DEFAULT, parse("{}", warnings));
-		assertEquals(new ProfileSettings(0, 2, 20, 100), ProfileSettings.DEFAULT);
+		assertEquals(new ProfileSettings(0, 20, 100), ProfileSettings.DEFAULT);
 		assertTrue(warnings.isEmpty());
 	}
 
 	@Test
 	void readsTheSettings() {
 		List<String> warnings = new ArrayList<>();
-		assertEquals(new ProfileSettings(1, 3, 0, 5), parse("""
-				{"permissions": {"sync": 1, "manage": 3}, "profiles": {"expire_after_days": 0, "max_count": 5}}""", warnings));
+		assertEquals(new ProfileSettings(1, 0, 5), parse("""
+				{"permissions": {"sync": 1}, "profiles": {"expire_after_days": 0, "max_count": 5}}""", warnings));
 		assertTrue(warnings.isEmpty());
 	}
 
@@ -36,10 +36,21 @@ class ProfileSettingsTest {
 	void badValuesWarnAndUseTheDefaults() {
 		List<String> warnings = new ArrayList<>();
 		assertEquals(ProfileSettings.DEFAULT, parse("""
-				{"permissions": {"sync": 5, "manage": -1}, "profiles": {"expire_after_days": 1.5}}""", warnings));
+				{"permissions": {"sync": 5}, "profiles": {"expire_after_days": 1.5, "max_count": -1}}""", warnings));
 		assertEquals(3, warnings.size());
 		warnings.clear();
 		assertEquals(ProfileSettings.DEFAULT, parse("{\"permissions\": 2}", warnings));
 		assertEquals(1, warnings.size());
+	}
+
+	@Test
+	void unknownKeysAreReported() {
+		List<String> warnings = new ArrayList<>();
+		parse("""
+				{"permission": {}, "permissions": {"manage": 2}, "profiles": {"max_counts": 5}}""", warnings);
+		assertEquals(List.of(
+				"unknown key \"permission\"; ignored",
+				"permissions: unknown key \"manage\"; ignored",
+				"profiles: unknown key \"max_counts\"; ignored"), warnings);
 	}
 }

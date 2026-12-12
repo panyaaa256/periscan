@@ -17,7 +17,7 @@ import java.util.List;
  * @param profiles  LIST: every server profile. DOWNLOAD: the profile asked
  *                  for. Empty otherwise, and when the status is not OK.
  */
-public record ProfileSyncResponsePayload(int requestId, Status status, List<Entry> profiles)
+public record ProfileSyncResponsePayload(int requestId, Status status, List<PeriProfile> profiles)
 		implements CustomPacketPayload {
 
 	public enum Status {
@@ -36,10 +36,6 @@ public record ProfileSyncResponsePayload(int requestId, Status status, List<Entr
 		SAVE_FAILED
 	}
 
-	/** A server profile with what the server adds to it. */
-	public record Entry(PeriProfile profile, boolean watch, String schematic) {
-	}
-
 	public static final Type<ProfileSyncResponsePayload> TYPE = new Type<>(PeriScan.id("profile_sync_response"));
 
 	public static final StreamCodec<FriendlyByteBuf, ProfileSyncResponsePayload> CODEC =
@@ -53,10 +49,8 @@ public record ProfileSyncResponsePayload(int requestId, Status status, List<Entr
 		buf.writeVarInt(requestId);
 		buf.writeEnum(status);
 		buf.writeVarInt(profiles.size());
-		for (Entry entry : profiles) {
-			ProfileCodec.write(buf, entry.profile());
-			buf.writeBoolean(entry.watch());
-			buf.writeUtf(entry.schematic() == null ? "" : entry.schematic(), ProfileCodec.MAX_NAME_LENGTH);
+		for (PeriProfile profile : profiles) {
+			ProfileCodec.write(buf, profile);
 		}
 	}
 
@@ -64,12 +58,9 @@ public record ProfileSyncResponsePayload(int requestId, Status status, List<Entr
 		int requestId = buf.readVarInt();
 		Status status = buf.readEnum(Status.class);
 		int count = buf.readVarInt();
-		List<Entry> profiles = new ArrayList<>(Math.min(count, 1024));
+		List<PeriProfile> profiles = new ArrayList<>(Math.min(count, 1024));
 		for (int i = 0; i < count; i++) {
-			PeriProfile profile = ProfileCodec.read(buf);
-			boolean watch = buf.readBoolean();
-			String schematic = buf.readUtf(ProfileCodec.MAX_NAME_LENGTH);
-			profiles.add(new Entry(profile, watch, schematic.isEmpty() ? null : schematic));
+			profiles.add(ProfileCodec.read(buf));
 		}
 		return new ProfileSyncResponsePayload(requestId, status, List.copyOf(profiles));
 	}

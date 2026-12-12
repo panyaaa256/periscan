@@ -55,10 +55,18 @@ When the server also has PeriScan (Minecraft 1.21.9 and newer), `/peri add` save
 
 - If the server already has a profile of that name, the profile is only added in your game, with a yellow warning.
 - If your game already has a profile of that name, `/peri download` fails.
-- `/peri list` shows your profiles and the server's in separate sections. The server's section also shows whether each is watched and its schematic.
-- `/peri remove` only removes the profile from your game. Server profiles that go unused for some days (20 by default) are removed by themselves, except those watched or given a schematic.
+- `/peri list` shows your profiles and the server's in separate sections.
+- `/peri remove` only removes the profile from your game. Server profiles that go unused for some days (20 by default) are removed by themselves. When the server also has PeriWatch, the profiles it watches or has a schematic for are kept.
 
-Who can do this is set by `permissions` in the server's config file (everyone by default).
+Who can do this, how many profiles the server keeps and for how long are set in the server's `config/periscan-server.json`. The server creates it from a template if it is missing, and reads it when it starts.
+
+| Key | Meaning |
+|---|---|
+| `permissions.sync` | The permission level needed to save profiles on the server with `/peri add`, see the server section of `/peri list` and use `/peri download`. `0` (everyone) by default |
+| `profiles.max_count` | The most profiles `/peri add` can save on the server; `100` by default, `0` for no limit. Past it, profiles are only added in the player's game |
+| `profiles.expire_after_days` | Days before an unused server profile is removed; `20` by default, `0` keeps them. Adding, downloading and scanning the area count as use |
+
+A key PeriScan does not know is reported in the server log when the file is read, so a misspelt key does not go unnoticed. After editing the file, restart the server, or run `/periserver reload` when the server has PeriWatch.
 
 Deleting a profile with `/peri remove <name>` also removes the schematics placed for it.
 
@@ -303,193 +311,7 @@ Placements keep pointing at the copies in the schematic profile. So after removi
 
 ## Watching on the server
 
-On Minecraft 1.21.9 and newer, when the server has PeriScan, the server can watch your areas and do what you set up when something happens, whether anyone is online or not. It is meant for knowing when a World Eater left running has stopped, or when obsidian has formed.
-
-### Registering the profiles to watch
-
-The profiles the server watches are kept on the server, apart from the profiles of `/peri add`. Register them with `/periserver`, which players with permission level 2 or higher (operators) and the server console can use (set by `permissions.manage` in the config file). Profiles players add with `/peri add` are here too.
-
-```
-/periserver add <x1> <z1> <x2> <z2> <name> [dimension]
-/periserver watch <name> on
-```
-
-Coordinates and names work as for `/peri add`. Without a dimension, the profile is in the dimension the command was run in (the overworld from the console).
-
-A new profile is not watched. Watching runs the commands of the config file, so start it yourself with `/periserver watch <name> on`.
-
-The server's profiles are saved in `<world folder>/periscan/profiles.json`.
-
-### What is watched
-
-| Scene | When |
-|---|---|
-| `tnt_stopped` | No TNT was primed in the area for `after_ticks` ticks (20 ticks a second) |
-| `tnt_resumed` | TNT is primed in the area again, after `tnt_stopped` |
-| `obsidian_appeared` | Obsidian formed in the area from lava and water |
-
-Each scene happens once when the situation starts, not again and again while it lasts.
-
-`tnt_stopped` only happens after some TNT was primed since the server started (or since watching started), so a machine you are not running is never reported as stopped.
-
-#### How obsidian is grouped
-
-When water reaches a lava pool, obsidian forms all over it within a few seconds. PeriScan groups the obsidian formed close together and reports each group once.
-
-- Obsidian within `merge_distance` blocks (on every axis) of a group joins it.
-- A group is reported once no obsidian joined it for `settle_ticks` ticks, or `max_wait_ticks` ticks after its first obsidian, if it keeps growing.
-- A reported group is remembered for `remember_ticks` ticks; obsidian forming next to it in that time is not reported. A group still waiting is reported even if obsidian forming between them connects it to a reported group.
-
-Only obsidian made from a lava source touching water counts. Obsidian placed by players or moved by pistons does not, nor do cobblestone, stone and basalt.
-
-### The config file
-
-What happens is set in the server's `config/periscan-server.json`. If it is missing, the server creates it from a template when it starts. After editing it, `/periserver reload` reads it again; anything that had to be skipped is listed in the chat and the server log.
-
-Example: when TNT has stopped for 30 seconds (600 ticks), post to Discord and have a bot right-click once.
-
-```json
-{
-	"enabled": true,
-	"webhooks": {
-		"discord": { "url": "https://discord.com/api/webhooks/..." }
-	},
-	"tasks": {
-		"tnt_stopped": {
-			"after_ticks": 600,
-			"actions": [
-				{ "log": {} },
-				{ "webhook": "discord" },
-				{ "command": "player bot use once" }
-			]
-		},
-		"tnt_resumed": {
-			"actions": [ { "log": {} } ]
-		},
-		"obsidian_appeared": {
-			"merge_distance": 3,
-			"settle_ticks": 100,
-			"max_wait_ticks": 600,
-			"remember_ticks": 1200,
-			"actions": [ { "log": {} }, { "webhook": "discord" } ]
-		}
-	}
-}
-```
-
-| Key | Meaning |
-|---|---|
-| `enabled` | `false` stops watching every profile |
-| `webhooks` | The webhooks to post to, each with a name |
-| `tasks` | The settings of each scene, and the actions run in order when it happens. They apply to every profile |
-| `permissions.sync` | The permission level needed to save profiles on the server with `/peri add`, see the server section of `/peri list` and use `/peri download`. `0` (everyone) by default |
-| `permissions.manage` | The permission level needed to use `/periserver` and get the `log` messages in chat. `2` (operators) by default |
-| `profiles.max_count` | The most profiles `/peri add` can save on the server; `100` by default, `0` for no limit. Past it, profiles are only added in the player's game. `/periserver add` is not limited |
-| `profiles.expire_after_days` | Days before an unused server profile is removed; `20` by default, `0` keeps them. Adding, downloading, scanning the area and changing it with `/periserver` count as use. Watched profiles and profiles with a schematic are kept |
-| `verify` | Which scenes compare the world with the schematic (see "Comparing with a schematic" below) |
-
-A key PeriScan does not know is reported when the file is read, so a misspelt key does not go unnoticed.
-
-#### Actions
-
-| Action | What it does |
-|---|---|
-| `{ "log": {} }` | Writes the message to the server log and to the chat of the operators online (`permissions.manage` level or higher) |
-| `{ "command": "..." }` | Runs the command with the server's (console) permissions. No leading `/` needed. When the command fails (or does not exist), `on_error` runs |
-| `{ "wait_ticks": 200 }` | Waits that many ticks before the next action, e.g. after a command starts a backup that runs in the background. If the profile stops being watched, or `enabled` is set to `false`, while it waits, the rest of the task does not run |
-| `{ "webhook": "name" }` | Posts the message to the webhook of that name in `webhooks` |
-
-`log` and `webhook` take a `"message"` to change the message: a key of the language files (its English text is used), or the text itself. Without one, they use the scene's own message. These messages are always in English.
-
-Commands and messages can use these placeholders:
-
-| Placeholder | Value |
-|---|---|
-| `{profile}` | The profile's name |
-| `{schematic}` | The profile's schematic (the Syncmatica placement name or UUID set with `/periserver schematic`) |
-| `{dimension}` | The profile's dimension |
-| `{message}` | The scene's own message |
-| `{elapsed}` | `tnt_stopped`: seconds since TNT was last primed. `tnt_resumed`: how many seconds it was stopped. Rounded up |
-| `{elapsed_ticks}` | `{elapsed}` in ticks |
-| `{count}` `{center}` `{min}` `{max}` | `obsidian_appeared`: the number of obsidian blocks, the obsidian block nearest the middle, and the corners of the group |
-| `{missing}` `{extra}` `{wrong_block}` `{wrong_state}` `{wrong}` `{mismatches}` | `verify_*`: the counts of the comparison (see "Comparing with a schematic" below). Empty when it could not be done |
-| `{unloaded}` `{ungenerated}` | `verify_*`: the number of chunks that were not loaded, and not generated |
-| `{error}` | `verify_error`: why the comparison could not be done |
-| `{trigger}` | `verify_*`: the scene that started the comparison, such as `tnt_stopped` |
-
-#### Comparing with a schematic (verify)
-
-With `verify` in the config file, chosen scenes also compare the world with the profile's schematic. The result is one of three scenes, `verify_passed`, `verify_failed` and `verify_error`, whose actions go in `tasks` like those of any other scene. The server needs panyaaa256's Servux ([panyaaa256/servux](https://github.com/panyaaa256/servux), Minecraft 26.2), which does the comparing, with or without players online.
-
-The schematic is the Syncmatica placement set for the profile with `/periserver schematic <name> set <placement>`. Profiles without a schematic are not compared.
-
-Example: when TNT stops, compare the world with the schematic. If nothing is extra, have a bot right-click once; otherwise, post to Discord.
-
-```json
-{
-	"verify": {
-		"on": ["tnt_stopped"],
-		"max": { "extra": 0 },
-		"load_chunks": true,
-		"generate_chunks": true
-	},
-	"tasks": {
-		"tnt_stopped": { "after_ticks": 600, "actions": [ { "log": {} } ] },
-		"verify_passed": { "actions": [ { "command": "player bot use once" } ] },
-		"verify_failed": { "actions": [ { "webhook": "discord" } ] },
-		"verify_error": { "actions": [ { "webhook": "discord" } ] }
-	}
-}
-```
-
-| Key | Meaning |
-|---|---|
-| `on` | The scenes that start a comparison: any of `tnt_stopped`, `tnt_resumed` and `obsidian_appeared` |
-| `max` | The most of each count that still passes. If every count is within its limit, `verify_passed` happens; if any is above it, `verify_failed`. Counts not listed are not limited. Without `max`, the world must match exactly (`{ "mismatches": 0 }`) |
-| `load_chunks` | `true` loads the chunks of the placement that are not loaded before comparing them. `false` does not, and such a chunk ends in `verify_error`. Left out, Servux's `chunk_walk_force_load_chunks` decides (`true` by default) |
-| `generate_chunks` | `true` generates the chunks of the placement that were never generated before comparing them; they stay in the world. Left out, Servux's `chunk_walk_generate_missing_chunks` decides (`false` by default, and such a chunk ends in `verify_error`). `true` also turns `load_chunks` on |
-
-| Scene | When it happens |
-|---|---|
-| `verify_passed` | The comparison is done, and every count is within `max` |
-| `verify_failed` | The comparison is done, and some count is above `max` |
-| `verify_error` | The comparison could not be done: no such placement, no Servux, chunks that were not loaded or not generated (when `load_chunks` or `generate_chunks` did not load or generate them), and so on |
-
-The counts are `missing`, `extra`, `wrong_block`, `wrong_state`, `wrong` (`wrong_block` plus `wrong_state`) and `mismatches` (all of them).
-
-A profile is compared once at a time. If a scene of `on` happens again while it is being compared, it is compared once more afterwards. If the profile stops being watched, or its area or schematic changes, while it is compared, the result is dropped. Nothing is reported when the server stops in the middle either.
-
-#### Reporting errors (on_error)
-
-`on_error` at the top of the config file holds the actions to run when a task goes wrong, for every scene and profile.
-
-```json
-"on_error": [ { "log": {} }, { "webhook": "discord" } ]
-```
-
-- Be careful with `{error}` in commands: `say`, for one, expands an `@e[...]` of a failed command quoted in `{error}`.
-- It runs when the world could not be compared with the schematic and there is no `verify_error` task, when a command fails, when a webhook could not be sent (or answered other than 2xx), and when an action fails.
-- The placeholders are the scene's, plus `{error}`, which says what happened. `{message}` and `{title}` become the error's (`periscan.task.error`).
-- When `on_error` itself fails, that is only logged; it does not run `on_error` again.
-
-#### Webhooks
-
-`url` is where to post; a webhook with an empty `url` is not posted to. What is sent depends on `body`:
-
-| `body` | What is sent |
-|---|---|
-| left out | A Discord embed: the message as its text, the scene as its title |
-| a JSON object | That JSON, with the placeholders in its strings filled (Slack and the like) |
-| a string | That text, with its placeholders filled, as plain text (ntfy and the like) |
-
-`headers` adds request headers.
-
-```json
-"webhooks": {
-	"slack": { "url": "https://hooks.slack.com/services/...", "body": { "text": "{message}" } },
-	"ntfy": { "url": "https://ntfy.sh/...", "body": "{message}", "headers": { "Title": "PeriScan" } }
-}
-```
+Watching the server's profiles while you are away, for TNT that stopped being primed or obsidian that formed, is done by PeriWatch, a separate mod for the server. The `/periserver` command comes with it too.
 
 ## Commands
 
@@ -510,12 +332,6 @@ A profile is compared once at a time. If a scene of `on` happens again while it 
 | `/peri schematic copy <from> <to>` | Copies a schematic profile, together with its schematics, under a new name |
 | `/peri schematic remove <schematic profile>` | Deletes a schematic profile, together with its copies of the schematics |
 | `/peri config` | Opens the settings screen |
-| `/periserver add <x1> <z1> <x2> <z2> <name> [dimension]` | Registers a profile for the server to watch (operators) |
-| `/periserver remove <name>` | Removes a server profile |
-| `/periserver list` | Lists the server profiles, with whether each is watched and its schematic |
-| `/periserver watch <name> on\|off` | Starts or stops watching a profile |
-| `/periserver schematic <name> set <placement>` | Sets the profile's schematic (a Syncmatica placement name). Only letters, digits and `_ . + -` are allowed; give a placement with other characters in its name by its UUID. `clear` removes it |
-| `/periserver reload` | Reads `config/periscan-server.json` again |
 
 ## Troubleshooting
 

@@ -80,7 +80,7 @@ public final class ServerProfiles {
 		}
 		if (pending.kind() == ProfileSyncRequestPayload.Kind.LIST
 				&& response.status() == ProfileSyncResponsePayload.Status.OK) {
-			knownNames = response.profiles().stream().map(entry -> entry.profile().name()).toList();
+			knownNames = response.profiles().stream().map(PeriProfile::name).toList();
 		}
 		pending.callback().accept(response);
 	}

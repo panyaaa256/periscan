@@ -13,7 +13,6 @@ import com.panyaaa256.periscan.integration.litematica.LitematicaIntegration.Plan
 import com.panyaaa256.periscan.integration.litematica.LitematicaIntegration.Result;
 import com.panyaaa256.periscan.persist.PeriProfile;
 import com.panyaaa256.periscan.network.ProfileSyncResponsePayload;
-import com.panyaaa256.periscan.network.ProfileSyncResponsePayload.Entry;
 import com.panyaaa256.periscan.persist.ProfileStore;
 import com.panyaaa256.periscan.persist.ServerProfiles;
 import com.panyaaa256.periscan.scan.ScanManager;
@@ -242,7 +241,7 @@ public final class PeriCommand {
 			switch (response.status()) {
 				case OK -> {
 					if (!response.profiles().isEmpty()) {
-						addDownloaded(source, response.profiles().get(0).profile());
+						addDownloaded(source, response.profiles().get(0));
 					}
 				}
 				case NOT_FOUND -> source.sendError(Component.translatable("periscan.msg.server_no_profile", name));
@@ -319,16 +318,9 @@ public final class PeriCommand {
 		}
 		Map<String, PeriProfile> local = ProfileStore.profiles();
 		source.sendFeedback(Component.translatable("periscan.msg.profile_list_header", response.profiles().size()));
-		for (Entry entry : response.profiles()) {
-			PeriProfile p = entry.profile();
-			Component line = Component.translatable("periscan.server.msg.profile_list_entry",
-					p.name(), p.minX(), p.minZ(), p.maxX(), p.maxZ(), p.sizeBlocksX(), p.sizeBlocksZ(), p.dimension(),
-					entry.watch()
-							? Component.translatable("periscan.server.msg.watch_on").withStyle(ChatFormatting.GREEN)
-							: Component.translatable("periscan.server.msg.watch_off"),
-					entry.schematic() != null
-							? Component.literal(entry.schematic())
-							: Component.translatable("periscan.server.msg.schematic_none"));
+		for (PeriProfile p : response.profiles()) {
+			Component line = Component.translatable("periscan.msg.profile_list_entry",
+					p.name(), p.minX(), p.minZ(), p.maxX(), p.maxZ(), p.sizeBlocksX(), p.sizeBlocksZ(), p.dimension());
 			PeriProfile mine = local.get(p.name());
 			if (mine != null && sameArea(mine, p)) {
 				line = Component.empty().append(line).append(Component.translatable("periscan.msg.profile_list_on_client"));

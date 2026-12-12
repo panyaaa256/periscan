@@ -371,6 +371,9 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 | `enabled` | `false`にすると、どのプロファイルも監視しません |
 | `webhooks` | 知らせ先のwebhookに名前を付けて並べます |
 | `tasks` | 場面ごとの設定と、その場面で順に実行するアクションです。どのプロファイルにも共通です |
+| `verify` | どの場面で設計図とワールドを比べるかです（下の「設計図と比べる」） |
+
+知らないキーを書くと、読み込んだときに警告が出ます。キーの書き間違いに気づけます。
 
 #### アクション
 
@@ -393,6 +396,52 @@ Minecraft 1.21.9以降で、サーバーにPeriScanが入っていれば、サ�
 | `{elapsed}` | `tnt_stopped`: TNTが最後に着火されてからの秒数。`tnt_resumed`: 止まっていた秒数。小数点以下は切り上げます |
 | `{elapsed_ticks}` | `{elapsed}`のtick数 |
 | `{count}` `{center}` `{min}` `{max}` | `obsidian_appeared`: 黒曜石の数、中心付近の黒曜石の座標、かたまりの範囲の角の座標 |
+| `{missing}` `{extra}` `{wrong_block}` `{wrong_state}` `{wrong}` `{mismatches}` | `verify_*`: 比べた結果の数（下の「設計図と比べる」）。比べられなかったときは空です |
+| `{unloaded}` `{ungenerated}` | `verify_*`: 読み込まれていなかったチャンクと、生成されていなかったチャンクの数 |
+| `{error}` | `verify_error`: 比べられなかった理由 |
+| `{trigger}` | `verify_*`: 比べるきっかけになった場面（`tnt_stopped`など） |
+
+#### 設計図と比べる（verify）
+
+設定ファイルの`verify`を書くと、決めた場面が起きたときに、プロファイルの設計図とワールドを比べます。結果は`verify_passed`・`verify_failed`・`verify_error`の3つの場面になるので、ほかの場面と同じように`tasks`でアクションを書きます。サーバーに、panyaaa256版のServux（[panyaaa256/servux](https://github.com/panyaaa256/servux)、Minecraft 26.2）が必要です。比べるのはServuxで、プレイヤーがいなくても動きます。
+
+比べる設計図は、`/periserver schematic <名前> set <配置名>`でプロファイルに設定したSyncmaticaの配置です。設計図を設定していないプロファイルは比べません。
+
+例: TNTが止まったら設計図と比べる。extraが0ならbotに1回右クリックさせ、そうでなければDiscordに知らせる。
+
+```json
+{
+	"verify": {
+		"on": ["tnt_stopped"],
+		"max": { "extra": 0 },
+		"load_chunks": true,
+		"generate_chunks": true
+	},
+	"tasks": {
+		"tnt_stopped": { "after_ticks": 600, "actions": [ { "log": {} } ] },
+		"verify_passed": { "actions": [ { "command": "player bot use once" } ] },
+		"verify_failed": { "actions": [ { "webhook": "discord" } ] },
+		"verify_error": { "actions": [ { "webhook": "discord" } ] }
+	}
+}
+```
+
+| 項目 | 内容 |
+|---|---|
+| `on` | 比べ始める場面のリストです。`tnt_stopped`、`tnt_resumed`、`obsidian_appeared`から選びます |
+| `max` | 数ごとの上限です。全部が上限以下なら`verify_passed`、1つでも超えたら`verify_failed`です。書かない数は数えません。`max`を省くと「違いが1つもない」（`{ "mismatches": 0 }`）です |
+| `load_chunks` | `true`にすると、配置の範囲で読み込まれていないチャンクを読み込んでから比べます。`false`にすると読み込まず、そのチャンクがあれば`verify_error`です。省くとServuxの`chunk_walk_force_load_chunks`に従います（初期値は`true`） |
+| `generate_chunks` | `true`にすると、配置の範囲でまだ生成されていないチャンクを生成してから比べます。生成したチャンクはワールドに残ります。省くとServuxの`chunk_walk_generate_missing_chunks`に従います（初期値は`false`で、生成されていないチャンクがあれば`verify_error`です）。`true`のときは`load_chunks`も`true`になります |
+
+| 場面 | 起きるとき |
+|---|---|
+| `verify_passed` | 比べ終わり、どの数も`max`以下だったとき |
+| `verify_failed` | 比べ終わり、`max`を超えた数があったとき |
+| `verify_error` | 比べられなかったとき。配置が見つからない、Servuxがない、読み込まれていない・生成されていないチャンクがあった（`load_chunks`・`generate_chunks`で読み込み・生成しなかったとき）、などです |
+
+数は`missing`、`extra`、`wrong_block`、`wrong_state`、`wrong`（`wrong_block`と`wrong_state`の合計）、`mismatches`（全部の合計）です。
+
+1つのプロファイルで同時に比べるのは1回だけです。比べている間に`on`の場面がまた起きたら、終わったあとにもう1回だけ比べます。比べている間にプロファイルの監視を止めたり、範囲や設計図を変えたりしたときは、その結果を捨てます。サーバーを止めたときも、結果は知らせません。
 
 #### webhook
 

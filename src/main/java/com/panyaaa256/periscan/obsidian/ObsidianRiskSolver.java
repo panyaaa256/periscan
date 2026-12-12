@@ -62,12 +62,20 @@ public final class ObsidianRiskSolver {
 	// Amount of water a source or falling water has; one less per block sideways.
 	private static final int SOURCE_AMOUNT = 8;
 
+	// What the block below a cell is during a pass.
+	private static final int BELOW_SOURCE = 0; // a water source, or one water made
+	private static final int BELOW_WATER = 1; // flowing water
+	private static final int BELOW_OPEN = 2; // water falls into it
+	private static final int BELOW_SOLID = 3; // holds the water up
+
 	private final RiskVolume volume;
 	private final Settings settings;
 	private final int sizeX;
 	private final int sizeZ;
+	// Cells in one layer: the columns of the volume.
+	private final int plane;
 	private final int layers;
-	// Water amount of each cell of the current pass, indexed by (layer * sizeZ + z) * sizeX + x.
+	// Water amount of each cell of the current pass, indexed by cellOf(layer, x, z).
 	private final byte[] amount;
 	// Cells of the current pass that water turned into sources, by the same index.
 	private final boolean[] madeSource;
@@ -88,8 +96,9 @@ public final class ObsidianRiskSolver {
 		this.settings = settings;
 		this.sizeX = volume.sizeX();
 		this.sizeZ = volume.sizeZ();
+		this.plane = sizeX * sizeZ;
 		this.layers = settings.deepestLayer() + 1;
-		this.amount = new byte[sizeX * sizeZ * layers];
+		this.amount = new byte[plane * layers];
 		this.madeSource = new boolean[amount.length];
 		for (int i = 0; i < queue.length; i++) {
 			queue[i] = new IntArrayList();
@@ -134,11 +143,10 @@ public final class ObsidianRiskSolver {
 
 	/** Lava sources that already touch water above or beside them: any block update next to them turns them. */
 	private void addTouchingWater() {
-		int maxY = Math.min(settings.originY(), volume.maxY());
-		for (int y = Math.max(settings.minLavaY(), volume.minY()); y <= maxY; y++) {
-			for (int z = Math.max(coreMinZ, volume.minZ()); z <= Math.min(coreMaxZ, volume.maxZ()); z++) {
-				for (int x = Math.max(coreMinX, volume.minX()); x <= Math.min(coreMaxX, volume.maxX()); x++) {
-					if (volume.get(x, y, z) == FluidClasses.LAVA_SOURCE
+		for (int y = volume.minY(); y <= volume.maxY(); y++) {
+			for (int z = volume.minZ(); z <= volume.maxZ(); z++) {
+				for (int x = volume.minX(); x <= volume.maxX(); x++) {
+					if (isTrackedLava(x, y, z)
 							&& (FluidClasses.isWater(volume.get(x, y + 1, z))
 							|| FluidClasses.isWater(volume.get(x - 1, y, z))
 							|| FluidClasses.isWater(volume.get(x + 1, y, z))
@@ -163,7 +171,7 @@ public final class ObsidianRiskSolver {
 				continue;
 			}
 			for (int i = 0; i < sources.size(); i++) {
-				raise(layer * sizeX * sizeZ + sources.getInt(i), SOURCE_AMOUNT);
+				raise(layer * plane + sources.getInt(i), SOURCE_AMOUNT);
 			}
 		}
 		for (int level = SOURCE_AMOUNT; level >= 1; ) {
@@ -188,8 +196,8 @@ public final class ObsidianRiskSolver {
 	}
 
 	private void flow(int top, int cell, int level) {
-		int column = cell % (sizeX * sizeZ);
-		int layer = cell / (sizeX * sizeZ);
+		int column = cell % plane;
+		int layer = cell / plane;
 		int lx = column % sizeX;
 		int lz = column / sizeX;
 		int x = volume.minX() + lx;
@@ -202,29 +210,30 @@ public final class ObsidianRiskSolver {
 		checkLava(x, y, z + 1);
 		checkLava(x, y - 1, z);
 
+		int below = below(layer, lx, lz, y);
 		boolean source = isSource(layer, lx, lz, y);
-		if (!source && becomesSource(layer, lx, lz, y)) {
+		// Water turns into a source, as vanilla's FlowingFluid#getNewLiquid
+		// decides, with two sources beside it and a source or a solid block below.
+		if (!source && (below == BELOW_SOURCE || below == BELOW_SOLID) && sourceNeighbors(layer, lx, lz, y) >= 2) {
 			source = true;
 			madeSource[cell] = true;
 			amount[cell] = SOURCE_AMOUNT;
 			level = SOURCE_AMOUNT;
 			requeueAround(layer, lx, lz);
 		}
-		byte below = volume.get(x, y - 1, z);
-		boolean spreadSideways;
-		if (FluidClasses.isWater(below) || isSource(layer + 1, lx, lz, y - 1)) {
+		boolean spreadSideways = switch (below) {
 			// Over water, only a source spreads sideways.
-			spreadSideways = source;
-		} else if (layer + 1 < layers ? passable(below, layer + 1) : below == FluidClasses.OPEN) {
-			// Falls; water falling below the layers the blast opens is not followed.
-			if (layer + 1 < layers) {
-				raise(cell + sizeX * sizeZ, SOURCE_AMOUNT);
+			case BELOW_SOURCE, BELOW_WATER -> source;
+			case BELOW_OPEN -> {
+				// Falls; water falling below the layers the blast opens is not followed.
+				if (layer + 1 < layers) {
+					raise(cell + plane, SOURCE_AMOUNT);
+				}
+				// Falling water spreads sideways too when three sources are beside it.
+				yield sourceNeighbors(layer, lx, lz, y) >= 3;
 			}
-			// Falling water spreads sideways too when three sources are beside it.
-			spreadSideways = sourceNeighbors(layer, lx, lz, y) >= 3;
-		} else {
-			spreadSideways = true;
-		}
+			default -> true;
+		};
 		if (!spreadSideways || level < 2) {
 			return;
 		}
@@ -284,7 +293,11 @@ public final class ObsidianRiskSolver {
 		if (volume.get(volume.minX() + lx, y, volume.minZ() + lz) == FluidClasses.WATER_SOURCE) {
 			return true;
 		}
-		return layer < layers && madeSource[(layer * sizeZ + lz) * sizeX + lx];
+		return layer < layers && madeSource[cellOf(layer, lx, lz)];
+	}
+
+	private int cellOf(int layer, int lx, int lz) {
+		return layer * plane + lz * sizeX + lx;
 	}
 
 	private int sourceNeighbors(int layer, int lx, int lz, int y) {
@@ -297,24 +310,20 @@ public final class ObsidianRiskSolver {
 	}
 
 	/**
-	 * Whether water in the block turns into a source, as vanilla's
-	 * FlowingFluid#getNewLiquid decides: two sources beside it, and a source or
-	 * a solid block below.
+	 * What the block below the column (lx, lz) of the given layer, at Y y, is
+	 * in the current pass. A block the blast opens in the pass is open; lava
+	 * (which water turns to stone) and unknown blocks hold the water up.
 	 */
-	private boolean becomesSource(int layer, int lx, int lz, int y) {
-		if (sourceNeighbors(layer, lx, lz, y) < 2) {
-			return false;
-		}
+	private int below(int layer, int lx, int lz, int y) {
 		if (isSource(layer + 1, lx, lz, y - 1)) {
-			return true;
+			return BELOW_SOURCE;
 		}
-		byte below = volume.get(volume.minX() + lx, y - 1, volume.minZ() + lz);
-		if (below == FluidClasses.OPEN || FluidClasses.isWater(below)) {
-			return false;
+		byte cls = volume.get(volume.minX() + lx, y - 1, volume.minZ() + lz);
+		if (FluidClasses.isWater(cls)) {
+			return BELOW_WATER;
 		}
-		// A block the blast opens in this pass is open space; lava under water
-		// turns to stone, and unknown blocks count as solid.
-		return layer + 1 >= layers || !passable(below, layer + 1);
+		boolean open = layer + 1 < layers ? passable(cls, layer + 1) : cls == FluidClasses.OPEN;
+		return open ? BELOW_OPEN : BELOW_SOLID;
 	}
 
 	/**
@@ -323,7 +332,7 @@ public final class ObsidianRiskSolver {
 	 * four beside it, and the one above.
 	 */
 	private void requeueAround(int layer, int lx, int lz) {
-		int cell = (layer * sizeZ + lz) * sizeX + lx;
+		int cell = cellOf(layer, lx, lz);
 		if (lx > 0) {
 			requeue(cell - 1);
 		}
@@ -337,7 +346,7 @@ public final class ObsidianRiskSolver {
 			requeue(cell + sizeX);
 		}
 		if (layer > 0) {
-			requeue(cell - sizeX * sizeZ);
+			requeue(cell - plane);
 		}
 	}
 
@@ -348,10 +357,15 @@ public final class ObsidianRiskSolver {
 	}
 
 	private void checkLava(int x, int y, int z) {
-		if (x >= coreMinX && x <= coreMaxX && z >= coreMinZ && z <= coreMaxZ
-				&& y >= settings.minLavaY() && y <= settings.originY()
-				&& volume.get(x, y, z) == FluidClasses.LAVA_SOURCE) {
+		if (isTrackedLava(x, y, z)) {
 			result.add(BlockPos.asLong(x, y, z));
 		}
+	}
+
+	/** Whether the block is a lava source the result covers: in the core, from minLavaY up to originY. */
+	private boolean isTrackedLava(int x, int y, int z) {
+		return x >= coreMinX && x <= coreMaxX && z >= coreMinZ && z <= coreMaxZ
+				&& y >= settings.minLavaY() && y <= settings.originY()
+				&& volume.get(x, y, z) == FluidClasses.LAVA_SOURCE;
 	}
 }

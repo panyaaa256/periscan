@@ -57,6 +57,56 @@ class ObsidianRiskSolverTest {
 	}
 
 	@Test
+	void waterBetweenTwoSourcesTurnsIntoASource() {
+		RiskVolume volume = ground();
+		// On the plane's lower layer, (1, 9, 0) gets water from both and turns
+		// into a source, whose water reaches a block farther along x.
+		volume.set(0, 9, 0, FluidClasses.WATER_SOURCE);
+		volume.set(1, 9, 1, FluidClasses.WATER_SOURCE);
+		volume.set(9, 9, 0, FluidClasses.LAVA_SOURCE);
+		assertEquals(Set.of(pos(9, 9, 0)), solve(volume));
+	}
+
+	@Test
+	void sourcesWaterMadeMakeMoreSources() {
+		RiskVolume volume = ground();
+		// (1, 9, 0) and (2, 9, 1) turn into sources, and then (2, 9, 0) between them.
+		volume.set(0, 9, 0, FluidClasses.WATER_SOURCE);
+		volume.set(1, 9, 1, FluidClasses.WATER_SOURCE);
+		volume.set(2, 9, 2, FluidClasses.WATER_SOURCE);
+		volume.set(10, 9, 0, FluidClasses.LAVA_SOURCE);
+		assertEquals(Set.of(pos(10, 9, 0)), solve(volume));
+	}
+
+	@Test
+	void noSourceFormsWhereNoWaterComes() {
+		RiskVolume volume = ground();
+		// Both sources fall into the plane's lower layer and do not spread
+		// sideways, so (1, 10, 0) between them gets no water, although the
+		// block under it holds.
+		volume.set(0, 10, 0, FluidClasses.WATER_SOURCE);
+		volume.set(2, 10, 0, FluidClasses.WATER_SOURCE);
+		volume.set(1, 9, 0, UNBREAKABLE);
+		volume.set(1, 10, 1, FluidClasses.LAVA_SOURCE);
+		assertEquals(Set.of(), solve(volume));
+	}
+
+	@Test
+	void fallingWaterWithThreeSourcesBesideSpreadsSideways() {
+		RiskVolume volume = ground();
+		// Three sources on blocks that hold spread into (0, 10, 0), which falls
+		// but has three sources beside it, so it spreads on to (0, 10, -1).
+		volume.set(-1, 10, 0, FluidClasses.WATER_SOURCE);
+		volume.set(1, 10, 0, FluidClasses.WATER_SOURCE);
+		volume.set(0, 10, 1, FluidClasses.WATER_SOURCE);
+		volume.set(-1, 9, 0, UNBREAKABLE);
+		volume.set(1, 9, 0, UNBREAKABLE);
+		volume.set(0, 9, 1, UNBREAKABLE);
+		volume.set(0, 10, -2, FluidClasses.LAVA_SOURCE);
+		assertEquals(Set.of(pos(0, 10, -2)), solve(volume));
+	}
+
+	@Test
 	void waterFallingIntoABlastHoleSpreadsSevenBlocksAgain() {
 		RiskVolume volume = ground();
 		volume.set(0, 10, 0, FluidClasses.WATER_SOURCE);

@@ -162,5 +162,7 @@
 	"periscan.task.verify_failed": "{profile}: the world does not match {schematic}: missing {missing}, extra {extra}, wrong {wrong}",
 	"periscan.task.verify_failed.title": "Schematic does not match",
 	"periscan.task.verify_error": "{profile}: could not compare the world with {schematic}: {error}",
-	"periscan.task.verify_error.title": "Could not verify"
+	"periscan.task.verify_error.title": "Could not verify",
+	"periscan.task.error": "{profile}: {scene} went wrong: {error}",
+	"periscan.task.error.title": "PeriScan error"
 }

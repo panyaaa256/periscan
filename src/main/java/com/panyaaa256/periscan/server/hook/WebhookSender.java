@@ -9,10 +9,13 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
 
 /**
  * Sends webhooks in the background, so a slow or unreachable endpoint never
- * holds up the server thread. Failures are logged and not retried.
+ * holds up the server thread. Failures are logged, reported to the caller
+ * (on the HTTP client's thread) and not retried.
  */
 final class WebhookSender {
 	private static final Duration TIMEOUT = Duration.ofSeconds(15);
@@ -33,7 +36,8 @@ final class WebhookSender {
 		return client;
 	}
 
-	static void send(Webhook webhook, Map<String, String> vars) {
+	/** @param onFailure gets what went wrong, on another thread */
+	static void send(Webhook webhook, Map<String, String> vars, Consumer<String> onFailure) {
 		Webhook.Request request = webhook.request(vars);
 		HttpRequest.Builder builder = HttpRequest.newBuilder(webhook.url())
 				.timeout(TIMEOUT)
@@ -44,10 +48,14 @@ final class WebhookSender {
 				.build();
 		client().sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString()).whenComplete((response, error) -> {
 			if (error != null) {
-				PeriScan.LOGGER.warn("PeriScan: could not send the webhook '{}': {}", webhook.name(), error.toString());
+				// sendAsync wraps what went wrong, e.g. a ConnectException.
+				Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+				PeriScan.LOGGER.warn("PeriScan: could not send the webhook '{}': {}", webhook.name(), cause.toString());
+				onFailure.accept("could not send the webhook '" + webhook.name() + "': " + cause);
 			} else if (response.statusCode() / 100 != 2) {
 				PeriScan.LOGGER.warn("PeriScan: the webhook '{}' answered {}: {}", webhook.name(),
 						response.statusCode(), abbreviate(response.body()));
+				onFailure.accept("the webhook '" + webhook.name() + "' answered " + response.statusCode());
 			}
 		});
 	}

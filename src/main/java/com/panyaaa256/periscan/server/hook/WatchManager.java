@@ -81,6 +81,7 @@ public final class WatchManager {
 
 	public static void init() {
 		ServerTickEvents.END_SERVER_TICK.register(WatchManager::tick);
+		TaskRunner.init();
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			WATCHES.clear();
 			FIRED.clear();

@@ -162,6 +162,18 @@ Walls, fences, glass panes and iron bars, and the blocks that change when they r
 
 Places where sand, gravel, concrete powder and similar blocks line up 10 or more times along the length of the trench. The number can be changed in the settings. Air, liquids and blocks that pistons break are not counted, but they do not end a run either.
 
+### Lava that will turn to obsidian
+
+When a World Eater's blast opens a layer, water flows into it and turns the lava it touches into obsidian. With the "Obsidian prediction" settings turned on, PeriScan highlights the lava sources this will happen to, so you can drain or cover them before the eater comes. It needs PeriScan on the server (Minecraft 1.21.9 and newer) and the "Scan side" setting on "Server"; the client alone shows nothing.
+
+The server goes through the eater's passes from "Origin Y" down to the eater area's "Minimum scanned Y", "Layers per pass" layers at a time. For each pass it works out how deep the blast breaks each block, from the height the TNT falls from, then lets the water of the layers flow:
+
+- Water flows 7 blocks sideways, and again from where it falls into an opened block below.
+- Lava already touching water (above or beside it) is highlighted too.
+- Water falling into caves below the opened layers is not followed, so lava reached only that way is not highlighted.
+
+A highlight disappears as soon as its lava is gone. When the blocks around it change, for example when you drain the water or cover the lava, that part is worked out again once the blocks there have stopped changing for a few seconds.
+
 ## Showing and hiding highlights
 
 Highlights can be hidden without stopping the scan, all of them at once or zone by zone. The scan goes on while they are hidden, so the highlights are up to date when you show them again.
@@ -223,6 +235,19 @@ These settings are only in the zones listed.
 | Inside the trench | State-changing blocks (specific lanes only) | Blocks highlighted only in the 2nd, 5th, 8th, 11th … lane |
 | Eater area | Include trench area | When on, the eater area is the whole area, trenches included (off by default) |
 | Eater area | Minimum scanned Y | The eater area only highlights blocks at this Y or above. The other zones are not affected. The default, -2032, means no lower limit |
+
+### Obsidian prediction
+
+The settings of [lava that will turn to obsidian](#lava-that-will-turn-to-obsidian).
+
+| Setting | What it does | Default |
+|---|---|---|
+| Scan this zone | Turn on to have the server work out the prediction | Off |
+| Show this zone | Turn off to hide the prediction. It is still worked out | On |
+| Highlight color | The prediction's highlight color | Purple |
+| Layers per pass | Layers the eater digs each time it passes (1–8) | 2 |
+| Origin Y | The highest layer of the eater's first pass | 63 |
+| TNT height | How many blocks above the top of the layers being dug the eater's TNT is when primed (the TNT block's bottom). The TNT falls freely and explodes after 80 ticks | 75 |
 
 ### Writing block lists
 

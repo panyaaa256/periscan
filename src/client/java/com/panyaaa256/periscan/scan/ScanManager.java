@@ -6,6 +6,7 @@ import com.panyaaa256.periscan.config.PeriScanConfig;
 import com.panyaaa256.periscan.network.BlockUpdatesPayload;
 import com.panyaaa256.periscan.network.ChunkResultPayload;
 import com.panyaaa256.periscan.network.FallingRunsPayload;
+import com.panyaaa256.periscan.network.ObsidianRiskPayload;
 import com.panyaaa256.periscan.network.ScanFinishedPayload;
 import com.panyaaa256.periscan.network.ScanStartPayload;
 import com.panyaaa256.periscan.network.ScanStopPayload;
@@ -59,6 +60,8 @@ public class ScanManager {
 	private ChunkPos cornerB;
 	private final EnumMap<Zone, ChunkIndexedPositions> highlights = new EnumMap<>(Zone.class);
 	private final FallingRunTracker fallingRuns = new FallingRunTracker();
+	// Lava sources the eater will turn to obsidian (remote mode only: the server works them out).
+	private final ChunkIndexedPositions obsidianRisk = new ChunkIndexedPositions();
 	private final LongOpenHashSet pendingChunks = new LongOpenHashSet();
 	// Positions (BlockPos longs) in the scanned zones whose block changed since the last tick.
 	private final LongOpenHashSet changedBlocks = new LongOpenHashSet();
@@ -81,6 +84,7 @@ public class ScanManager {
 		ClientPlayNetworking.registerGlobalReceiver(ScanFinishedPayload.TYPE, (payload, context) -> onScanFinished(payload));
 		ClientPlayNetworking.registerGlobalReceiver(BlockUpdatesPayload.TYPE, (payload, context) -> onBlockUpdates(payload));
 		ClientPlayNetworking.registerGlobalReceiver(FallingRunsPayload.TYPE, (payload, context) -> onFallingRuns(payload));
+		ClientPlayNetworking.registerGlobalReceiver(ObsidianRiskPayload.TYPE, (payload, context) -> onObsidianRisk(payload));
 	}
 
 	public boolean isActive() {
@@ -117,6 +121,11 @@ public class ScanManager {
 	/** Falling-block run highlights with runs along the Z axis. Do not modify. */
 	public ChunkIndexedPositions fallingAlongZIndex() {
 		return fallingRuns.alongZIndex();
+	}
+
+	/** Lava sources the eater will turn to obsidian. Do not modify. */
+	public ChunkIndexedPositions obsidianRiskIndex() {
+		return obsidianRisk;
 	}
 
 	public int pendingChunkCount() {
@@ -254,6 +263,7 @@ public class ScanManager {
 			set.clear();
 		}
 		fallingRuns.clear();
+		obsidianRisk.clear();
 		pendingChunks.clear();
 		changedBlocks.clear();
 	}
@@ -341,6 +351,16 @@ public class ScanManager {
 		for (FallingRunsPayload.ChunkRuns chunk : runs.chunks()) {
 			replaceChunk(fallingRuns.alongXIndex(), chunk.chunkX(), chunk.chunkZ(), chunk.alongX());
 			replaceChunk(fallingRuns.alongZIndex(), chunk.chunkX(), chunk.chunkZ(), chunk.alongZ());
+		}
+	}
+
+	/** The obsidian prediction of the server (remote mode), for the chunks whose prediction changed. */
+	private void onObsidianRisk(ObsidianRiskPayload risk) {
+		if (!remote || risk.scanId() != scanId) {
+			return;
+		}
+		for (ObsidianRiskPayload.ChunkLava chunk : risk.chunks()) {
+			replaceChunk(obsidianRisk, chunk.chunkX(), chunk.chunkZ(), chunk.positions());
 		}
 	}
 

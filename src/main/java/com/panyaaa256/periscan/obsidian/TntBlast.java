@@ -11,8 +11,8 @@ package com.panyaaa256.periscan.obsidian;
  * downward from the plane's highest layer, which is layer 0.
  */
 public final class TntBlast {
-	/** Explosion power of TNT. */
-	public static final float POWER = 4.0F;
+	// Explosion power of TNT.
+	private static final float POWER = 4.0F;
 	// Fuse of TNT primed by a block (a duper, a dispenser, redstone).
 	private static final int FUSE_TICKS = 80;
 	// The explosion happens at getY(0.0625) of the 0.98-high entity.

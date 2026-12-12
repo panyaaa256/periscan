@@ -41,7 +41,7 @@ class ScanStartPayloadTest {
 				true,
 				new BlockZone(true, List.of(), true),
 				List.of("#minecraft:walls"), 10, false, -20,
-				true, List.of("minecraft:oak_stairs"));
+				true, List.of("minecraft:oak_stairs"), new ScanSettings.ObsidianRisk(true, 2, 61, 75));
 		ScanStartPayload payload = new ScanStartPayload(7, Level.NETHER, new ChunkPos(-3, 7), new ChunkPos(12, -40), settings);
 
 		assertEquals(payload, roundTrip(payload));
@@ -55,7 +55,7 @@ class ScanStartPayloadTest {
 		List<String> entries = Collections.nCopies(2000, "minecraft:polished_blackstone_brick_stairs");
 		BlockZone zone = new BlockZone(true, entries, false);
 		ScanSettings settings = new ScanSettings(12, 3, 128, zone, zone, false, zone,
-				entries, 10, false, -2032, true, entries);
+				entries, 10, false, -2032, true, entries, ScanSettings.ObsidianRisk.DISABLED);
 		ScanStartPayload payload = new ScanStartPayload(1, Level.OVERWORLD, new ChunkPos(0, 0), new ChunkPos(31, 31), settings);
 
 		assertEquals(payload, roundTrip(payload));

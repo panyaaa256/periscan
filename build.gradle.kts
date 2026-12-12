@@ -152,6 +152,8 @@ tasks {
 publishing {
 	publications {
 		create<MavenPublication>("mavenJava") {
+			// The project is named after the Minecraft version; PeriWatch depends on periscan.
+			artifactId = base.archivesName.get()
 			from(components["java"])
 		}
 	}

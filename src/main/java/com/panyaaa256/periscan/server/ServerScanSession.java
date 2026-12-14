@@ -128,7 +128,7 @@ final class ServerScanSession {
 		this.dimension = request.dimension();
 		// Problems with the entries are not reported from here: the client compiles
 		// the same settings itself and shows them.
-		this.scanner = new ZoneScanner(request.cornerA(), request.cornerB(), request.settings(), new ArrayList<>());
+		this.scanner = new ZoneScanner(request.dimension(), request.cornerA(), request.cornerB(), request.settings(), new ArrayList<>());
 		this.fallingRunLength = request.settings().fallingRunLength();
 		this.riskSettings = asksForObsidianPrediction(request) && configured instanceof ObsidianPredictionConfig.On on
 				? on : null;
@@ -205,13 +205,12 @@ final class ServerScanSession {
 				continue;
 			}
 			int[] mask = {0};
-			scanner.scanBlock(pos.getX(), pos.getY(), pos.getZ(), state, minY,
+			scanner.scanBlock(pos.getX(), pos.getY(), pos.getZ(), state,
 					(zone, ignored) -> mask[0] |= zone.mask());
 			positions.add(key);
 			zoneMasks.add((byte) mask[0]);
 			runBlocks(level).update(pos.getX(), pos.getY(), pos.getZ(), state);
-			fallingRuns.markPosition(scanner.layout().trenchStrips(), pos.getX(), pos.getY(), pos.getZ(),
-					minY + scanner.bottomTrenchLayers(), maxY);
+			scanner.markFallingRun(fallingRuns, pos.getX(), pos.getY(), pos.getZ(), minY, maxY);
 		}
 		changedBlocks.clear();
 		if (!positions.isEmpty()) {
@@ -515,8 +514,7 @@ final class ServerScanSession {
 		List<ZoneLayout.TrenchStrip> strips = scanner.layout().trenchStrips();
 		if (strips.stream().anyMatch(strip -> strip.rect().intersectsChunk(chunkX << 4, chunkZ << 4))) {
 			runBlocks.storeChunk(chunkX, chunkZ, sections, minSectionY);
-			// The lowest layers belong to the bottom trench zone (when enabled), not the trench inner.
-			fallingRuns.markChunk(strips, chunkX, chunkZ, minY + scanner.bottomTrenchLayers(), maxY, runBlocks);
+			scanner.markFallingRuns(fallingRuns, chunkX, chunkZ, minY, maxY, runBlocks);
 		}
 	}
 }

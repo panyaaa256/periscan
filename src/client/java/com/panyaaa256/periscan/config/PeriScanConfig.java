@@ -118,12 +118,12 @@ public class PeriScanConfig {
 
 	// Y bounds of the scan (inclusive), for every zone. The scan never goes
 	// below the dimension's floor, just above the bedrock (see
-	// ScanManager.scanMinY): the default minimum, the lowest Y the screen
-	// allows, means no lower bound.
+	// ZoneScanner.floorY). The defaults are the Overworld's, from just above
+	// the bedrock to the top of the world.
 	@SerialEntry
-	public int scanMaxY = 128;
+	public int scanMaxY = 319;
 	@SerialEntry
-	public int scanMinY = MIN_SCAN_Y;
+	public int scanMinY = -59;
 
 	// Highlight chunks inside the region that have not been scanned yet (not
 	// loaded since the region was activated) as chunk-sized boxes.
@@ -142,18 +142,6 @@ public class PeriScanConfig {
 	// unscanned chunk boxes are drawn either way.
 	@SerialEntry
 	public boolean loadedChunksOnly = false;
-
-	/** Where a scan runs. */
-	public enum ScanSide {
-		// On the server when it has PeriScan: it also reads the chunks that are not
-		// loaded from the save. On a server without PeriScan the client scans.
-		SERVER,
-		// Always on the client: only the chunks the client has loaded are scanned.
-		CLIENT
-	}
-
-	@SerialEntry
-	public ScanSide scanSide = ScanSide.SERVER;
 
 	/** Settings every zone has. */
 	public static class ZoneSettings {
@@ -232,8 +220,9 @@ public class PeriScanConfig {
 	@SerialEntry
 	public TrenchInnerSettings trenchInner = new TrenchInnerSettings();
 
-	// Bottom two scanned layers of the trench body: everything except air and
-	// liquids is highlighted, and the trench inner zone excludes those layers.
+	// The two layers of the trench body just above the bedrock (see ZoneScanner):
+	// everything except air and liquids is highlighted, and the trench inner zone
+	// excludes those layers.
 	// Off by default: before the trench is dug its whole floor would light up.
 	@SerialEntry
 	public ZoneSettings bottomTrench = new ZoneSettings(false);
@@ -279,8 +268,6 @@ public class PeriScanConfig {
 		scanMaxY = fix.clamp(scanMaxY, MIN_SCAN_Y, MAX_SCAN_Y);
 		scanMinY = fix.clamp(scanMinY, MIN_SCAN_Y, MAX_SCAN_Y);
 		pendingChunkColor = fix.orDefault(pendingChunkColor, defaults.pendingChunkColor);
-		// Gson reads a name that is not one of the values as null.
-		scanSide = fix.orDefault(scanSide, defaults.scanSide);
 		waterloggedBlacklist = fix.entries(waterloggedBlacklist, defaults.waterloggedBlacklist);
 
 		trenchOuter = fix.orDefault(trenchOuter, defaults.trenchOuter);

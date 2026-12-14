@@ -82,8 +82,6 @@ Deleting a profile with `/peri remove <name>` also removes the schematics placed
 
 How chunks get scanned depends on whether the server has PeriScan. In singleplayer, the game's own server has PeriScan too, so the scan always progresses as when the server has it.
 
-When "Scan on" in the settings is set to "Client", the scan progresses as when the server does not have PeriScan, even if it has it.
-
 The server's PeriScan only counts when it is the same version as yours. When the versions differ, your game scans by itself and does not use the server's profiles, and the chat says so when you join.
 
 #### When the server has PeriScan
@@ -138,15 +136,15 @@ West  |TT        E E E E         TT|    East
 | Zone | Where | Highlighted by default |
 |---|---|---|
 | One outside the trench | One line on each side of every trench: the line just outside the area, and the line just inside the trench | Sculk sensors, calibrated sculk sensors, lava |
-| Inside the trench | The trenches, except their bottom two layers while "Trench bottom" is on | Blocks pistons cannot push, fences and the like in certain lanes, runs of falling blocks (see the section below) |
-| Trench bottom | The bottom two layers of the trenches | When turned on, everything except air and liquids |
+| Inside the trench | The trenches, except the trench bottom's two layers while "Trench bottom" is on | Blocks pistons cannot push, fences and the like in certain lanes, runs of falling blocks (see the section below) |
+| Trench bottom | The two layers of the trenches just above the bedrock | When turned on, everything except air and liquids |
 | Eater area | The inside, trenches excluded | Obsidian, ender chests, vaults, trial spawners, reinforced deepslate, kelp, waterlogged blocks |
 
 ### Scanned height
 
-Every zone scans the layers from the "Minimum scanned Y" setting up to the "Maximum scanned Y" setting (default 128). The scan never goes into the bedrock floor: with no minimum set (the default), it starts just above it, at Y = -59 in the Overworld and Y = 5 in the Nether.
+Every zone scans the layers from the "Minimum scanned Y" setting (default -59) up to the "Maximum scanned Y" setting (default 319). The scan never goes into the bedrock floor, below Y = -59 in the Overworld and Y = 5 in the Nether, whatever the minimum is. With the defaults, the Overworld is scanned from just above the bedrock to the top of the world.
 
-The "Trench bottom" zone is the lowest two of those layers: Y = -59 and -58 in the Overworld with no minimum set.
+The "Trench bottom" zone is always the two layers just above the bedrock: Y = -59 and -58 in the Overworld, Y = 5 and 6 in the Nether. Changing the minimum does not move them: with the minimum above them, only the ones still scanned are checked. Other dimensions have no trench bottom.
 
 ### What "Inside the trench" looks for
 
@@ -166,7 +164,7 @@ Places where sand, gravel, concrete powder and similar blocks line up 10 or more
 
 ### Lava that will turn to obsidian
 
-When a World Eater's blast opens a layer, water flows into it and turns the lava it touches into obsidian. With the "Obsidian prediction" settings turned on, PeriScan highlights the lava sources in the eater area this will happen to, so you can drain or cover them before the eater comes. It works only for scans of the Overworld, the only dimension where this happens, and needs PeriScan on the server, turned on there by the server's admin, and the "Scan side" setting on "Server"; the client alone shows nothing. When the server has it off, the chat says so once the scan is done.
+When a World Eater's blast opens a layer, water flows into it and turns the lava it touches into obsidian. With the "Obsidian prediction" settings turned on, PeriScan highlights the lava sources in the eater area this will happen to, so you can drain or cover them before the eater comes. It works only for scans of the Overworld, the only dimension where this happens, and needs PeriScan on the server, turned on there by the server's admin; the client alone shows nothing. When the server has it off, the chat says so once the scan is done.
 
 The server's admin turns the prediction on and describes the eater in the `obsidian_prediction` part of the server's `config/periscan-server.json`. The server reads the file when it starts, and the settings apply to the scans started after that.
 
@@ -225,11 +223,10 @@ The settings screens need YACL. Without YACL, PeriScan still runs, with the defa
 |---|---|---|
 | North-south trench width | Width of the trenches at the north and south ends, in lanes (3–32) | 12 |
 | East-west trench width | Width of the trenches at the east and west ends, in lanes (3–32) | 3 |
-| Maximum scanned Y | The highest Y coordinate that is scanned, in every zone | 128 |
-| Minimum scanned Y | The lowest Y coordinate that is scanned, in every zone. The bedrock floor is never scanned; the default, -2032, means no other limit | -2032 |
+| Maximum scanned Y | The highest Y coordinate that is scanned, in every zone | 319 |
+| Minimum scanned Y | The lowest Y coordinate that is scanned, in every zone. The bedrock floor is never scanned, whatever this is | -59 |
 | Show highlights | Turn off to hide everything PeriScan draws, both the highlights and the unscanned chunk boxes. Scanning continues | On |
 | Only highlight loaded chunks | Turn on to draw block highlights only in the chunks loaded in your game. The others come back when their chunk loads. The unscanned chunk boxes are still drawn | Off |
-| Scan on | "Server": the server scans when it has PeriScan, and your game scans when it does not. "Client": your game always scans, and only the chunks loaded in your game are scanned | Server |
 | Highlight unscanned chunks | Shows chunks that have not been scanned yet as boxes | On |
 | Unscanned chunk color | Color of the boxes above | Orange |
 | Exclude push-destroyed blocks from waterlogged check | Blocks that pistons break, such as leaves, coral and dripstone, are not highlighted even when waterlogged | On |

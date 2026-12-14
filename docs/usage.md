@@ -144,9 +144,9 @@ West  |TT        E E E E         TT|    East
 
 ### Scanned height
 
-The scan covers the layers from just above the bedrock floor up to the "Maximum scanned Y" setting (default 128). Where the bottom is depends on the dimension: Y = -59 in the Overworld and Y = 5 in the Nether.
+Every zone scans the layers from the "Minimum scanned Y" setting up to the "Maximum scanned Y" setting (default 128). The scan never goes into the bedrock floor: with no minimum set (the default), it starts just above it, at Y = -59 in the Overworld and Y = 5 in the Nether.
 
-The "Trench bottom" zone is the lowest two of those layers: Y = -59 and -58 in the Overworld.
+The "Trench bottom" zone is the lowest two of those layers: Y = -59 and -58 in the Overworld with no minimum set.
 
 ### What "Inside the trench" looks for
 
@@ -197,7 +197,8 @@ The settings screens need YACL. Without YACL, PeriScan still runs, with the defa
 |---|---|---|
 | North-south trench width | Width of the trenches at the north and south ends, in lanes (3–32) | 12 |
 | East-west trench width | Width of the trenches at the east and west ends, in lanes (3–32) | 3 |
-| Maximum scanned Y | The highest Y coordinate that is scanned | 128 |
+| Maximum scanned Y | The highest Y coordinate that is scanned, in every zone | 128 |
+| Minimum scanned Y | The lowest Y coordinate that is scanned, in every zone. The bedrock floor is never scanned; the default, -2032, means no other limit | -2032 |
 | Show highlights | Turn off to hide everything PeriScan draws, both the highlights and the unscanned chunk boxes. Scanning continues | On |
 | Scan on | "Server": the server scans when it has PeriScan, and your game scans when it does not. "Client": your game always scans, and only the chunks loaded in your game are scanned (Minecraft 1.21.9 and newer) | Server |
 | Highlight unscanned chunks | Shows chunks that have not been scanned yet as boxes | On |
@@ -224,7 +225,6 @@ These settings are only in the zones listed.
 | Inside the trench | Falling block run threshold | How many falling blocks in a row get highlighted (2–64, default 10) |
 | Inside the trench | State-changing blocks (specific lanes only) | Blocks highlighted only in the 2nd, 5th, 8th, 11th … lane |
 | Eater area | Include trench area | When on, the eater area is the whole area, trenches included (off by default) |
-| Eater area | Minimum scanned Y | The eater area only highlights blocks at this Y or above. The other zones are not affected. The default, -2032, means no lower limit |
 
 ### Writing block lists
 

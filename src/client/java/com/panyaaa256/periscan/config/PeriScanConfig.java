@@ -99,9 +99,9 @@ public class PeriScanConfig {
 
 	/** The values a scan depends on, copied so later config edits do not change them. */
 	public ScanSettings scanSettings() {
-		return new ScanSettings(northSouthWidth, eastWestWidth, scanMaxY,
+		return new ScanSettings(northSouthWidth, eastWestWidth, scanMaxY, scanMinY,
 				blockZone(trenchOuter), blockZone(trenchInner), bottomTrench.enabled, blockZone(eater),
-				List.copyOf(trenchInner.fenceBlocks), trenchInner.fallingRunLength, eater.includeTrench, eater.minY,
+				List.copyOf(trenchInner.fenceBlocks), trenchInner.fallingRunLength, eater.includeTrench,
 				waterloggedExcludePushDestroy, List.copyOf(waterloggedBlacklist));
 	}
 
@@ -115,10 +115,14 @@ public class PeriScanConfig {
 	@SerialEntry
 	public int eastWestWidth = 3;
 
-	// Upper Y bound of the scan (inclusive). The lower bound is fixed per
-	// dimension just above the bedrock floor (see ScanManager.scanMinY).
+	// Y bounds of the scan (inclusive), for every zone. The scan never goes
+	// below the dimension's floor, just above the bedrock (see
+	// ScanManager.scanMinY): the default minimum, the lowest Y the screen
+	// allows, means no lower bound.
 	@SerialEntry
 	public int scanMaxY = 128;
+	@SerialEntry
+	public int scanMinY = MIN_SCAN_Y;
 
 	// Highlight chunks inside the region that have not been scanned yet (not
 	// loaded since the region was activated) as chunk-sized boxes.
@@ -199,9 +203,6 @@ public class PeriScanConfig {
 		// true: the eater zone covers the whole specified region including the trenches;
 		// false: only the interior with the trench strips removed.
 		public boolean includeTrench = false;
-		// Lowest Y (inclusive) the eater zone highlights; the zone skips the layers
-		// below it. The default, the lowest Y the screen allows, skips none.
-		public int minY = MIN_SCAN_Y;
 
 		EaterSettings() {
 			super(List.of(
@@ -253,6 +254,7 @@ public class PeriScanConfig {
 		northSouthWidth = fix.clamp(northSouthWidth, MIN_TRENCH_WIDTH, MAX_TRENCH_WIDTH);
 		eastWestWidth = fix.clamp(eastWestWidth, MIN_TRENCH_WIDTH, MAX_TRENCH_WIDTH);
 		scanMaxY = fix.clamp(scanMaxY, MIN_SCAN_Y, MAX_SCAN_Y);
+		scanMinY = fix.clamp(scanMinY, MIN_SCAN_Y, MAX_SCAN_Y);
 		pendingChunkColor = fix.orDefault(pendingChunkColor, defaults.pendingChunkColor);
 		// Gson reads a name that is not one of the values as null.
 		scanSide = fix.orDefault(scanSide, defaults.scanSide);
@@ -266,7 +268,6 @@ public class PeriScanConfig {
 		fix.zone(trenchInner, defaults.trenchInner);
 		fix.zone(bottomTrench, defaults.bottomTrench);
 		fix.zone(eater, defaults.eater);
-		eater.minY = fix.clamp(eater.minY, MIN_SCAN_Y, MAX_SCAN_Y);
 		trenchInner.fenceBlocks = fix.entries(trenchInner.fenceBlocks, defaults.trenchInner.fenceBlocks);
 		trenchInner.fallingRunLength = fix.clamp(trenchInner.fallingRunLength, MIN_FALLING_RUN, MAX_FALLING_RUN);
 		return fix.changed;

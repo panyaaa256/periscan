@@ -9,6 +9,7 @@ import com.panyaaa256.periscan.PeriScan;
 import com.panyaaa256.periscan.config.PeriScanConfig;
 import com.panyaaa256.periscan.integration.iris.IrisIntegration;
 import com.panyaaa256.periscan.scan.ScanManager;
+import com.panyaaa256.periscan.scan.ZoneScanner;
 import com.panyaaa256.periscan.zone.Zone;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
@@ -252,11 +253,12 @@ public final class HighlightRenderer {
 	private static void addPendingChunkBoxes(VertexConsumer buffer, PoseStack.Pose pose, Vec3 camera,
 			BoxDrawer drawer, int color) {
 		ClientLevel level = Minecraft.getInstance().level;
-		if (level == null) {
+		ZoneScanner scanner = ScanManager.INSTANCE.scanner();
+		if (level == null || scanner == null) {
 			return;
 		}
-		float y0 = (float) (ScanManager.scanMinY(level) - camera.y);
-		float y1 = (float) (ScanManager.scanMaxY(level) + 1 - camera.y);
+		float y0 = (float) (scanner.minY(level) - camera.y);
+		float y1 = (float) (scanner.maxY(level) + 1 - camera.y);
 		if (y1 <= y0) {
 			return;
 		}

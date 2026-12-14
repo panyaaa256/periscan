@@ -292,7 +292,7 @@ public class ScanManager {
 		if (changedBlocks.isEmpty()) {
 			return;
 		}
-		int minY = scanMinY(level);
+		int minY = scanner.minY(level);
 		int maxY = scanner.maxY(level);
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		LongIterator it = changedBlocks.iterator();
@@ -413,7 +413,7 @@ public class ScanManager {
 		ChunkPos cp = chunk.getPos();
 		int chunkX = ChunkPosCompat.chunkX(cp);
 		int chunkZ = ChunkPosCompat.chunkZ(cp);
-		int minY = scanMinY(level);
+		int minY = scanner.minY(level);
 		int maxY = scanner.maxY(level);
 		if (!scanner.scanChunk(chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), minY, maxY, addHighlight)) {
 			return;
@@ -424,7 +424,7 @@ public class ScanManager {
 	}
 
 	private void flushFallingLines(ClientLevel level) {
-		fallingRuns.flush(blockView(level), layout.region(), PeriScanConfig.get().trenchInner.fallingRunLength);
+		fallingRuns.flush(blockView(level), layout.region(), scanner.fallingRunLength());
 	}
 
 	/**
@@ -454,14 +454,12 @@ public class ScanManager {
 		};
 	}
 
-	/** Lowest scanned Y (inclusive): the bedrock floor is skipped where it is known. */
-	public static int scanMinY(ClientLevel level) {
-		return ZoneScanner.minY(level);
-	}
-
-	/** Highest scanned Y (inclusive), from the config. */
-	public static int scanMaxY(ClientLevel level) {
-		return Math.min(level.getMaxY(), PeriScanConfig.get().scanMaxY);
+	/**
+	 * The scanner of the active scan, which holds the settings the scan
+	 * started with; null while no scan is active.
+	 */
+	public ZoneScanner scanner() {
+		return scanner;
 	}
 
 	private void onTick(Minecraft client) {

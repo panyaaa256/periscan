@@ -111,7 +111,7 @@ final class ServerScanSession {
 			changedBlocks.clear();
 			return;
 		}
-		int minY = ZoneScanner.minY(level);
+		int minY = scanner.minY(level);
 		int maxY = scanner.maxY(level);
 		LongArrayList positions = new LongArrayList();
 		ByteArrayList zoneMasks = new ByteArrayList();
@@ -160,7 +160,7 @@ final class ServerScanSession {
 			return 0;
 		}
 		int scannedBefore = scanned.size();
-		int minY = ZoneScanner.minY(level);
+		int minY = scanner.minY(level);
 		int maxY = scanner.maxY(level);
 		runBlocks(level);
 
@@ -216,7 +216,7 @@ final class ServerScanSession {
 
 	private RunBlockCache runBlocks(ServerLevel level) {
 		if (runBlocks == null) {
-			runBlocks = new RunBlockCache(ZoneScanner.minY(level), scanner.maxY(level));
+			runBlocks = new RunBlockCache(scanner.minY(level), scanner.maxY(level));
 		}
 		return runBlocks;
 	}

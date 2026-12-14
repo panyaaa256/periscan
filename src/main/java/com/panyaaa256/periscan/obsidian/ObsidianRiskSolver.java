@@ -9,7 +9,7 @@ import net.minecraft.core.BlockPos;
  * blocks ({@link RiskVolume}).
  *
  * <p>The eater digs {@link Settings#layersPerPass} layers (its plane) per
- * pass, from {@link Settings#originY} down. In each pass its TNT breaks the
+ * pass, from {@link Settings#sweeperY} down. In each pass its TNT breaks the
  * plane and, below it, the blocks its blast reaches; water then flows until
  * it settles, and the eater's fluid sweeper clears the plane. Each pass is
  * worked out on its own, from the blocks as they are now:
@@ -38,12 +38,13 @@ public final class ObsidianRiskSolver {
 	 * How the eater digs.
 	 *
 	 * @param layersPerPass layers dug in one pass (at least 1)
-	 * @param originY       the highest layer of the first pass
+	 * @param sweeperY      the highest Y of the layers whose liquids the
+	 *                      eater's sweeper clears: the top layer of the first pass
 	 * @param minLavaY      lowest Y (inclusive) of the lava sources that matter
 	 * @param deepestLayer  deepest layer, counted from the plane's highest (0),
 	 *                      that the blast can open for any block
 	 */
-	public record Settings(int layersPerPass, int originY, int minLavaY, int deepestLayer) {
+	public record Settings(int layersPerPass, int sweeperY, int minLavaY, int deepestLayer) {
 		public Settings {
 			if (layersPerPass < 1) {
 				throw new IllegalArgumentException("layersPerPass < 1");
@@ -52,8 +53,8 @@ public final class ObsidianRiskSolver {
 		}
 
 		/** Settings for the blast of the given classes: the deepest layer is the one it opens for weightless blocks. */
-		public static Settings of(int layersPerPass, int originY, int minLavaY, FluidClasses classes) {
-			return new Settings(layersPerPass, originY, minLavaY,
+		public static Settings of(int layersPerPass, int sweeperY, int minLavaY, FluidClasses classes) {
+			return new Settings(layersPerPass, sweeperY, minLavaY,
 					TntBlast.deepestLayer(classes.blastHeight(), 0.0F));
 		}
 
@@ -128,7 +129,7 @@ public final class ObsidianRiskSolver {
 	 * The lava sources at risk inside the core (block bounds, inclusive) of the
 	 * volume, as BlockPos longs. The volume should reach past the core far
 	 * enough for water to come from (7 blocks per open layer below the plane)
-	 * and span the heights from the origin down to {@link Settings#lowestY()}.
+	 * and span the heights from {@link Settings#sweeperY} down to {@link Settings#lowestY()}.
 	 */
 	public static LongOpenHashSet solve(RiskVolume volume, Settings settings,
 			int coreMinX, int coreMinZ, int coreMaxX, int coreMaxZ) {
@@ -139,7 +140,7 @@ public final class ObsidianRiskSolver {
 		solver.coreMaxZ = coreMaxZ;
 		solver.result = new LongOpenHashSet();
 		solver.addTouchingWater();
-		for (int top = settings.originY(); top >= settings.minLavaY(); top -= settings.layersPerPass()) {
+		for (int top = settings.sweeperY(); top >= settings.minLavaY(); top -= settings.layersPerPass()) {
 			solver.pass(top);
 		}
 		return solver.result;
@@ -366,10 +367,10 @@ public final class ObsidianRiskSolver {
 		}
 	}
 
-	/** Whether the block is a lava source the result covers: in the core, from minLavaY up to originY. */
+	/** Whether the block is a lava source the result covers: in the core, from minLavaY up to sweeperY. */
 	private boolean isTrackedLava(int x, int y, int z) {
 		return x >= coreMinX && x <= coreMaxX && z >= coreMinZ && z <= coreMaxZ
-				&& y >= settings.minLavaY() && y <= settings.originY()
+				&& y >= settings.minLavaY() && y <= settings.sweeperY()
 				&& volume.get(x, y, z) == FluidClasses.LAVA_SOURCE;
 	}
 }

@@ -42,7 +42,7 @@
 	"periscan.config.eater.include_trench.desc": "ON: the eater zone covers the whole specified region including the trenches. OFF: only the interior with the trenches removed.",
 	"periscan.config.category.obsidian_risk": "Obsidian prediction",
 	"periscan.config.obsidian_risk.enabled": "Ask the server for it",
-	"periscan.config.obsidian_risk.desc": "Highlights the lava sources the world eater will turn to obsidian, in the eater area of Overworld scans: lava that water reaches once the eater's blast opens a layer, pass by pass from the eater's origin Y down to the minimum scanned Y. Only a server with PeriScan works this out (scan side: server), and only once its admin turns it on and sets the eater's layers per pass, origin Y and TNT's Y in config/periscan-server.json; the client alone shows nothing. It is an estimate: it can both miss lava the game turns and highlight lava it does not. Water falling into caves below the layers the blast opens is not followed. A highlight goes away once the lava is gone, and is worked out again a few seconds after the blocks around it stop changing (draining the water or covering the lava).",
+	"periscan.config.obsidian_risk.desc": "Highlights the lava sources the world eater will turn to obsidian, in the eater area of Overworld scans: lava that water reaches once the eater's blast opens a layer, pass by pass from the highest layer the eater's sweeper clears of liquids down to the minimum scanned Y. Only a server with PeriScan works this out (scan side: server), and only once its admin turns it on and sets the eater's layers per pass, its sweeper's highest layer and TNT's Y in config/periscan-server.json; the client alone shows nothing. It is an estimate: it can both miss lava the game turns and highlight lava it does not. Water falling into caves below the layers the blast opens is not followed. A highlight goes away once the lava is gone, and is worked out again a few seconds after the blocks around it stop changing (draining the water or covering the lava).",
 	"periscan.config.obsidian_risk.visible": "Show the prediction",
 	"periscan.config.obsidian_risk.visible.desc": "When OFF the prediction's highlights are hidden. The server keeps working it out, so turning this back ON shows them right away.",
 	"periscan.config.falling_run": "Falling block run threshold",
@@ -144,7 +144,7 @@
 	"periscan.msg.obsidian_risk_config_error": "PeriScan: the server did not scan, as its obsidian prediction is set wrong (%s). Its admin has to fix it in config/periscan-server.json; until then, turn the obsidian prediction off to scan.",
 	"periscan.msg.obsidian_risk_config_warning": "PeriScan: the server's obsidian prediction is set wrong (%s), so this scan goes on without it. Its admin has to fix it in config/periscan-server.json; then /peri scan reload asks for it again.",
 	"periscan.msg.obsidian_risk.tnt_y_not_set": "obsidian_prediction.tnt_y is not set",
-	"periscan.msg.obsidian_risk.tnt_y_out_of_range": "obsidian_prediction.tnt_y must be a whole number from %s to %s, %s to %s blocks above the top of the origin_y layer",
+	"periscan.msg.obsidian_risk.tnt_y_out_of_range": "obsidian_prediction.tnt_y must be a whole number from %s to %s, %s to %s blocks above the top of the sweeper_y layer",
 	"periscan.msg.obsidian_risk_off": "PeriScan: the server does not work out the obsidian prediction. Its admin turns it on in config/periscan-server.json.",
 	"periscan.msg.all_disabled": "PeriScan: all zones are disabled. Enable at least one zone in the config."
 }

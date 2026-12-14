@@ -78,7 +78,7 @@ public final class ObsidianRiskTracker {
 		this.classes = classes;
 		this.settings = settings;
 		this.minY = Math.max(levelMinY, settings.lowestY());
-		this.maxY = Math.min(levelMaxY, Math.max(settings.originY(), minY));
+		this.maxY = Math.min(levelMaxY, Math.max(settings.sweeperY(), minY));
 		int side = AREA_CHUNKS + 2 * marginChunks();
 		// The chunks of an area and its margin, and those of the next area beside it.
 		this.cacheCapacity = 2 * side * side;

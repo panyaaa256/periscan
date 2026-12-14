@@ -27,7 +27,7 @@ class ServerConfigTest {
 	private static final String OFF = """
 			{"obsidian_prediction": {"enabled": false, "tnt_y": null}}""";
 	private static final String ON = """
-			{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 139}}""";
+			{"obsidian_prediction": {"enabled": true, "sweeper_y": 63, "tnt_y": 139}}""";
 
 	@TempDir
 	Path dir;
@@ -85,11 +85,11 @@ class ServerConfigTest {
 	void readsTheObsidianPrediction() {
 		List<String> warnings = new ArrayList<>();
 		ObsidianPredictionConfig config = prediction("""
-				{"obsidian_prediction": {"enabled": true, "layers_per_pass": 3, "origin_y": -10, "tnt_y": 67}}""",
+				{"obsidian_prediction": {"enabled": true, "layers_per_pass": 3, "sweeper_y": -10, "tnt_y": 67}}""",
 				warnings);
 		ObsidianPredictionConfig.On on = assertInstanceOf(ObsidianPredictionConfig.On.class, config);
 		assertEquals(new ObsidianPredictionConfig.On(3, -10, 67), on);
-		assertEquals(76, on.tntHeight(), "measured from the top of the origin layer");
+		assertEquals(76, on.tntHeight(), "measured from the top of the sweeper_y layer");
 		assertTrue(warnings.isEmpty());
 	}
 
@@ -105,7 +105,7 @@ class ServerConfigTest {
 	void theTntIsNotNeededWhileThePredictionIsOff() {
 		List<String> warnings = new ArrayList<>();
 		assertEquals(ObsidianPredictionConfig.OFF, prediction("""
-				{"obsidian_prediction": {"enabled": false, "origin_y": 0}}""", warnings));
+				{"obsidian_prediction": {"enabled": false, "sweeper_y": 0}}""", warnings));
 		assertTrue(warnings.isEmpty());
 	}
 
@@ -151,7 +151,7 @@ class ServerConfigTest {
 		assertEquals(74, ObsidianPredictionConfig.MIN_TNT_HEIGHT);
 		List<String> warnings = new ArrayList<>();
 		ObsidianPredictionConfig lowest = prediction("""
-				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 138}}""", warnings);
+				{"obsidian_prediction": {"enabled": true, "sweeper_y": 63, "tnt_y": 138}}""", warnings);
 		assertEquals(74, assertInstanceOf(ObsidianPredictionConfig.On.class, lowest).tntHeight());
 		assertTrue(warnings.isEmpty());
 	}
@@ -160,9 +160,9 @@ class ServerConfigTest {
 	void aTntUpToFiveBlocksTooLowIsOnlyWarnedAbout() {
 		List<String> warnings = new ArrayList<>();
 		ObsidianPredictionConfig low = prediction("""
-				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 133}}""", warnings);
+				{"obsidian_prediction": {"enabled": true, "sweeper_y": 63, "tnt_y": 133}}""", warnings);
 		assertEquals(69, assertInstanceOf(ObsidianPredictionConfig.On.class, low).tntHeight());
-		assertEquals(List.of("obsidian_prediction.tnt_y is 69 blocks above the top of the origin_y layer, below 74:"
+		assertEquals(List.of("obsidian_prediction.tnt_y is 69 blocks above the top of the sweeper_y layer, below 74:"
 				+ " the TNT lands before it explodes, so it is taken as exploding where it lands"), warnings);
 	}
 
@@ -170,9 +170,9 @@ class ServerConfigTest {
 	void aTntMoreThanFiveBlocksTooLowIsWrong() {
 		List<String> warnings = new ArrayList<>();
 		ObsidianPredictionConfig tooLow = prediction("""
-				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 132}}""", warnings);
+				{"obsidian_prediction": {"enabled": true, "sweeper_y": 63, "tnt_y": 132}}""", warnings);
 		String error = "obsidian_prediction.tnt_y must be a whole number from 133 to 148"
-				+ " (69 to 84 blocks above the top of the origin_y layer)";
+				+ " (69 to 84 blocks above the top of the sweeper_y layer)";
 		assertEquals(error, error(tooLow));
 		assertEquals(TranslatableMessage.of("periscan.msg.obsidian_risk.tnt_y_out_of_range", 133, 148, 69, 84),
 				reason(tooLow), "the players are told the same, in their language");
@@ -187,7 +187,7 @@ class ServerConfigTest {
 		assertEquals(-1, TntBlast.deepestLayer(TntBlast.explosionHeight(80), 0.0F));
 		List<String> warnings = new ArrayList<>();
 		assertInstanceOf(ObsidianPredictionConfig.On.class, prediction("""
-				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 143}}""", warnings));
+				{"obsidian_prediction": {"enabled": true, "sweeper_y": 63, "tnt_y": 143}}""", warnings));
 		assertTrue(warnings.isEmpty());
 	}
 
@@ -195,21 +195,21 @@ class ServerConfigTest {
 	void aTntUpToFiveBlocksTooHighIsOnlyWarnedAbout() {
 		List<String> warnings = new ArrayList<>();
 		ObsidianPredictionConfig high = prediction("""
-				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 148}}""", warnings);
+				{"obsidian_prediction": {"enabled": true, "sweeper_y": 63, "tnt_y": 148}}""", warnings);
 		assertEquals(84, assertInstanceOf(ObsidianPredictionConfig.On.class, high).tntHeight());
-		assertEquals(List.of("obsidian_prediction.tnt_y is 84 blocks above the top of the origin_y layer, above 79:"
+		assertEquals(List.of("obsidian_prediction.tnt_y is 84 blocks above the top of the sweeper_y layer, above 79:"
 				+ " the blast reaches none of the layers, so it is taken as breaking no blocks"), warnings);
 
 		error(prediction("""
-				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 149}}""", new ArrayList<>()));
+				{"obsidian_prediction": {"enabled": true, "sweeper_y": 63, "tnt_y": 149}}""", new ArrayList<>()));
 	}
 
 	@Test
 	void theTntHasNoUpperBoundOfItsOwn() {
-		// Far above the overworld's build height: the range only follows the origin.
+		// Far above the overworld's build height: the range only follows sweeper_y.
 		List<String> warnings = new ArrayList<>();
 		ObsidianPredictionConfig config = prediction("""
-				{"obsidian_prediction": {"enabled": true, "origin_y": 2000, "tnt_y": 2076}}""", warnings);
+				{"obsidian_prediction": {"enabled": true, "sweeper_y": 2000, "tnt_y": 2076}}""", warnings);
 		assertEquals(75, assertInstanceOf(ObsidianPredictionConfig.On.class, config).tntHeight());
 		assertTrue(warnings.isEmpty());
 	}
@@ -227,7 +227,7 @@ class ServerConfigTest {
 	void badObsidianValuesWarnAndUseTheDefaults() {
 		List<String> warnings = new ArrayList<>();
 		assertEquals(ObsidianPredictionConfig.OFF, prediction("""
-				{"obsidian_prediction": {"enabled": "yes", "layers_per_pass": 9, "origin_y": 2.5, "tnt_y": 0}}""",
+				{"obsidian_prediction": {"enabled": "yes", "layers_per_pass": 9, "sweeper_y": 2.5, "tnt_y": 0}}""",
 				warnings));
 		assertEquals(4, warnings.size());
 	}
@@ -236,7 +236,7 @@ class ServerConfigTest {
 	void badEaterValuesUseTheDefaultsWhileTheTntIsSet() {
 		List<String> warnings = new ArrayList<>();
 		assertEquals(new ObsidianPredictionConfig.On(2, 63, 139), prediction("""
-				{"obsidian_prediction": {"enabled": true, "layers_per_pass": 0, "origin_y": "high", "tnt_y": 139}}""",
+				{"obsidian_prediction": {"enabled": true, "layers_per_pass": 0, "sweeper_y": "high", "tnt_y": 139}}""",
 				warnings));
 		assertEquals(2, warnings.size());
 	}
@@ -249,6 +249,24 @@ class ServerConfigTest {
 		assertEquals(List.of(
 				"unknown key \"permission\"; ignored",
 				"obsidian_prediction: unknown key \"origin\"; ignored"), warnings);
+	}
+
+	@Test
+	void theOldNameOfSweeperYIsReadWithAWarning() {
+		List<String> warnings = new ArrayList<>();
+		assertEquals(new ObsidianPredictionConfig.On(2, -10, 67), prediction("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": -10, "tnt_y": 67}}""", warnings));
+		assertEquals(List.of("obsidian_prediction.origin_y is now called sweeper_y; read as sweeper_y, rename it"),
+				warnings);
+	}
+
+	@Test
+	void theOldNameOfSweeperYIsIgnoredBesideTheNewOne() {
+		List<String> warnings = new ArrayList<>();
+		assertEquals(new ObsidianPredictionConfig.On(2, -10, 67), prediction("""
+				{"obsidian_prediction": {"enabled": true, "sweeper_y": -10, "origin_y": 63, "tnt_y": 67}}""",
+				warnings));
+		assertEquals(List.of("obsidian_prediction: unknown key \"origin_y\"; ignored"), warnings);
 	}
 
 	@Test

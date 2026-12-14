@@ -226,6 +226,7 @@ The settings screens need YACL. Without YACL, PeriScan still runs, with the defa
 | Maximum scanned Y | The highest Y coordinate that is scanned, in every zone | 128 |
 | Minimum scanned Y | The lowest Y coordinate that is scanned, in every zone. The bedrock floor is never scanned; the default, -2032, means no other limit | -2032 |
 | Show highlights | Turn off to hide everything PeriScan draws, both the highlights and the unscanned chunk boxes. Scanning continues | On |
+| Only highlight loaded chunks | Turn on to draw block highlights only in the chunks loaded in your game. The others come back when their chunk loads. The unscanned chunk boxes are still drawn | Off |
 | Scan on | "Server": the server scans when it has PeriScan, and your game scans when it does not. "Client": your game always scans, and only the chunks loaded in your game are scanned | Server |
 | Highlight unscanned chunks | Shows chunks that have not been scanned yet as boxes | On |
 | Unscanned chunk color | Color of the boxes above | Orange |

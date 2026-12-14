@@ -2,9 +2,11 @@ package com.panyaaa256.periscan.render;
 
 import com.panyaaa256.periscan.scan.ChunkIndexedPositions;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.LongConsumer;
+import it.unimi.dsi.fastutil.longs.LongPredicate;
 
-import java.util.Collection;
+import java.util.function.Consumer;
 
 /**
  * Keeps the built mesh of every chunk of one highlight group and rebuilds only
@@ -53,7 +55,12 @@ final class HighlightMeshes {
 		}
 	}
 
-	Collection<HighlightGeometry.Mesh> meshes() {
-		return meshes.values();
+	/** Passes the mesh of every chunk that the filter accepts, given the chunk's key, to the action. */
+	void forEach(LongPredicate chunkFilter, Consumer<HighlightGeometry.Mesh> action) {
+		for (Long2ObjectMap.Entry<HighlightGeometry.Mesh> entry : meshes.long2ObjectEntrySet()) {
+			if (chunkFilter.test(entry.getLongKey())) {
+				action.accept(entry.getValue());
+			}
+		}
 	}
 }

@@ -137,6 +137,12 @@ public class PeriScanConfig {
 	@SerialEntry
 	public boolean showHighlights = true;
 
+	// true draws the block highlights only in the chunks this client has loaded;
+	// the ones elsewhere are kept and come back when their chunk loads. The
+	// unscanned chunk boxes are drawn either way.
+	@SerialEntry
+	public boolean loadedChunksOnly = false;
+
 	/** Where a scan runs. */
 	public enum ScanSide {
 		// On the server when it has PeriScan: it also reads the chunks that are not

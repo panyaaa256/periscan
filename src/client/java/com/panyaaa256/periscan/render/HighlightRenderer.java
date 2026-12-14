@@ -8,10 +8,12 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.panyaaa256.periscan.PeriScan;
 import com.panyaaa256.periscan.config.PeriScanConfig;
 import com.panyaaa256.periscan.integration.iris.IrisIntegration;
+import com.panyaaa256.periscan.scan.ChunkIndexedPositions;
 import com.panyaaa256.periscan.scan.ScanManager;
 import com.panyaaa256.periscan.scan.ZoneScanner;
 import com.panyaaa256.periscan.zone.Zone;
 import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongPredicate;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
@@ -192,24 +194,39 @@ public final class HighlightRenderer {
 	private static void addAllBoxes(VertexConsumer buffer, PoseStack.Pose pose, Vec3 camera, BoxDrawer drawer,
 			MeshDrawer meshDrawer, int alpha, int pendingAlpha) {
 		PeriScanConfig config = PeriScanConfig.get();
+		LongPredicate chunks = chunkFilter(config);
 		for (Zone zone : Zone.VALUES) {
 			if (config.zone(zone).visible) {
-				addMeshes(buffer, pose, camera, meshDrawer, ZONE_MESHES[zone.ordinal()],
+				addMeshes(buffer, pose, camera, meshDrawer, ZONE_MESHES[zone.ordinal()], chunks,
 						argb(alpha, config.zone(zone).color));
 			}
 		}
 		// Falling-block runs belong to the trench inner zone: they use its color and are hidden with it.
 		if (config.trenchInner.visible) {
 			int fallingColor = argb(alpha, config.trenchInner.color);
-			addMeshes(buffer, pose, camera, meshDrawer, FALLING_X_MESHES, fallingColor);
-			addMeshes(buffer, pose, camera, meshDrawer, FALLING_Z_MESHES, fallingColor);
+			addMeshes(buffer, pose, camera, meshDrawer, FALLING_X_MESHES, chunks, fallingColor);
+			addMeshes(buffer, pose, camera, meshDrawer, FALLING_Z_MESHES, chunks, fallingColor);
 		}
 		if (config.obsidianRisk.visible) {
-			addMeshes(buffer, pose, camera, meshDrawer, OBSIDIAN_RISK_MESHES, argb(alpha, config.obsidianRisk.color));
+			addMeshes(buffer, pose, camera, meshDrawer, OBSIDIAN_RISK_MESHES, chunks,
+					argb(alpha, config.obsidianRisk.color));
 		}
 		if (config.showPendingChunks) {
 			addPendingChunkBoxes(buffer, pose, camera, drawer, argb(pendingAlpha, config.pendingChunkColor));
 		}
+	}
+
+	/**
+	 * The chunks whose block highlights are drawn: every chunk, or only those this
+	 * client has loaded. The unscanned chunk boxes are not filtered.
+	 */
+	private static LongPredicate chunkFilter(PeriScanConfig config) {
+		ClientLevel level = Minecraft.getInstance().level;
+		if (!config.loadedChunksOnly || level == null) {
+			return key -> true;
+		}
+		return key -> level.getChunkSource().hasChunk(
+				ChunkIndexedPositions.chunkX(key), ChunkIndexedPositions.chunkZ(key));
 	}
 
 	private static int argb(int alpha, Color color) {
@@ -218,10 +235,8 @@ public final class HighlightRenderer {
 
 	/** Streams the cached meshes into the buffer, converting to camera-relative coordinates. */
 	private static void addMeshes(VertexConsumer buffer, PoseStack.Pose pose, Vec3 camera, MeshDrawer drawer,
-			HighlightMeshes meshes, int color) {
-		for (HighlightGeometry.Mesh mesh : meshes.meshes()) {
-			drawer.draw(buffer, pose, camera, color, mesh);
-		}
+			HighlightMeshes meshes, LongPredicate chunks, int color) {
+		meshes.forEach(chunks, mesh -> drawer.draw(buffer, pose, camera, color, mesh));
 	}
 
 	private static void meshFaces(VertexConsumer buffer, PoseStack.Pose pose, Vec3 camera, int color,

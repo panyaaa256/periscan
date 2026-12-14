@@ -12,8 +12,10 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -22,8 +24,11 @@ import java.util.function.Consumer;
  * and expiry of the profiles (see {@link ProfileSettings}) and the obsidian
  * prediction (see {@link ObsidianPredictionConfig}). Written by the
  * server's admin; PeriScan only creates it from a template when it is
- * missing, and reads it when the server starts and when an addon asks (see
- * {@link com.panyaaa256.periscan.api.PeriScanServer#reloadConfig}).
+ * missing. It reads the file when the server starts and when an addon asks
+ * (see {@link com.panyaaa256.periscan.api.PeriScanServer#reloadConfig}), and
+ * again whenever a setting is used after the file changed, so an edit applies
+ * from the next use without a restart. What already runs, such as a scan,
+ * keeps the settings it started with.
  */
 public final class ServerConfig {
 	private static final String TEMPLATE = "/periscan/periscan-server.json";
@@ -32,6 +37,8 @@ public final class ServerConfig {
 
 	private static ProfileSettings profiles = ProfileSettings.DEFAULT;
 	private static ObsidianPredictionConfig obsidianPrediction = ObsidianPredictionConfig.OFF;
+	// The file as it was when last read, readable or not; null before the first load.
+	private static FileStamp loaded;
 
 	private ServerConfig() {
 	}
@@ -40,18 +47,25 @@ public final class ServerConfig {
 		return FabricLoader.getInstance().getConfigDir().resolve("periscan-server.json");
 	}
 
-	/** The permissions and expiry of the server's profiles. */
+	/** The permissions and expiry of the server's profiles, read again first if the file changed. */
 	public static ProfileSettings profiles() {
+		refresh(file());
 		return profiles;
 	}
 
-	/** The obsidian prediction: whether the server works it out, and for which eater. */
+	/** The obsidian prediction (whether the server works it out, and for which eater), read again first if the file changed. */
 	public static ObsidianPredictionConfig obsidianPrediction() {
+		refresh(file());
 		return obsidianPrediction;
 	}
 
 	/** The settings of a config file. */
 	record Settings(ProfileSettings profiles, ObsidianPredictionConfig obsidianPrediction) {
+	}
+
+	/** The settings in use, as last read, without reading the file again. */
+	static Settings current() {
+		return new Settings(profiles, obsidianPrediction);
 	}
 
 	/**
@@ -69,13 +83,51 @@ public final class ServerConfig {
 	}
 
 	/**
+	 * The modification time and size of the file, to tell whether it changed
+	 * since it was read; {@link #MISSING} when there is no file.
+	 */
+	record FileStamp(long modifiedMillis, long size) {
+		static final FileStamp MISSING = new FileStamp(-1, -1);
+
+		static FileStamp of(Path file) {
+			try {
+				BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class);
+				return new FileStamp(attributes.lastModifiedTime().toMillis(), attributes.size());
+			} catch (IOException e) {
+				return MISSING;
+			}
+		}
+	}
+
+	/**
+	 * Reads the file again if it changed since it was last read, or was never
+	 * read. A file that could not be read is not tried again until it changes,
+	 * so a broken file is reported once, not at every use.
+	 *
+	 * @return whether the file was read again
+	 */
+	static boolean refresh(Path file) {
+		if (Objects.equals(loaded, FileStamp.of(file))) {
+			return false;
+		}
+		load(file);
+		return true;
+	}
+
+	/**
 	 * Reads the file and applies it, creating it from the template first when
-	 * it is missing. An unreadable file keeps the settings in use; the parts
-	 * of a readable file that cannot be understood are skipped.
+	 * it is missing, whether or not it changed. An unreadable file keeps the
+	 * settings in use; the parts of a readable file that cannot be understood
+	 * are skipped.
 	 */
 	public static LoadResult load() {
-		Path file = file();
+		return load(file());
+	}
+
+	static LoadResult load(Path file) {
 		createFromTemplate(file);
+		// Taken before reading: a change made while the file is read is read again at the next use.
+		loaded = FileStamp.of(file);
 		List<String> warnings = new ArrayList<>();
 		JsonObject root;
 		try {

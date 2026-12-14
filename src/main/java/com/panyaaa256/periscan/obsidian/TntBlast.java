@@ -47,10 +47,12 @@ public final class TntBlast {
 
 	/**
 	 * Height of the explosion above the plane's top surface, for TNT primed at
-	 * the given height above it (the TNT block's bottom).
+	 * the given height above it (the TNT block's bottom). TNT primed lower
+	 * than {@link #fallDistance} lands on the plane before its fuse runs out,
+	 * and explodes from there.
 	 */
 	public static double explosionHeight(double primedHeight) {
-		return primedHeight - fallDistance() + EXPLOSION_OFFSET;
+		return Math.max(primedHeight - fallDistance(), 0.0) + EXPLOSION_OFFSET;
 	}
 
 	/**

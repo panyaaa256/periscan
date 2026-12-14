@@ -4,3 +4,4 @@
 ### Changed
 - `config/periscan-server.json` is read again the next time one of its settings is used after it was edited, so turning the obsidian prediction on, for example, applies from the next scan started without restarting the server. A scan already running keeps the settings it started with
 - `obsidian_prediction.tnt_y` up to 5 blocks lower or higher than its range is now taken with a warning in the server's log instead of refusing the scans that ask for the prediction. TNT primed too low is taken as exploding where it lands, and TNT primed too high as breaking no blocks
+- When `obsidian_prediction` is on but set wrong, the server no longer refuses the scans that ask for the prediction: it scans without the prediction, and the chat shows what is wrong in yellow when the scan starts

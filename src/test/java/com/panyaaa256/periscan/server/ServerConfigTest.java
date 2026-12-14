@@ -119,7 +119,7 @@ class ServerConfigTest {
 			assertEquals("obsidian_prediction.tnt_y is not set", error(config), json);
 			assertEquals(TranslatableMessage.of("periscan.msg.obsidian_risk.tnt_y_not_set"), reason(config));
 			assertEquals(List.of("obsidian_prediction.tnt_y is not set;"
-					+ " scans that ask for the obsidian prediction are refused until it is fixed"), warnings);
+					+ " scans go on without the obsidian prediction until it is fixed"), warnings);
 		}
 	}
 
@@ -130,7 +130,7 @@ class ServerConfigTest {
 			JsonObject root = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8))
 					.getAsJsonObject();
 			assertTrue(root.getAsJsonObject("obsidian_prediction").get("tnt_y").isJsonNull());
-			// Turned on as it is, the prediction is refused until the TNT is set.
+			// Turned on as it is, the prediction is invalid until the TNT is set.
 			root.getAsJsonObject("obsidian_prediction").addProperty("enabled", true);
 			List<String> warnings = new ArrayList<>();
 			assertEquals("obsidian_prediction.tnt_y is not set",
@@ -176,7 +176,7 @@ class ServerConfigTest {
 		assertEquals(error, error(tooLow));
 		assertEquals(TranslatableMessage.of("periscan.msg.obsidian_risk.tnt_y_out_of_range", 133, 148, 69, 84),
 				reason(tooLow), "the players are told the same, in their language");
-		assertEquals(List.of(error + "; scans that ask for the obsidian prediction are refused until it is fixed"),
+		assertEquals(List.of(error + "; scans go on without the obsidian prediction until it is fixed"),
 				warnings);
 	}
 

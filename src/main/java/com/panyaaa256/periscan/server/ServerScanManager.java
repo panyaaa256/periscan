@@ -2,7 +2,7 @@ package com.panyaaa256.periscan.server;
 
 import com.panyaaa256.periscan.PeriScan;
 import com.panyaaa256.periscan.compat.ChunkPosCompat;
-import com.panyaaa256.periscan.network.ScanRefusedPayload;
+import com.panyaaa256.periscan.network.ObsidianRiskErrorPayload;
 import com.panyaaa256.periscan.network.ScanStartPayload;
 import com.panyaaa256.periscan.network.ScanStopPayload;
 import com.panyaaa256.periscan.server.profile.ServerProfileStore;
@@ -68,15 +68,14 @@ public final class ServerScanManager {
 	private static void start(ServerPlayer player, ScanStartPayload request) {
 		ObsidianPredictionConfig risk = ServerConfig.obsidianPrediction();
 		if (ServerScanSession.asksForObsidianPrediction(request) && risk instanceof ObsidianPredictionConfig.Invalid invalid) {
-			// The prediction would be for some other eater's TNT. The new request ends
-			// the player's scan all the same, as their client has dropped it already.
-			SESSIONS.remove(player.getUUID());
-			if (ServerPlayNetworking.canSend(player, ScanRefusedPayload.TYPE)) {
-				ServerPlayNetworking.send(player, new ScanRefusedPayload(request.scanId(), invalid.reason()));
+			// The prediction would be for some other eater's TNT, so the scan goes on
+			// without it. A client that does not know this payload tells the player
+			// that the server does not work the prediction out (see ScanFinishedPayload).
+			if (ServerPlayNetworking.canSend(player, ObsidianRiskErrorPayload.TYPE)) {
+				ServerPlayNetworking.send(player, new ObsidianRiskErrorPayload(request.scanId(), invalid.reason()));
 			}
-			PeriScan.LOGGER.debug("PeriScan: refused {}'s scan, which asks for the obsidian prediction: {}",
+			PeriScan.LOGGER.debug("PeriScan: {}'s scan asks for the obsidian prediction, which is set wrong, so it goes on without it: {}",
 					player.getName().getString(), invalid.error());
-			return;
 		}
 		SESSIONS.put(player.getUUID(), new ServerScanSession(player.getUUID(), request, risk));
 		// Scanning a server profile's area keeps the profile (see ServerProfile#expired).

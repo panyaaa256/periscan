@@ -24,7 +24,7 @@ import java.util.function.Consumer;
  * {@code tnt_y}. The TNT has no default: where it is primed depends on how the
  * eater is built, and a prediction for some other eater's TNT would mislead,
  * so the template leaves {@code tnt_y} null and the scans that ask for the
- * prediction are refused until it is set.
+ * prediction go on without it until it is set.
  */
 public sealed interface ObsidianPredictionConfig {
 	/** The server does not work the prediction out. */
@@ -41,7 +41,7 @@ public sealed interface ObsidianPredictionConfig {
 	// Primed higher than this above the layers, the blast breaks none of their
 	// blocks, not even those with no resistance: the eater would dig nothing.
 	int MAX_TNT_HEIGHT = highestBreakingHeight();
-	// Heights this far past either end are taken with a warning, not refused:
+	// Heights this far past either end are taken with a warning, not left invalid:
 	// an eater built a little off still gets a prediction.
 	int TNT_HEIGHT_LEEWAY = 5;
 
@@ -73,8 +73,8 @@ public sealed interface ObsidianPredictionConfig {
 	 * of its range, leeway included.
 	 *
 	 * @param error  what is wrong, for the server's log (English)
-	 * @param reason the same for the players whose scans are refused, in
-	 *               their language
+	 * @param reason the same for the players whose scans go on without the
+	 *               prediction, in their language
 	 */
 	record Invalid(String error, TranslatableMessage reason) implements ObsidianPredictionConfig {
 	}
@@ -114,7 +114,7 @@ public sealed interface ObsidianPredictionConfig {
 				warn.accept(invalid.error() + "; ignored while the prediction is off");
 				return OFF;
 			}
-			warn.accept(invalid.error() + "; scans that ask for the obsidian prediction are refused until it is fixed");
+			warn.accept(invalid.error() + "; scans go on without the obsidian prediction until it is fixed");
 			return invalid;
 		}
 		return enabled ? new On(layersPerPass, originY, tntY) : OFF;

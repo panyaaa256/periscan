@@ -111,8 +111,8 @@ final class ServerScanSession {
 
 	/**
 	 * @param configured the server config's obsidian prediction when the scan
-	 *                   starts; not {@link ObsidianPredictionConfig.Invalid} when
-	 *                   the scan asks for it
+	 *                   starts; the scan works the prediction out only when it
+	 *                   asks for it and this is {@link ObsidianPredictionConfig.On}
 	 */
 	ServerScanSession(UUID player, ScanStartPayload request, ObsidianPredictionConfig configured) {
 		this.player = player;

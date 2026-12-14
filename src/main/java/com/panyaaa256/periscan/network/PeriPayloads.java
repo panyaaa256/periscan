@@ -39,6 +39,7 @@ public final class PeriPayloads {
 		PayloadTypeRegistry.serverboundPlay().register(ProfileSyncRequestPayload.TYPE, ProfileSyncRequestPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(ProfileSyncResponsePayload.TYPE,
 				ProfileSyncResponsePayload.CODEC, MAX_PROFILE_SYNC_RESPONSE_SIZE);
+		PayloadTypeRegistry.clientboundPlay().register(ScanRefusedPayload.TYPE, ScanRefusedPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(ObsidianRiskPayload.TYPE, ObsidianRiskPayload.CODEC, MAX_OBSIDIAN_RISK_SIZE);
 	}
 }

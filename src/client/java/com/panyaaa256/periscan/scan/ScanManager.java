@@ -8,6 +8,7 @@ import com.panyaaa256.periscan.network.ChunkResultPayload;
 import com.panyaaa256.periscan.network.FallingRunsPayload;
 import com.panyaaa256.periscan.network.ObsidianRiskPayload;
 import com.panyaaa256.periscan.network.ScanFinishedPayload;
+import com.panyaaa256.periscan.network.ScanRefusedPayload;
 import com.panyaaa256.periscan.network.ScanStartPayload;
 import com.panyaaa256.periscan.network.ScanStopPayload;
 import com.panyaaa256.periscan.zone.Zone;
@@ -84,6 +85,7 @@ public class ScanManager {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
 		ClientPlayNetworking.registerGlobalReceiver(ChunkResultPayload.TYPE, (payload, context) -> onChunkResult(payload));
 		ClientPlayNetworking.registerGlobalReceiver(ScanFinishedPayload.TYPE, (payload, context) -> onScanFinished(payload));
+		ClientPlayNetworking.registerGlobalReceiver(ScanRefusedPayload.TYPE, (payload, context) -> onScanRefused(payload));
 		ClientPlayNetworking.registerGlobalReceiver(BlockUpdatesPayload.TYPE, (payload, context) -> onBlockUpdates(payload));
 		ClientPlayNetworking.registerGlobalReceiver(FallingRunsPayload.TYPE, (payload, context) -> onFallingRuns(payload));
 		ClientPlayNetworking.registerGlobalReceiver(ObsidianRiskPayload.TYPE, (payload, context) -> onObsidianRisk(payload));
@@ -425,6 +427,23 @@ public class ScanManager {
 		if (askedObsidianRisk && !finished.obsidianRisk()) {
 			VersionCompat.sendChat(player, Component.translatable("periscan.msg.obsidian_risk_off")
 					.withStyle(ChatFormatting.YELLOW));
+		}
+	}
+
+	/**
+	 * The server did not start the scan (remote mode): the scan ends here, as
+	 * with /peri scan clear, and /peri scan reload tries it again once the
+	 * server's admin has fixed its config.
+	 */
+	private void onScanRefused(ScanRefusedPayload refused) {
+		if (!remote || refused.scanId() != scanId) {
+			return;
+		}
+		clear();
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player != null) {
+			VersionCompat.sendChat(player, Component.translatable("periscan.msg.obsidian_risk_config_error",
+					refused.reason()).withStyle(ChatFormatting.RED));
 		}
 	}
 

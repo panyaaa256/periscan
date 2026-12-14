@@ -44,9 +44,20 @@ public final class ConfigJson {
 	/** The whole number under the key, from min to max, or the fallback. */
 	public static int integer(JsonObject object, String key, int fallback, int min, int max, String where,
 			Consumer<String> warn) {
+		Integer value = optionalInteger(object, key, min, max, where, problem -> warn.accept(problem + "; using " + fallback));
+		return value == null ? fallback : value;
+	}
+
+	/**
+	 * The whole number under the key, from min to max, or null when it is
+	 * missing or is not such a number. Only the latter is reported, without
+	 * saying what is used instead: that is the caller's.
+	 */
+	public static Integer optionalInteger(JsonObject object, String key, int min, int max, String where,
+			Consumer<String> problem) {
 		JsonElement element = object.get(key);
 		if (element == null) {
-			return fallback;
+			return null;
 		}
 		if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()) {
 			double value = element.getAsDouble();
@@ -54,8 +65,8 @@ public final class ConfigJson {
 				return (int) value;
 			}
 		}
-		warn.accept(where + "." + key + " must be a whole number from " + min + " to " + max + "; using " + fallback);
-		return fallback;
+		problem.accept(where + "." + key + " must be a whole number from " + min + " to " + max);
+		return null;
 	}
 
 	/** The true or false under the key, or the fallback. */

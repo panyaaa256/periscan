@@ -173,7 +173,9 @@ The server's admin turns the prediction on and describes the eater in the `obsid
 | `obsidian_prediction.enabled` | Whether the server works out the prediction for the players who turn it on | `false` |
 | `obsidian_prediction.layers_per_pass` | Layers the eater digs each time it passes (1–8) | `2` |
 | `obsidian_prediction.origin_y` | The highest layer of the eater's first pass | `63` |
-| `obsidian_prediction.tnt_y` | The Y of the block the eater's TNT is primed in during its first pass (the Y F3 shows for that block). The TNT falls freely and explodes after 80 ticks, about 73.5 blocks lower, so it must be at least 74 blocks above the top of the `origin_y` layer (`origin_y + 75` or more) and at most 384 | `139` |
+| `obsidian_prediction.tnt_y` | The Y of the block the eater's TNT is primed in during its first pass (the Y F3 shows for that block). The TNT falls freely and explodes after 80 ticks, about 73.5 blocks lower, so it must be at least 74 blocks above the top of the `origin_y` layer (`origin_y + 75` or more) and at most 384 | None (`139` in the template) |
+
+`tnt_y` has no default, as where the TNT is depends on how the eater is built. While `enabled` is `true` and `tnt_y` is missing or out of its range, the server logs what is wrong and refuses the scans that ask for the prediction: the player's scan stops, and the chat shows what is wrong in red. Players with the prediction off scan as usual. Other values out of their range are logged and replaced by their default.
 
 The server goes through the eater's passes from `origin_y` down to "Minimum scanned Y", `layers_per_pass` layers at a time, with the TNT lowered along with the layers, so it is as high above them in every pass as in the first. For each pass it works out how deep the blast breaks each block, from the height the TNT falls from, then lets the water of the layers flow:
 

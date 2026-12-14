@@ -3,6 +3,8 @@ package com.panyaaa256.periscan.server;
 import com.google.gson.JsonObject;
 import com.panyaaa256.periscan.obsidian.TntBlast;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -16,17 +18,26 @@ import java.util.function.Consumer;
  * "obsidian_prediction": { "enabled": false, "layers_per_pass": 2, "origin_y": 63, "tnt_y": 139 }
  * </pre>
  *
+ * <p>The TNT has no default once the prediction is on: where it is primed
+ * depends on how the eater is built, and a prediction for some other eater's
+ * TNT would mislead. Without a usable {@code tnt_y}, the scans that ask for
+ * the prediction are refused (see {@link #error}).
+ *
  * @param enabled       whether the server works the prediction out at all
  * @param layersPerPass layers the eater digs in one pass
  * @param originY       the highest layer of the eater's first pass
  * @param tntY          the Y of the block the eater's TNT is primed in, in
  *                      the first pass (the TNT's bottom). The eater lowers it
  *                      with its layers, so it stays the same height above them.
+ *                      Means nothing when there is an error.
+ * @param error         why the prediction cannot be worked out although it
+ *                      is on (tnt_y missing or out of its range), or null
  */
-public record ObsidianRiskSettings(boolean enabled, int layersPerPass, int originY, int tntY) {
-	// The TNT is primed this high above the top of the layers being dug unless the config says otherwise.
+public record ObsidianRiskSettings(boolean enabled, int layersPerPass, int originY, int tntY, String error) {
+	// Where the TNT is taken to be while the prediction is off, which needs no tnt_y.
 	private static final int DEFAULT_TNT_HEIGHT = 75;
-	public static final ObsidianRiskSettings DEFAULT = new ObsidianRiskSettings(false, 2, 63, 63 + 1 + DEFAULT_TNT_HEIGHT);
+	public static final ObsidianRiskSettings DEFAULT =
+			new ObsidianRiskSettings(false, 2, 63, 63 + 1 + DEFAULT_TNT_HEIGHT, null);
 	static final String KEY = "obsidian_prediction";
 	private static final Set<String> KEYS = Set.of("enabled", "layers_per_pass", "origin_y", "tnt_y");
 	// More layers per pass widen the margin of chunks each area needs, and so the memory it takes.
@@ -49,7 +60,8 @@ public record ObsidianRiskSettings(boolean enabled, int layersPerPass, int origi
 	/**
 	 * Reads the obsidian prediction's part of the config's root object.
 	 *
-	 * @param warn receives a message for each part that is skipped
+	 * @param warn receives a message for each part that is skipped, and for
+	 *             the error, if any
 	 */
 	public static ObsidianRiskSettings parse(JsonObject root, Consumer<String> warn) {
 		JsonObject object = ConfigJson.object(root, KEY, warn);
@@ -58,10 +70,27 @@ public record ObsidianRiskSettings(boolean enabled, int layersPerPass, int origi
 		int layersPerPass = ConfigJson.integer(object, "layers_per_pass", DEFAULT.layersPerPass, 1,
 				MAX_LAYERS_PER_PASS, KEY, warn);
 		int originY = ConfigJson.integer(object, "origin_y", DEFAULT.originY, MIN_Y, MAX_Y, KEY, warn);
-		// The TNT's bounds follow the origin, so a lone origin_y keeps the TNT at the default height above it.
+		// The TNT's range follows the origin.
 		int top = originY + 1;
-		int tntY = ConfigJson.integer(object, "tnt_y", top + DEFAULT_TNT_HEIGHT, top + MIN_TNT_HEIGHT,
-				top + MAX_TNT_HEIGHT, KEY, warn);
-		return new ObsidianRiskSettings(enabled, layersPerPass, originY, tntY);
+		List<String> problems = new ArrayList<>(1);
+		Integer tntY = ConfigJson.optionalInteger(object, "tnt_y", top + MIN_TNT_HEIGHT, top + MAX_TNT_HEIGHT, KEY,
+				problem -> problems.add(problem + " (" + MIN_TNT_HEIGHT + " to " + MAX_TNT_HEIGHT
+						+ " blocks above the top of the origin_y layer)"));
+		if (tntY != null) {
+			return new ObsidianRiskSettings(enabled, layersPerPass, originY, tntY, null);
+		}
+		if (problems.isEmpty() && enabled) {
+			problems.add(KEY + ".tnt_y is missing");
+		}
+		if (problems.isEmpty()) {
+			return new ObsidianRiskSettings(false, layersPerPass, originY, top + DEFAULT_TNT_HEIGHT, null);
+		}
+		String error = problems.get(0);
+		if (!enabled) {
+			warn.accept(error + "; ignored while the prediction is off");
+			return new ObsidianRiskSettings(false, layersPerPass, originY, top + DEFAULT_TNT_HEIGHT, null);
+		}
+		warn.accept(error + "; scans that ask for the obsidian prediction are refused until it is fixed");
+		return new ObsidianRiskSettings(true, layersPerPass, originY, top + DEFAULT_TNT_HEIGHT, error);
 	}
 }

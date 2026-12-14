@@ -135,6 +135,7 @@
 	"periscan.msg.remote_pending_chunks": "PeriScan: the server is scanning - %s chunks left",
 	"periscan.msg.ungenerated_chunks": "PeriScan: %s chunks of the region are not generated yet, so they were not scanned. Run /peri scan reload once they are.",
 	"periscan.msg.unreadable_chunks": "PeriScan: %s chunks could not be read from the server's save, so they were not scanned. The server log has the details.",
+	"periscan.msg.obsidian_risk_config_error": "PeriScan: the server did not scan, as its obsidian prediction is set wrong (%s). Its admin has to fix it in config/periscan-server.json; until then, turn the obsidian prediction off to scan.",
 	"periscan.msg.obsidian_risk_off": "PeriScan: the server does not work out the obsidian prediction. Its admin turns it on in config/periscan-server.json.",
 	"periscan.msg.all_disabled": "PeriScan: all zones are disabled. Enable at least one zone in the config."
 }

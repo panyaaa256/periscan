@@ -14,6 +14,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ServerConfigTest {
@@ -50,7 +51,7 @@ class ServerConfigTest {
 		ObsidianRiskSettings settings = parse("""
 				{"obsidian_prediction": {"enabled": true, "layers_per_pass": 3, "origin_y": -10, "tnt_y": 71}}""",
 				warnings).obsidianRisk();
-		assertEquals(new ObsidianRiskSettings(true, 3, -10, 71), settings);
+		assertEquals(new ObsidianRiskSettings(true, 3, -10, 71, null), settings);
 		assertEquals(80, settings.tntHeight(), "measured from the top of the origin layer");
 		assertTrue(warnings.isEmpty());
 	}
@@ -58,22 +59,55 @@ class ServerConfigTest {
 	@Test
 	void theDefaultTntIs75AboveTheOrigin() {
 		assertEquals(75, ObsidianRiskSettings.DEFAULT.tntHeight());
+	}
+
+	@Test
+	void theTntIsNotNeededWhileThePredictionIsOff() {
 		List<String> warnings = new ArrayList<>();
-		assertEquals(new ObsidianRiskSettings(false, 2, 0, 76), parse("""
-				{"obsidian_prediction": {"origin_y": 0}}""", warnings).obsidianRisk());
+		ObsidianRiskSettings settings = parse("""
+				{"obsidian_prediction": {"enabled": false, "origin_y": 0}}""", warnings).obsidianRisk();
+		assertEquals(new ObsidianRiskSettings(false, 2, 0, 76, null), settings);
 		assertTrue(warnings.isEmpty());
+	}
+
+	@Test
+	void aMissingTntIsAnErrorOnceThePredictionIsOn() {
+		List<String> warnings = new ArrayList<>();
+		ObsidianRiskSettings settings = parse("""
+				{"obsidian_prediction": {"enabled": true}}""", warnings).obsidianRisk();
+		assertTrue(settings.enabled());
+		assertEquals("obsidian_prediction.tnt_y is missing", settings.error());
+		assertEquals(List.of("obsidian_prediction.tnt_y is missing;"
+				+ " scans that ask for the obsidian prediction are refused until it is fixed"), warnings);
 	}
 
 	@Test
 	void theTntMustExplodeBeforeItLands() {
 		assertEquals(74, ObsidianRiskSettings.MIN_TNT_HEIGHT);
 		List<String> warnings = new ArrayList<>();
-		assertEquals(74, parse("""
-				{"obsidian_prediction": {"origin_y": 63, "tnt_y": 138}}""", warnings).obsidianRisk().tntHeight());
+		ObsidianRiskSettings lowest = parse("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 138}}""", warnings).obsidianRisk();
+		assertEquals(74, lowest.tntHeight());
+		assertNull(lowest.error());
 		assertTrue(warnings.isEmpty());
-		assertEquals(ObsidianRiskSettings.DEFAULT, parse("""
-				{"obsidian_prediction": {"origin_y": 63, "tnt_y": 137}}""", warnings).obsidianRisk());
-		assertEquals(List.of("obsidian_prediction.tnt_y must be a whole number from 138 to 448; using 139"), warnings);
+
+		ObsidianRiskSettings tooLow = parse("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 137}}""", warnings).obsidianRisk();
+		String error = "obsidian_prediction.tnt_y must be a whole number from 138 to 448"
+				+ " (74 to 384 blocks above the top of the origin_y layer)";
+		assertEquals(error, tooLow.error());
+		assertEquals(List.of(error + "; scans that ask for the obsidian prediction are refused until it is fixed"),
+				warnings);
+	}
+
+	@Test
+	void aWrongTntIsOnlyWarnedAboutWhileThePredictionIsOff() {
+		List<String> warnings = new ArrayList<>();
+		ObsidianRiskSettings settings = parse("""
+				{"obsidian_prediction": {"tnt_y": 0}}""", warnings).obsidianRisk();
+		assertEquals(ObsidianRiskSettings.DEFAULT, settings);
+		assertEquals(1, warnings.size());
+		assertTrue(warnings.get(0).endsWith("; ignored while the prediction is off"), warnings::toString);
 	}
 
 	@Test

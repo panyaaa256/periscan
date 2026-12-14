@@ -107,7 +107,11 @@ final class ServerScanSession {
 	private record RiskChunk(long key, byte[] classes) {
 	}
 
-	ServerScanSession(UUID player, ScanStartPayload request) {
+	/**
+	 * @param configured the server config's obsidian prediction when the scan
+	 *                   starts; without an error when the scan asks for it
+	 */
+	ServerScanSession(UUID player, ScanStartPayload request, ObsidianRiskSettings configured) {
 		this.player = player;
 		this.scanId = request.scanId();
 		this.dimension = request.dimension();
@@ -115,7 +119,6 @@ final class ServerScanSession {
 		// the same settings itself and shows them.
 		this.scanner = new ZoneScanner(request.cornerA(), request.cornerB(), request.settings(), new ArrayList<>());
 		this.fallingRunLength = request.settings().fallingRunLength();
-		ObsidianRiskSettings configured = ServerConfig.obsidianRisk();
 		this.riskSettings = request.settings().obsidianRisk() && configured.enabled() ? configured : null;
 		for (ChunkPos chunk : scanner.layout().chunks()) {
 			queue.enqueue(ChunkPosCompat.chunkKey(chunk));

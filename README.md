@@ -57,7 +57,7 @@ The jar to use for each Minecraft version:
 
 ### Older Minecraft versions
 
-Minecraft 1.20 to 1.21.8 (except 1.20.2) are no longer updated: PeriScan 2.2.0 is the last version for them, and it is still on [Modrinth](https://modrinth.com/mod/SW9trHou) and the [2.2.0 release](https://github.com/panyaaa256/periscan/releases/tag/v2.2.0). It cannot scan on the server, so the features above that need PeriScan on the server are not in it. Its source is on these branches:
+Minecraft 1.20 to 1.21.8 (except 1.20.2) are no longer updated: PeriScan 2.2.0 is the last version for them, and it is still on [Modrinth](https://modrinth.com/mod/periscan) and the [2.2.0 release](https://github.com/panyaaa256/periscan/releases/tag/v2.2.0). It cannot scan on the server, so the features above that need PeriScan on the server are not in it. Its source is on these branches:
 
 | Minecraft | Branch |
 |---|---|

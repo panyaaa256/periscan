@@ -57,7 +57,7 @@ Minecraftのバージョンごとに使うjarは次のとおりです。
 
 ### 古いMinecraftのバージョン
 
-Minecraft 1.20〜1.21.8（1.20.2を除く）向けの更新は終わりました。これらのバージョン向けの最後のPeriScanは2.2.0で、今も[Modrinth](https://modrinth.com/mod/SW9trHou)と[2.2.0のリリース](https://github.com/panyaaa256/periscan/releases/tag/v2.2.0)から入手できます。2.2.0はサーバーでスキャンできないので、上の機能のうちサーバーにPeriScanが必要なものはありません。ソースは次のブランチにあります。
+Minecraft 1.20〜1.21.8（1.20.2を除く）向けの更新は終わりました。これらのバージョン向けの最後のPeriScanは2.2.0で、今も[Modrinth](https://modrinth.com/mod/periscan)と[2.2.0のリリース](https://github.com/panyaaa256/periscan/releases/tag/v2.2.0)から入手できます。2.2.0はサーバーでスキャンできないので、上の機能のうちサーバーにPeriScanが必要なものはありません。ソースは次のブランチにあります。
 
 | Minecraft | ブランチ |
 |---|---|

@@ -41,6 +41,9 @@ public sealed interface ObsidianPredictionConfig {
 	// Primed higher than this above the layers, the blast breaks none of their
 	// blocks, not even those with no resistance: the eater would dig nothing.
 	int MAX_TNT_HEIGHT = highestBreakingHeight();
+	// Heights this far past either end are taken with a warning, not refused:
+	// an eater built a little off still gets a prediction.
+	int TNT_HEIGHT_LEEWAY = 5;
 
 	/** The prediction is off. */
 	record Off() implements ObsidianPredictionConfig {
@@ -67,7 +70,7 @@ public sealed interface ObsidianPredictionConfig {
 
 	/**
 	 * The prediction is on, but cannot be worked out: tnt_y is not set or out
-	 * of its range.
+	 * of its range, leeway included.
 	 *
 	 * @param error  what is wrong, for the server's log (English)
 	 * @param reason the same for the players whose scans are refused, in
@@ -90,12 +93,17 @@ public sealed interface ObsidianPredictionConfig {
 		int originY = ConfigJson.integer(object, "origin_y", 63, MIN_Y, MAX_Y, KEY, warn);
 		// The TNT's range follows the origin, which keeps it within what a dimension can be.
 		int top = originY + 1;
+		int lowest = MIN_TNT_HEIGHT - TNT_HEIGHT_LEEWAY;
+		int highest = MAX_TNT_HEIGHT + TNT_HEIGHT_LEEWAY;
 		List<Invalid> problems = new ArrayList<>(1);
-		Integer tntY = ConfigJson.optionalInteger(object, "tnt_y", top + MIN_TNT_HEIGHT, top + MAX_TNT_HEIGHT, KEY,
-				problem -> problems.add(new Invalid(problem + " (" + MIN_TNT_HEIGHT + " to " + MAX_TNT_HEIGHT
+		Integer tntY = ConfigJson.optionalInteger(object, "tnt_y", top + lowest, top + highest, KEY,
+				problem -> problems.add(new Invalid(problem + " (" + lowest + " to " + highest
 						+ " blocks above the top of the origin_y layer)",
 						TranslatableMessage.of("periscan.msg.obsidian_risk.tnt_y_out_of_range",
-								top + MIN_TNT_HEIGHT, top + MAX_TNT_HEIGHT, MIN_TNT_HEIGHT, MAX_TNT_HEIGHT))));
+								top + lowest, top + highest, lowest, highest))));
+		if (tntY != null) {
+			warnUnusualTnt(tntY - top, warn);
+		}
 		if (tntY == null && problems.isEmpty() && enabled) {
 			problems.add(new Invalid(KEY + ".tnt_y is not set",
 					TranslatableMessage.of("periscan.msg.obsidian_risk.tnt_y_not_set")));
@@ -110,6 +118,21 @@ public sealed interface ObsidianPredictionConfig {
 			return invalid;
 		}
 		return enabled ? new On(layersPerPass, originY, tntY) : OFF;
+	}
+
+	/**
+	 * Warns when the TNT's height, within the leeway, is outside the heights
+	 * the eater works from.
+	 */
+	private static void warnUnusualTnt(int height, Consumer<String> warn) {
+		String where = KEY + ".tnt_y is " + height + " blocks above the top of the origin_y layer, ";
+		if (height < MIN_TNT_HEIGHT) {
+			warn.accept(where + "below " + MIN_TNT_HEIGHT
+					+ ": the TNT lands before it explodes, so it is taken as exploding where it lands");
+		} else if (height > MAX_TNT_HEIGHT) {
+			warn.accept(where + "above " + MAX_TNT_HEIGHT
+					+ ": the blast reaches none of the layers, so it is taken as breaking no blocks");
+		}
 	}
 
 	/** The highest TNT height from MIN_TNT_HEIGHT up whose blast still breaks blocks of no resistance in the top layer. */

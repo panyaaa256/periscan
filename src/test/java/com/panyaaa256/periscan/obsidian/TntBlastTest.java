@@ -32,4 +32,10 @@ class TntBlastTest {
 		assertEquals(0, TntBlast.deepestLayer(4.0, 6.0F));
 		assertEquals(-1, TntBlast.deepestLayer(4.5, 6.0F));
 	}
+
+	@Test
+	void tntPrimedTooLowExplodesWhereItLands() {
+		assertEquals(TntBlast.explosionHeight(0), TntBlast.explosionHeight(73));
+		assertEquals(0.06125, TntBlast.explosionHeight(69), 1e-9);
+	}
 }

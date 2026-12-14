@@ -154,13 +154,27 @@ class ServerConfigTest {
 				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 138}}""", warnings);
 		assertEquals(74, assertInstanceOf(ObsidianPredictionConfig.On.class, lowest).tntHeight());
 		assertTrue(warnings.isEmpty());
+	}
 
+	@Test
+	void aTntUpToFiveBlocksTooLowIsOnlyWarnedAbout() {
+		List<String> warnings = new ArrayList<>();
+		ObsidianPredictionConfig low = prediction("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 133}}""", warnings);
+		assertEquals(69, assertInstanceOf(ObsidianPredictionConfig.On.class, low).tntHeight());
+		assertEquals(List.of("obsidian_prediction.tnt_y is 69 blocks above the top of the origin_y layer, below 74:"
+				+ " the TNT lands before it explodes, so it is taken as exploding where it lands"), warnings);
+	}
+
+	@Test
+	void aTntMoreThanFiveBlocksTooLowIsWrong() {
+		List<String> warnings = new ArrayList<>();
 		ObsidianPredictionConfig tooLow = prediction("""
-				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 137}}""", warnings);
-		String error = "obsidian_prediction.tnt_y must be a whole number from 138 to 143"
-				+ " (74 to 79 blocks above the top of the origin_y layer)";
+				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 132}}""", warnings);
+		String error = "obsidian_prediction.tnt_y must be a whole number from 133 to 148"
+				+ " (69 to 84 blocks above the top of the origin_y layer)";
 		assertEquals(error, error(tooLow));
-		assertEquals(TranslatableMessage.of("periscan.msg.obsidian_risk.tnt_y_out_of_range", 138, 143, 74, 79),
+		assertEquals(TranslatableMessage.of("periscan.msg.obsidian_risk.tnt_y_out_of_range", 133, 148, 69, 84),
 				reason(tooLow), "the players are told the same, in their language");
 		assertEquals(List.of(error + "; scans that ask for the obsidian prediction are refused until it is fixed"),
 				warnings);
@@ -175,8 +189,19 @@ class ServerConfigTest {
 		assertInstanceOf(ObsidianPredictionConfig.On.class, prediction("""
 				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 143}}""", warnings));
 		assertTrue(warnings.isEmpty());
+	}
+
+	@Test
+	void aTntUpToFiveBlocksTooHighIsOnlyWarnedAbout() {
+		List<String> warnings = new ArrayList<>();
+		ObsidianPredictionConfig high = prediction("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 148}}""", warnings);
+		assertEquals(84, assertInstanceOf(ObsidianPredictionConfig.On.class, high).tntHeight());
+		assertEquals(List.of("obsidian_prediction.tnt_y is 84 blocks above the top of the origin_y layer, above 79:"
+				+ " the blast reaches none of the layers, so it is taken as breaking no blocks"), warnings);
+
 		error(prediction("""
-				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 144}}""", warnings));
+				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 149}}""", new ArrayList<>()));
 	}
 
 	@Test

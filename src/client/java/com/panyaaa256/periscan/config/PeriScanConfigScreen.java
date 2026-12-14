@@ -50,6 +50,8 @@ public final class PeriScanConfigScreen {
 						.name(Component.translatable(KEY + "category.general"))
 						.option(tickBox("show_highlights", "show_highlights.desc", defaults.showHighlights,
 								() -> config.showHighlights, v -> config.showHighlights = v))
+						.option(tickBox("loaded_chunks_only", "loaded_chunks_only.desc", defaults.loadedChunksOnly,
+								() -> config.loadedChunksOnly, v -> config.loadedChunksOnly = v))
 						.option(option("scan_side", "scan_side.desc", defaults.scanSide,
 								() -> config.scanSide, v -> config.scanSide = v)
 								.controller(opt -> EnumControllerBuilder.create(opt)

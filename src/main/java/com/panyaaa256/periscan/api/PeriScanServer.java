@@ -133,7 +133,11 @@ public final class PeriScanServer {
 		ServerProfileStore.addListener(listener);
 	}
 
-	/** Reads {@code config/periscan-server.json} again, e.g. for an addon's reload command. */
+	/**
+	 * Reads {@code config/periscan-server.json} again now, even if it did not
+	 * change, e.g. for an addon's reload command that shows the warnings.
+	 * Without it, an edit applies anyway the next time a setting is used.
+	 */
 	public static ReloadResult reloadConfig() {
 		ServerConfig.LoadResult result = ServerConfig.load();
 		return new ReloadResult(result.read(), ServerConfig.file(), result.warnings());

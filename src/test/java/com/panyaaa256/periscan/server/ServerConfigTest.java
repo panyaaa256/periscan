@@ -6,19 +6,42 @@ import com.panyaaa256.periscan.network.TranslatableMessage;
 import com.panyaaa256.periscan.obsidian.TntBlast;
 import com.panyaaa256.periscan.server.profile.ProfileSettings;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ServerConfigTest {
+	private static final String OFF = """
+			{"obsidian_prediction": {"enabled": false, "tnt_y": null}}""";
+	private static final String ON = """
+			{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 139}}""";
+
+	@TempDir
+	Path dir;
+
+	// Each write gets its own modification time, so the test does not depend on the file system's clock resolution.
+	private long writes;
+
+	private Path write(String json) throws IOException {
+		Path file = dir.resolve("periscan-server.json");
+		Files.writeString(file, json);
+		Files.setLastModifiedTime(file, FileTime.fromMillis(1_000_000L + 10_000L * ++writes));
+		return file;
+	}
+
 	private static ServerConfig.Settings parse(String json, List<String> warnings) {
 		JsonObject root = JsonParser.parseString(json).getAsJsonObject();
 		return ServerConfig.parse(root, warnings::add);
@@ -201,5 +224,37 @@ class ServerConfigTest {
 		assertEquals(List.of(
 				"unknown key \"permission\"; ignored",
 				"obsidian_prediction: unknown key \"origin\"; ignored"), warnings);
+	}
+
+	@Test
+	void anEditedFileIsReadAgainAtTheNextUse() throws IOException {
+		ServerConfig.load(write(OFF));
+		assertEquals(ObsidianPredictionConfig.OFF, ServerConfig.current().obsidianPrediction());
+
+		Path file = write(ON);
+		assertTrue(ServerConfig.refresh(file));
+		assertInstanceOf(ObsidianPredictionConfig.On.class, ServerConfig.current().obsidianPrediction());
+	}
+
+	@Test
+	void anUnchangedFileIsNotReadAgain() throws IOException {
+		Path file = write(ON);
+		ServerConfig.load(file);
+		assertFalse(ServerConfig.refresh(file));
+	}
+
+	@Test
+	void aBrokenFileKeepsTheSettingsAndIsNotTriedAgainUntilItChanges() throws IOException {
+		ServerConfig.load(write(ON));
+
+		Path file = write("{\"obsidian_prediction\": {");
+		assertTrue(ServerConfig.refresh(file));
+		assertInstanceOf(ObsidianPredictionConfig.On.class, ServerConfig.current().obsidianPrediction(),
+				"an unreadable file keeps the settings in use");
+		assertFalse(ServerConfig.refresh(file), "the same broken file is reported once");
+
+		write(OFF);
+		assertTrue(ServerConfig.refresh(file));
+		assertEquals(ObsidianPredictionConfig.OFF, ServerConfig.current().obsidianPrediction());
 	}
 }

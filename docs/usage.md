@@ -66,7 +66,7 @@ Who can do this, how many profiles the server keeps and for how long are set in 
 | `profiles.max_count` | The most profiles `/peri add` can save on the server; `100` by default, `0` for no limit. Past it, profiles are only added in the player's game |
 | `profiles.expire_after_days` | Days before an unused server profile is removed; `20` by default, `0` keeps them. Adding, downloading and scanning the area count as use |
 
-A key PeriScan does not know is reported in the server log when the file is read, so a misspelt key does not go unnoticed. After editing the file, restart the server, or run `/periserver reload` when the server has PeriWatch.
+A key PeriScan does not know is reported in the server log when the file is read, so a misspelt key does not go unnoticed. An edited file is read again the next time one of its settings is used, so the server does not need a restart: the obsidian prediction settings, for example, apply from the next scan started. A scan already running keeps the settings it started with, so start it again with `/peri scan reload`. When the server has PeriWatch, `/periserver reload` reads the file at once and shows the warnings.
 
 Deleting a profile with `/peri remove <name>` also removes the schematics placed for it.
 

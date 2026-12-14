@@ -42,7 +42,7 @@
 	"periscan.config.eater.include_trench.desc": "ON: イーター領域が指定範囲全体(トレンチ含む)になります。OFF: トレンチを除いた内側のみになります。",
 	"periscan.config.category.obsidian_risk": "黒曜石予測",
 	"periscan.config.obsidian_risk.enabled": "サーバーに予測を求める",
-	"periscan.config.obsidian_risk.desc": "オーバーワールドを走査するとき、イーター領域で、ワールドイーターによって黒曜石になる溶岩源をハイライトします。イーターの原点Yから「スキャンする最小Y」まで、1回の通過ごとに爆破で開いた層に水が届く溶岩を求めます。計算はPeriScanを入れたサーバーだけが行います(スキャン側: サーバー)。サーバーの管理者がconfig/periscan-server.jsonでオンにし、イーターの1回に掘る層数・原点Y・TNTのYを設定している必要があります。クライアントだけでは何も表示されません。予測は目安です。実際に黒曜石になる溶岩が漏れることも、ならない溶岩がハイライトされることもあります。爆破で開く層より下の洞窟に落ちる水は追いません。溶岩がなくなるとハイライトはすぐに消えます。周りのブロックの変化が数秒止まると、その範囲を計算し直します(水を抜く、溶岩を覆うなど)。",
+	"periscan.config.obsidian_risk.desc": "オーバーワールドを走査するとき、イーター領域で、ワールドイーターによって黒曜石になる溶岩源をハイライトします。イーターのスイーパーが液体を消す一番上の層から「スキャンする最小Y」まで、1回の通過ごとに爆破で開いた層に水が届く溶岩を求めます。計算はPeriScanを入れたサーバーだけが行います(スキャン側: サーバー)。サーバーの管理者がconfig/periscan-server.jsonでオンにし、イーターの1回に掘る層数・スイーパーが液体を消す一番上の層のY・TNTのYを設定している必要があります。クライアントだけでは何も表示されません。予測は目安です。実際に黒曜石になる溶岩が漏れることも、ならない溶岩がハイライトされることもあります。爆破で開く層より下の洞窟に落ちる水は追いません。溶岩がなくなるとハイライトはすぐに消えます。周りのブロックの変化が数秒止まると、その範囲を計算し直します(水を抜く、溶岩を覆うなど)。",
 	"periscan.config.obsidian_risk.visible": "予測を表示",
 	"periscan.config.obsidian_risk.visible.desc": "OFFにすると、予測のハイライトを隠します。サーバーは計算を続けるので、ONに戻すとすぐに表示されます。",
 	"periscan.config.falling_run": "落下ブロックの連続数しきい値",
@@ -144,7 +144,7 @@
 	"periscan.msg.obsidian_risk_config_error": "PeriScan: サーバーの黒曜石予測の設定に誤りがあるため、走査しませんでした(%s)。サーバーの管理者がconfig/periscan-server.jsonで直す必要があります。それまでは、黒曜石予測をオフにすれば走査できます。",
 	"periscan.msg.obsidian_risk_config_warning": "PeriScan: サーバーの黒曜石予測の設定に誤りがあるため(%s)、黒曜石予測なしで走査します。サーバーの管理者がconfig/periscan-server.jsonで直したあと、/peri scan reloadで予測も求め直せます。",
 	"periscan.msg.obsidian_risk.tnt_y_not_set": "obsidian_prediction.tnt_y が設定されていません",
-	"periscan.msg.obsidian_risk.tnt_y_out_of_range": "obsidian_prediction.tnt_y は %s〜%s の整数にしてください。origin_y の層の上面から %s〜%s ブロック上です",
+	"periscan.msg.obsidian_risk.tnt_y_out_of_range": "obsidian_prediction.tnt_y は %s〜%s の整数にしてください。sweeper_y の層の上面から %s〜%s ブロック上です",
 	"periscan.msg.obsidian_risk_off": "PeriScan: このサーバーは黒曜石予測を計算しません。サーバーの管理者がconfig/periscan-server.jsonでオンにできます。",
 	"periscan.msg.all_disabled": "PeriScan: すべてのゾーンが無効です。configで少なくとも1つのゾーンを有効にしてください。"
 }

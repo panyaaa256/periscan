@@ -16,7 +16,7 @@ import java.util.function.Consumer;
  * server with PeriScan, and what it costs the server depends on these values.
  *
  * <pre>
- * "obsidian_prediction": { "enabled": false, "layers_per_pass": 2, "origin_y": 63, "tnt_y": null }
+ * "obsidian_prediction": { "enabled": false, "layers_per_pass": 2, "sweeper_y": 63, "tnt_y": null }
  * </pre>
  *
  * <p>The config is in one of three states: {@link Off}, {@link On} with a
@@ -44,6 +44,8 @@ public sealed interface ObsidianPredictionConfig {
 	// Heights this far past either end are taken with a warning, not left invalid:
 	// an eater built a little off still gets a prediction.
 	int TNT_HEIGHT_LEEWAY = 5;
+	// What sweeper_y was called up to 2.3.0: a config written then is still read.
+	String OLD_SWEEPER_Y = "origin_y";
 
 	/** The prediction is off. */
 	record Off() implements ObsidianPredictionConfig {
@@ -53,18 +55,19 @@ public sealed interface ObsidianPredictionConfig {
 	 * The prediction is on, for this eater.
 	 *
 	 * @param layersPerPass layers the eater digs in one pass
-	 * @param originY       the highest layer of the eater's first pass
+	 * @param sweeperY      the highest Y of the layers whose liquids the
+	 *                      eater's sweeper clears: the top layer of its first pass
 	 * @param tntY          the Y of the block the eater's TNT is primed in, in
 	 *                      the first pass (the TNT's bottom). The eater lowers it
 	 *                      with its layers, so it stays the same height above them.
 	 */
-	record On(int layersPerPass, int originY, int tntY) implements ObsidianPredictionConfig {
+	record On(int layersPerPass, int sweeperY, int tntY) implements ObsidianPredictionConfig {
 		/**
 		 * Height of the TNT, when primed, above the top of the layers being dug
 		 * (the TNT block's bottom), as {@link TntBlast#explosionHeight} takes it.
 		 */
 		public int tntHeight() {
-			return tntY - (originY + 1);
+			return tntY - (sweeperY + 1);
 		}
 	}
 
@@ -87,18 +90,23 @@ public sealed interface ObsidianPredictionConfig {
 	 */
 	static ObsidianPredictionConfig parse(JsonObject root, Consumer<String> warn) {
 		JsonObject object = ConfigJson.object(root, KEY, warn);
-		ConfigJson.warnUnknownKeys(object, Set.of("enabled", "layers_per_pass", "origin_y", "tnt_y"), KEY, warn);
+		// The old name is read only in place of the new one; beside it, it is an unknown key.
+		String sweeperKey = object.has(OLD_SWEEPER_Y) && !object.has("sweeper_y") ? OLD_SWEEPER_Y : "sweeper_y";
+		ConfigJson.warnUnknownKeys(object, Set.of("enabled", "layers_per_pass", sweeperKey, "tnt_y"), KEY, warn);
+		if (sweeperKey.equals(OLD_SWEEPER_Y)) {
+			warn.accept(KEY + "." + OLD_SWEEPER_Y + " is now called sweeper_y; read as sweeper_y, rename it");
+		}
 		boolean enabled = ConfigJson.bool(object, "enabled", false, KEY, warn);
 		int layersPerPass = ConfigJson.integer(object, "layers_per_pass", 2, 1, MAX_LAYERS_PER_PASS, KEY, warn);
-		int originY = ConfigJson.integer(object, "origin_y", 63, MIN_Y, MAX_Y, KEY, warn);
-		// The TNT's range follows the origin, which keeps it within what a dimension can be.
-		int top = originY + 1;
+		int sweeperY = ConfigJson.integer(object, sweeperKey, 63, MIN_Y, MAX_Y, KEY, warn);
+		// The TNT's range follows the sweeper's layer, which keeps it within what a dimension can be.
+		int top = sweeperY + 1;
 		int lowest = MIN_TNT_HEIGHT - TNT_HEIGHT_LEEWAY;
 		int highest = MAX_TNT_HEIGHT + TNT_HEIGHT_LEEWAY;
 		List<Invalid> problems = new ArrayList<>(1);
 		Integer tntY = ConfigJson.optionalInteger(object, "tnt_y", top + lowest, top + highest, KEY,
 				problem -> problems.add(new Invalid(problem + " (" + lowest + " to " + highest
-						+ " blocks above the top of the origin_y layer)",
+						+ " blocks above the top of the sweeper_y layer)",
 						TranslatableMessage.of("periscan.msg.obsidian_risk.tnt_y_out_of_range",
 								top + lowest, top + highest, lowest, highest))));
 		if (tntY != null) {
@@ -117,7 +125,7 @@ public sealed interface ObsidianPredictionConfig {
 			warn.accept(invalid.error() + "; scans go on without the obsidian prediction until it is fixed");
 			return invalid;
 		}
-		return enabled ? new On(layersPerPass, originY, tntY) : OFF;
+		return enabled ? new On(layersPerPass, sweeperY, tntY) : OFF;
 	}
 
 	/**
@@ -125,7 +133,7 @@ public sealed interface ObsidianPredictionConfig {
 	 * the eater works from.
 	 */
 	private static void warnUnusualTnt(int height, Consumer<String> warn) {
-		String where = KEY + ".tnt_y is " + height + " blocks above the top of the origin_y layer, ";
+		String where = KEY + ".tnt_y is " + height + " blocks above the top of the sweeper_y layer, ";
 		if (height < MIN_TNT_HEIGHT) {
 			warn.accept(where + "below " + MIN_TNT_HEIGHT
 					+ ": the TNT lands before it explodes, so it is taken as exploding where it lands");

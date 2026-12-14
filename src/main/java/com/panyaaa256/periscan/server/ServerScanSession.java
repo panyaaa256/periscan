@@ -296,7 +296,7 @@ final class ServerScanSession {
 		if (risk == null && riskSettings != null && area.valid()) {
 			FluidClasses classes = sharedClasses(TntBlast.explosionHeight(riskSettings.tntHeight()));
 			ObsidianRiskSolver.Settings settings = ObsidianRiskSolver.Settings.of(
-					riskSettings.layersPerPass(), riskSettings.originY(),
+					riskSettings.layersPerPass(), riskSettings.sweeperY(),
 					scanner.minY(level), classes);
 			risk = new ObsidianRiskTracker(area.minX(), area.minZ(), area.maxX(), area.maxZ(),
 					classes, settings, level.getMinY(), level.getMaxY());

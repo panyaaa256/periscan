@@ -51,7 +51,7 @@ Profiles are saved per world (per server in multiplayer). `/peri list` lists the
 
 #### Sharing with the server
 
-When the server also has PeriScan (Minecraft 1.21.9 and newer), `/peri add` saves the profile on the server too. Other players bring a server profile into their game with `/peri download <name>`.
+When the server also has PeriScan, `/peri add` saves the profile on the server too. Other players bring a server profile into their game with `/peri download <name>`.
 
 - If the server already has a profile of that name, the profile is only added in your game, with a yellow warning.
 - If your game already has a profile of that name, `/peri download` fails.
@@ -82,11 +82,11 @@ Deleting a profile with `/peri remove <name>` also removes the schematics placed
 
 How chunks get scanned depends on whether the server has PeriScan. In singleplayer, the game's own server has PeriScan too, so the scan always progresses as when the server has it.
 
-When "Scan on" in the settings is set to "Client", the scan progresses as when the server does not have PeriScan, even if it has it (Minecraft 1.21.9 and newer).
+When "Scan on" in the settings is set to "Client", the scan progresses as when the server does not have PeriScan, even if it has it.
 
 The server's PeriScan only counts when it is the same version as yours. When the versions differ, your game scans by itself and does not use the server's profiles, and the chat says so when you join.
 
-#### When the server has PeriScan (Minecraft 1.21.9 and newer)
+#### When the server has PeriScan
 
 The server scans every chunk of the area, including chunks no player has loaded. Until the scan is done, the bottom of the screen shows "the server is scanning - … chunks left", and a large orange box marks each chunk not scanned yet. To hide the boxes, turn off "Highlight unscanned chunks" in the settings.
 
@@ -166,7 +166,7 @@ Places where sand, gravel, concrete powder and similar blocks line up 10 or more
 
 ### Lava that will turn to obsidian
 
-When a World Eater's blast opens a layer, water flows into it and turns the lava it touches into obsidian. With the "Obsidian prediction" settings turned on, PeriScan highlights the lava sources in the eater area this will happen to, so you can drain or cover them before the eater comes. It works only for scans of the Overworld, the only dimension where this happens, and needs PeriScan on the server (Minecraft 1.21.9 and newer), turned on there by the server's admin, and the "Scan side" setting on "Server"; the client alone shows nothing. When the server has it off, the chat says so once the scan is done.
+When a World Eater's blast opens a layer, water flows into it and turns the lava it touches into obsidian. With the "Obsidian prediction" settings turned on, PeriScan highlights the lava sources in the eater area this will happen to, so you can drain or cover them before the eater comes. It works only for scans of the Overworld, the only dimension where this happens, and needs PeriScan on the server, turned on there by the server's admin, and the "Scan side" setting on "Server"; the client alone shows nothing. When the server has it off, the chat says so once the scan is done.
 
 The server's admin turns the prediction on and describes the eater in the `obsidian_prediction` part of the server's `config/periscan-server.json`. The server reads the file when it starts, and the settings apply to the scans started after that.
 
@@ -226,7 +226,7 @@ The settings screens need YACL. Without YACL, PeriScan still runs, with the defa
 | Maximum scanned Y | The highest Y coordinate that is scanned, in every zone | 128 |
 | Minimum scanned Y | The lowest Y coordinate that is scanned, in every zone. The bedrock floor is never scanned; the default, -2032, means no other limit | -2032 |
 | Show highlights | Turn off to hide everything PeriScan draws, both the highlights and the unscanned chunk boxes. Scanning continues | On |
-| Scan on | "Server": the server scans when it has PeriScan, and your game scans when it does not. "Client": your game always scans, and only the chunks loaded in your game are scanned (Minecraft 1.21.9 and newer) | Server |
+| Scan on | "Server": the server scans when it has PeriScan, and your game scans when it does not. "Client": your game always scans, and only the chunks loaded in your game are scanned | Server |
 | Highlight unscanned chunks | Shows chunks that have not been scanned yet as boxes | On |
 | Unscanned chunk color | Color of the boxes above | Orange |
 | Exclude push-destroyed blocks from waterlogged check | Blocks that pistons break, such as leaves, coral and dripstone, are not highlighted even when waterlogged | On |

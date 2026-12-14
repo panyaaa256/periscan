@@ -12,7 +12,7 @@ PeriScan is a Fabric mod for building perimeters. Give it the area, and it highl
 - Finds long runs of falling blocks, such as sand and gravel, inside the trenches
 - Follows block changes right away: a highlight disappears once its block is gone
 - Keeps scanned highlights visible from far away, so you can check the whole perimeter at once
-- With PeriScan on the server too (Minecraft 1.21.9 and newer), scans the whole area wherever you are, including chunks no player has loaded
+- With PeriScan on the server too, scans the whole area wherever you are, including chunks no player has loaded
 - With PeriScan on the server, highlights the lava sources a World Eater's water will turn to obsidian, pass by pass
 - Saves areas per world or server as named profiles
 - Adds keys to show or hide all highlights or a single zone
@@ -35,7 +35,7 @@ Block lists, colors and trench widths can be changed with `/peri config`, or fro
 - Optional: [Litematica](https://modrinth.com/mod/litematica), for placing schematics in bulk
 - Optional: [Mod Menu](https://modrinth.com/mod/modmenu), for opening the settings from the mod list
 
-PeriScan works with only the client having it. On Minecraft 1.21.9 and newer, it can also be installed on the server, together with Fabric API (YACL is not needed there). The server then scans the whole area for the players and follows block changes anywhere in it. In singleplayer, this works as is.
+PeriScan works with only the client having it. It can also be installed on the server, together with Fabric API (YACL is not needed there). The server then scans the whole area for the players and follows block changes anywhere in it. In singleplayer, this works as is.
 
 ## Compatibility
 

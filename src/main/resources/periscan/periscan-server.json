@@ -10,6 +10,6 @@
 		"enabled": false,
 		"layers_per_pass": 2,
 		"origin_y": 63,
-		"tnt_height": 75
+		"tnt_y": 139
 	}
 }

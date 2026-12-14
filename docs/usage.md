@@ -173,9 +173,9 @@ The server's admin turns the prediction on and describes the eater in the `obsid
 | `obsidian_prediction.enabled` | Whether the server works out the prediction for the players who turn it on | `false` |
 | `obsidian_prediction.layers_per_pass` | Layers the eater digs each time it passes (1–8) | `2` |
 | `obsidian_prediction.origin_y` | The highest layer of the eater's first pass | `63` |
-| `obsidian_prediction.tnt_height` | How many blocks above the top of the layers being dug the eater's TNT is when primed (the TNT block's bottom). The TNT falls freely and explodes after 80 ticks | `75` |
+| `obsidian_prediction.tnt_y` | The Y of the block the eater's TNT is primed in during its first pass (the Y F3 shows for that block). The TNT falls freely and explodes after 80 ticks, about 73.5 blocks lower, so it must be at least 74 blocks above the top of the `origin_y` layer (`origin_y + 75` or more) and at most 384 | `139` |
 
-The server goes through the eater's passes from `origin_y` down to "Minimum scanned Y", `layers_per_pass` layers at a time. For each pass it works out how deep the blast breaks each block, from the height the TNT falls from, then lets the water of the layers flow:
+The server goes through the eater's passes from `origin_y` down to "Minimum scanned Y", `layers_per_pass` layers at a time, with the TNT lowered along with the layers, so it is as high above them in every pass as in the first. For each pass it works out how deep the blast breaks each block, from the height the TNT falls from, then lets the water of the layers flow:
 
 - Water flows 7 blocks sideways, and again from where it falls into an opened block below.
 - Water that reaches a block with two water sources beside it and a solid block or a source below becomes a new source, as in the game, and flows 7 blocks from there.

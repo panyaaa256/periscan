@@ -142,6 +142,7 @@
 	"periscan.msg.ungenerated_chunks": "PeriScan: 範囲内の %s チャンクは未生成のため走査していません。生成されたら /peri scan reload を実行してください。",
 	"periscan.msg.unreadable_chunks": "PeriScan: %s チャンクはサーバーのセーブデータを読み込めなかったため走査していません。詳細はサーバーのログにあります。",
 	"periscan.msg.obsidian_risk_config_error": "PeriScan: サーバーの黒曜石予測の設定に誤りがあるため、走査しませんでした(%s)。サーバーの管理者がconfig/periscan-server.jsonで直す必要があります。それまでは、黒曜石予測をオフにすれば走査できます。",
+	"periscan.msg.obsidian_risk_config_warning": "PeriScan: サーバーの黒曜石予測の設定に誤りがあるため(%s)、黒曜石予測なしで走査します。サーバーの管理者がconfig/periscan-server.jsonで直したあと、/peri scan reloadで予測も求め直せます。",
 	"periscan.msg.obsidian_risk.tnt_y_not_set": "obsidian_prediction.tnt_y が設定されていません",
 	"periscan.msg.obsidian_risk.tnt_y_out_of_range": "obsidian_prediction.tnt_y は %s〜%s の整数にしてください。origin_y の層の上面から %s〜%s ブロック上です",
 	"periscan.msg.obsidian_risk_off": "PeriScan: このサーバーは黒曜石予測を計算しません。サーバーの管理者がconfig/periscan-server.jsonでオンにできます。",

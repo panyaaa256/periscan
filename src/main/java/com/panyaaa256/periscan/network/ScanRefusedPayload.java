@@ -7,8 +7,10 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Server to client: the server did not start the scan, and nothing of it
- * follows. Sent when the scan asks for the obsidian prediction while the
- * server has it on but its config is wrong.
+ * follows. PeriScan 2.3.0 sends it when the scan asks for the obsidian
+ * prediction while the server has it on but its config is wrong. Later
+ * versions scan without the prediction instead (see ObsidianRiskErrorPayload)
+ * and no longer send it; the client still handles it for 2.3.0 servers.
  *
  * @param scanId the scan request (ScanStartPayload) this belongs to
  * @param reason what is wrong, for the player's game to show in the player's language

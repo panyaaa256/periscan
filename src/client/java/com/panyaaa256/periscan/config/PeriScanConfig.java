@@ -102,7 +102,8 @@ public class PeriScanConfig {
 		return new ScanSettings(northSouthWidth, eastWestWidth, scanMaxY, scanMinY,
 				blockZone(trenchOuter), blockZone(trenchInner), bottomTrench.enabled, blockZone(eater),
 				List.copyOf(trenchInner.fenceBlocks), trenchInner.fallingRunLength, eater.includeTrench,
-				waterloggedExcludePushDestroy, List.copyOf(waterloggedBlacklist), false);
+				waterloggedExcludePushDestroy, List.copyOf(waterloggedBlacklist),
+				obsidianRisk.enabled);
 	}
 
 	private static ScanSettings.BlockZone blockZone(BlockZoneSettings settings) {
@@ -234,6 +235,22 @@ public class PeriScanConfig {
 	@SerialEntry
 	public EaterSettings eater = new EaterSettings();
 
+	/**
+	 * The obsidian prediction: lava sources the world eater will turn to
+	 * obsidian, worked out by a server with PeriScan. It is not a zone of its
+	 * own: it only adds to a scan of the zones. The eater it is worked out for
+	 * is set on the server (config/periscan-server.json), not here.
+	 */
+	public static final class ObsidianRiskSettings extends ZoneSettings {
+		ObsidianRiskSettings() {
+			super(false);
+			color = new Color(0xAA00FF);
+		}
+	}
+
+	@SerialEntry
+	public ObsidianRiskSettings obsidianRisk = new ObsidianRiskSettings();
+
 	// Waterlogged-check exclusions, shared by all zones. Only waterlogged blocks are
 	// highlighted (plain water sources never are). Blocks destroyed by a piston push
 	// (leaves, coral, pointed dripstone, ...) can be excluded automatically.
@@ -264,10 +281,12 @@ public class PeriScanConfig {
 		trenchInner = fix.orDefault(trenchInner, defaults.trenchInner);
 		bottomTrench = fix.orDefault(bottomTrench, defaults.bottomTrench);
 		eater = fix.orDefault(eater, defaults.eater);
+		obsidianRisk = fix.orDefault(obsidianRisk, defaults.obsidianRisk);
 		fix.zone(trenchOuter, defaults.trenchOuter);
 		fix.zone(trenchInner, defaults.trenchInner);
 		fix.zone(bottomTrench, defaults.bottomTrench);
 		fix.zone(eater, defaults.eater);
+		fix.zone(obsidianRisk, defaults.obsidianRisk);
 		trenchInner.fenceBlocks = fix.entries(trenchInner.fenceBlocks, defaults.trenchInner.fenceBlocks);
 		trenchInner.fallingRunLength = fix.clamp(trenchInner.fallingRunLength, MIN_FALLING_RUN, MAX_FALLING_RUN);
 		return fix.changed;

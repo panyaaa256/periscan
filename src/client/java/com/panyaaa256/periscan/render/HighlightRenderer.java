@@ -56,6 +56,7 @@ public final class HighlightRenderer {
 	private static final HighlightMeshes[] ZONE_MESHES = new HighlightMeshes[Zone.VALUES.length];
 	private static final HighlightMeshes FALLING_X_MESHES = new HighlightMeshes();
 	private static final HighlightMeshes FALLING_Z_MESHES = new HighlightMeshes();
+	private static final HighlightMeshes OBSIDIAN_RISK_MESHES = new HighlightMeshes();
 
 	static {
 		for (int i = 0; i < ZONE_MESHES.length; i++) {
@@ -175,6 +176,7 @@ public final class HighlightRenderer {
 		}
 		FALLING_X_MESHES.update(scan.fallingAlongXIndex());
 		FALLING_Z_MESHES.update(scan.fallingAlongZIndex());
+		OBSIDIAN_RISK_MESHES.update(scan.obsidianRiskIndex());
 	}
 
 	/** Drops the cached meshes while nothing is drawn, so they do not outlive the scan. */
@@ -184,6 +186,7 @@ public final class HighlightRenderer {
 		}
 		FALLING_X_MESHES.release();
 		FALLING_Z_MESHES.release();
+		OBSIDIAN_RISK_MESHES.release();
 	}
 
 	private static void addAllBoxes(VertexConsumer buffer, PoseStack.Pose pose, Vec3 camera, BoxDrawer drawer,
@@ -200,6 +203,9 @@ public final class HighlightRenderer {
 			int fallingColor = argb(alpha, config.trenchInner.color);
 			addMeshes(buffer, pose, camera, meshDrawer, FALLING_X_MESHES, fallingColor);
 			addMeshes(buffer, pose, camera, meshDrawer, FALLING_Z_MESHES, fallingColor);
+		}
+		if (config.obsidianRisk.visible) {
+			addMeshes(buffer, pose, camera, meshDrawer, OBSIDIAN_RISK_MESHES, argb(alpha, config.obsidianRisk.color));
 		}
 		if (config.showPendingChunks) {
 			addPendingChunkBoxes(buffer, pose, camera, drawer, argb(pendingAlpha, config.pendingChunkColor));

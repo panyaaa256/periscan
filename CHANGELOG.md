@@ -1,3 +1,5 @@
+The server now reads `config/periscan-server.json` again after it is edited, and a wrong obsidian prediction setting no longer stops the scans that ask for it. `obsidian_prediction.origin_y` is renamed to `sweeper_y`: a config that still has `origin_y` keeps working, but rename it.
+
 ### Added
 - Add "Only highlight loaded chunks" to the general settings. When it is on, block highlights are drawn only in the chunks loaded in your game, and the others come back when their chunk loads. The unscanned chunk boxes are still drawn. Off by default
 

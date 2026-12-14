@@ -169,7 +169,7 @@ public class ScanManager {
 		this.cornerB = b;
 		ScanSettings settings = config.scanSettings();
 		List<String> invalidEntries = new ArrayList<>();
-		this.scanner = new ZoneScanner(a, b, settings, invalidEntries);
+		this.scanner = new ZoneScanner(dim, a, b, settings, invalidEntries);
 		this.layout = scanner.layout();
 
 		List<Component> problems = new ArrayList<>();
@@ -185,14 +185,9 @@ public class ScanManager {
 			pendingChunks.add(ChunkPosCompat.chunkKey(chunk));
 		}
 
-		boolean wasRemote = remote;
-		// Without PeriScan on the server, the client scans even when set to the server.
+		// The server scans when it has PeriScan; without it, the client scans.
 		// A server of another version would not read the request (see ServerPeriScan).
-		remote = config.scanSide == PeriScanConfig.ScanSide.SERVER && ServerPeriScan.canSend(ScanStartPayload.TYPE);
-		if (wasRemote && !remote && ServerPeriScan.canSend(ScanStopPayload.TYPE)) {
-			// Switched to the client: the server would otherwise keep scanning.
-			ClientPlayNetworking.send(ScanStopPayload.INSTANCE);
-		}
+		remote = ServerPeriScan.canSend(ScanStartPayload.TYPE);
 		if (remote) {
 			// The chunks stay pending until their results arrive (onChunkResult).
 			askedObsidianRisk = settings.obsidianRisk() && ObsidianRiskTracker.appliesTo(dim);
@@ -334,20 +329,20 @@ public class ScanManager {
 				continue;
 			}
 			if (y >= minY && y <= maxY) {
-				updateHighlights(level, pos.set(x, y, z), minY);
+				updateHighlights(level, pos.set(x, y, z));
 			}
-			fallingRuns.markPosition(layout.trenchStrips(), x, y, z, minY + scanner.bottomTrenchLayers(), maxY);
+			scanner.markFallingRun(fallingRuns, x, y, z, minY, maxY);
 		}
 		changedBlocks.clear();
 	}
 
 	/** Re-evaluates a single block for every zone, like scanChunk does for a whole chunk. */
-	private void updateHighlights(ClientLevel level, BlockPos pos, int minY) {
+	private void updateHighlights(ClientLevel level, BlockPos pos) {
 		long key = pos.asLong();
 		for (ChunkIndexedPositions set : highlights.values()) {
 			set.remove(key);
 		}
-		scanner.scanBlock(pos.getX(), pos.getY(), pos.getZ(), level.getBlockState(pos), minY, addHighlight);
+		scanner.scanBlock(pos.getX(), pos.getY(), pos.getZ(), level.getBlockState(pos), addHighlight);
 	}
 
 	/** A chunk the server scanned (remote mode): its highlights replace what the chunk had. */
@@ -518,9 +513,7 @@ public class ScanManager {
 		if (!scanner.scanChunk(chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), minY, maxY, addHighlight)) {
 			return;
 		}
-		// The lowest layers belong to the bottom trench zone (when enabled), not the trench inner.
-		fallingRuns.markChunk(layout.trenchStrips(), chunkX, chunkZ,
-				minY + scanner.bottomTrenchLayers(), maxY, blockView(level));
+		scanner.markFallingRuns(fallingRuns, chunkX, chunkZ, minY, maxY, blockView(level));
 	}
 
 	private void flushFallingLines(ClientLevel level) {

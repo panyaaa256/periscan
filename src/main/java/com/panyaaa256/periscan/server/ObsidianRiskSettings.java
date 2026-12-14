@@ -47,7 +47,9 @@ public record ObsidianRiskSettings(boolean enabled, int layersPerPass, int origi
 	public static final int MAX_Y = 2031;
 	// Primed lower than this above the layers, the TNT lands on them before its fuse runs out.
 	public static final int MIN_TNT_HEIGHT = (int) Math.ceil(TntBlast.fallDistance());
-	public static final int MAX_TNT_HEIGHT = 384;
+	// Primed higher than this above the layers, the blast breaks none of their
+	// blocks, not even those with no resistance: the eater would dig nothing.
+	public static final int MAX_TNT_HEIGHT = highestBreakingHeight();
 
 	/**
 	 * Height of the TNT, when primed, above the top of the layers being dug
@@ -55,6 +57,15 @@ public record ObsidianRiskSettings(boolean enabled, int layersPerPass, int origi
 	 */
 	public int tntHeight() {
 		return tntY - (originY + 1);
+	}
+
+	/** The highest TNT height from MIN_TNT_HEIGHT up whose blast still breaks blocks of no resistance in the top layer. */
+	private static int highestBreakingHeight() {
+		int height = MIN_TNT_HEIGHT;
+		while (TntBlast.deepestLayer(TntBlast.explosionHeight(height + 1), 0.0F) >= 0) {
+			height++;
+		}
+		return height;
 	}
 
 	/**
@@ -70,7 +81,7 @@ public record ObsidianRiskSettings(boolean enabled, int layersPerPass, int origi
 		int layersPerPass = ConfigJson.integer(object, "layers_per_pass", DEFAULT.layersPerPass, 1,
 				MAX_LAYERS_PER_PASS, KEY, warn);
 		int originY = ConfigJson.integer(object, "origin_y", DEFAULT.originY, MIN_Y, MAX_Y, KEY, warn);
-		// The TNT's range follows the origin.
+		// The TNT's range follows the origin, which keeps it within what a dimension can be.
 		int top = originY + 1;
 		List<String> problems = new ArrayList<>(1);
 		Integer tntY = ConfigJson.optionalInteger(object, "tnt_y", top + MIN_TNT_HEIGHT, top + MAX_TNT_HEIGHT, KEY,

@@ -2,6 +2,7 @@ package com.panyaaa256.periscan.server;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.panyaaa256.periscan.obsidian.TntBlast;
 import com.panyaaa256.periscan.server.profile.ProfileSettings;
 import org.junit.jupiter.api.Test;
 
@@ -49,10 +50,10 @@ class ServerConfigTest {
 	void readsTheObsidianPrediction() {
 		List<String> warnings = new ArrayList<>();
 		ObsidianRiskSettings settings = parse("""
-				{"obsidian_prediction": {"enabled": true, "layers_per_pass": 3, "origin_y": -10, "tnt_y": 71}}""",
+				{"obsidian_prediction": {"enabled": true, "layers_per_pass": 3, "origin_y": -10, "tnt_y": 67}}""",
 				warnings).obsidianRisk();
-		assertEquals(new ObsidianRiskSettings(true, 3, -10, 71, null), settings);
-		assertEquals(80, settings.tntHeight(), "measured from the top of the origin layer");
+		assertEquals(new ObsidianRiskSettings(true, 3, -10, 67, null), settings);
+		assertEquals(76, settings.tntHeight(), "measured from the top of the origin layer");
 		assertTrue(warnings.isEmpty());
 	}
 
@@ -93,11 +94,38 @@ class ServerConfigTest {
 
 		ObsidianRiskSettings tooLow = parse("""
 				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 137}}""", warnings).obsidianRisk();
-		String error = "obsidian_prediction.tnt_y must be a whole number from 138 to 448"
-				+ " (74 to 384 blocks above the top of the origin_y layer)";
+		String error = "obsidian_prediction.tnt_y must be a whole number from 138 to 143"
+				+ " (74 to 79 blocks above the top of the origin_y layer)";
 		assertEquals(error, tooLow.error());
 		assertEquals(List.of(error + "; scans that ask for the obsidian prediction are refused until it is fixed"),
 				warnings);
+	}
+
+	@Test
+	void theTntMustBeLowEnoughForItsBlastToReachTheLayers() {
+		assertEquals(79, ObsidianRiskSettings.MAX_TNT_HEIGHT);
+		assertEquals(0, TntBlast.deepestLayer(TntBlast.explosionHeight(79), 0.0F));
+		assertEquals(-1, TntBlast.deepestLayer(TntBlast.explosionHeight(80), 0.0F));
+		List<String> warnings = new ArrayList<>();
+		assertNull(parse("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 143}}""", warnings)
+				.obsidianRisk().error());
+		assertTrue(warnings.isEmpty());
+		assertNotNull(parse("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 144}}""", warnings)
+				.obsidianRisk().error());
+	}
+
+	@Test
+	void theTntHasNoUpperBoundOfItsOwn() {
+		// Far above the overworld's build height: the range only follows the origin.
+		List<String> warnings = new ArrayList<>();
+		ObsidianRiskSettings settings = parse("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": 2000, "tnt_y": 2076}}""", warnings)
+				.obsidianRisk();
+		assertNull(settings.error());
+		assertEquals(75, settings.tntHeight());
+		assertTrue(warnings.isEmpty());
 	}
 
 	@Test

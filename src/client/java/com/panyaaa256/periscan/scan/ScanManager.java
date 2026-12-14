@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class ScanManager {
@@ -71,6 +72,8 @@ public class ScanManager {
 	private boolean askedObsidianRisk;
 	// Whether the server said it scans without the prediction as its config is wrong (ObsidianRiskErrorPayload).
 	private boolean obsidianRiskError;
+	// When the scan was sent to the server (System.nanoTime()), to tell how long it took.
+	private long remoteStartNanos;
 	private final LongOpenHashSet pendingChunks = new LongOpenHashSet();
 	// Positions (BlockPos longs) in the scanned zones whose block changed since the last tick.
 	private final LongOpenHashSet changedBlocks = new LongOpenHashSet();
@@ -194,6 +197,7 @@ public class ScanManager {
 			// The chunks stay pending until their results arrive (onChunkResult).
 			askedObsidianRisk = settings.obsidianRisk() && ObsidianRiskTracker.appliesTo(dim);
 			obsidianRiskError = false;
+			remoteStartNanos = System.nanoTime();
 			ClientPlayNetworking.send(new ScanStartPayload(++scanId, dim, a, b, settings));
 			return problems;
 		}
@@ -440,6 +444,9 @@ public class ScanManager {
 		if (player == null) {
 			return;
 		}
+		double seconds = (System.nanoTime() - remoteStartNanos) / 1e9;
+		VersionCompat.sendChat(player, Component.translatable("periscan.msg.remote_scan_finished",
+				String.format(Locale.ROOT, "%.1f", seconds)));
 		// Red, like the errors of the /peri command: part of the region was not scanned.
 		if (finished.ungenerated().length > 0) {
 			VersionCompat.sendChat(player, Component.translatable("periscan.msg.ungenerated_chunks",

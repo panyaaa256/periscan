@@ -88,7 +88,7 @@ The server's PeriScan only counts when it is the same version as yours. When the
 
 #### When the server has PeriScan
 
-The server scans every chunk of the area, including chunks no player has loaded. Until the scan is done, the bottom of the screen shows "the server is scanning - … chunks left", and a large orange box marks each chunk not scanned yet. To hide the boxes, turn off "Highlight unscanned chunks" in the settings.
+The server scans every chunk of the area, including chunks no player has loaded. Until the scan is done, the bottom of the screen shows "the server is scanning - … chunks left", and a large orange box marks each chunk not scanned yet. To hide the boxes, turn off "Highlight unscanned chunks" in the settings. Once it is done, the chat says "the scan is finished" with how many seconds it took since the scan was started.
 
 Runs of falling blocks are highlighted once the whole area has been scanned.
 

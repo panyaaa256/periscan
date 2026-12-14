@@ -6,6 +6,7 @@ import com.panyaaa256.periscan.network.BlockUpdatesPayload;
 import com.panyaaa256.periscan.network.ChunkResultPayload;
 import com.panyaaa256.periscan.network.FallingRunsPayload;
 import com.panyaaa256.periscan.network.ObsidianRiskPayload;
+import com.panyaaa256.periscan.network.ObsidianRiskProgressPayload;
 import com.panyaaa256.periscan.network.ScanFinishedPayload;
 import com.panyaaa256.periscan.network.ScanStartPayload;
 import com.panyaaa256.periscan.obsidian.FluidClasses;
@@ -36,6 +37,7 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -61,6 +63,10 @@ final class ServerScanSession {
 	private static final int RUN_CHUNKS_PER_PAYLOAD = 256;
 	// Lava positions per ObsidianRiskPayload (8 bytes each), well below its size limit.
 	private static final int RISK_POSITIONS_PER_PAYLOAD = 1 << 20;
+	// Ticks between ObsidianRiskProgressPayloads while an area is worked out.
+	private static final int RISK_PROGRESS_INTERVAL_TICKS = 20;
+	// riskPassY while no pass of the area has started.
+	private static final int NO_PASS = Integer.MIN_VALUE;
 	// Works out the obsidian prediction's areas, one at a time for all sessions,
 	// so a large region does not take the server's cores. Made on first use and
 	// stopped with the server (see stopObsidianRisk); only touched on the server thread.
@@ -104,6 +110,8 @@ final class ServerScanSession {
 	private final LongOpenHashSet riskReading = new LongOpenHashSet();
 	private final Queue<RiskChunk> riskRead = new ConcurrentLinkedQueue<>();
 	private CompletableFuture<LongOpenHashSet> riskSolving;
+	// The Y of the highest layer of the pass the solver is on, or NO_PASS; set by the solver's thread.
+	private volatile int riskPassY = NO_PASS;
 
 	/** A chunk's classes read from the save (null: no blocks), keyed as the tracker keys chunks. */
 	private record RiskChunk(long key, byte[] classes) {
@@ -350,6 +358,7 @@ final class ServerScanSession {
 			}
 			riskSolving = null;
 			riskArea = -1;
+			riskPassY = NO_PASS;
 			sendObsidianRisk(target);
 		}
 		RiskChunk read;
@@ -381,7 +390,7 @@ final class ServerScanSession {
 		}
 		if (riskMissing.isEmpty() && riskReading.isEmpty()) {
 			ObsidianRiskTracker.AreaWork work = risk.volume(riskArea);
-			riskSolving = CompletableFuture.supplyAsync(work::solve, riskSolver());
+			riskSolving = CompletableFuture.supplyAsync(() -> work.solve(y -> riskPassY = y), riskSolver());
 		}
 	}
 
@@ -400,6 +409,25 @@ final class ServerScanSession {
 					return null;
 				})
 				.thenAccept(classes -> riskRead.add(new RiskChunk(key, classes)));
+	}
+
+	/**
+	 * Tells the player, every RISK_PROGRESS_INTERVAL_TICKS, that an area of the
+	 * obsidian prediction is being worked out, and the pass the solver is on.
+	 * Nothing is sent while the areas wait for their blocks to settle.
+	 */
+	void sendObsidianRiskProgress(MinecraftServer server) {
+		if (risk == null || riskArea == -1 && riskSolving == null
+				|| server.getTickCount() % RISK_PROGRESS_INTERVAL_TICKS != 0) {
+			return;
+		}
+		ServerPlayer target = server.getPlayerList().getPlayer(player);
+		if (target == null || !ServerPlayNetworking.canSend(target, ObsidianRiskProgressPayload.TYPE)) {
+			return;
+		}
+		int passY = riskPassY;
+		ServerPlayNetworking.send(target, new ObsidianRiskProgressPayload(scanId,
+				passY == NO_PASS ? OptionalInt.empty() : OptionalInt.of(passY)));
 	}
 
 	/** Sends the lava at risk of every chunk whose prediction changed since the last call. */

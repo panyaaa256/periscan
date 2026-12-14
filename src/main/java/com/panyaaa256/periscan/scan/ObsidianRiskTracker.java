@@ -14,6 +14,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
+import java.util.function.IntConsumer;
+
 /**
  * Keeps the obsidian prediction of the eater area up to date.
  *
@@ -243,6 +245,11 @@ public final class ObsidianRiskTracker {
 
 		public LongOpenHashSet solve() {
 			return ObsidianRiskSolver.solve(volume, settings, coreMinX, coreMinZ, coreMaxX, coreMaxZ);
+		}
+
+		/** {@link #solve()}, telling onPass the Y of each pass's highest layer as the pass starts. */
+		public LongOpenHashSet solve(IntConsumer onPass) {
+			return ObsidianRiskSolver.solve(volume, settings, coreMinX, coreMinZ, coreMaxX, coreMaxZ, onPass);
 		}
 	}
 

@@ -113,6 +113,7 @@ public final class ServerScanManager {
 		List<ServerScanSession> scanning = new ArrayList<>();
 		for (ServerScanSession session : SESSIONS.values()) {
 			session.sendBlockUpdates(server);
+			session.sendObsidianRiskProgress(server);
 			if (!session.done()) {
 				scanning.add(session);
 			}

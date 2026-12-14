@@ -8,6 +8,7 @@ import com.panyaaa256.periscan.network.ChunkResultPayload;
 import com.panyaaa256.periscan.network.FallingRunsPayload;
 import com.panyaaa256.periscan.network.ObsidianRiskErrorPayload;
 import com.panyaaa256.periscan.network.ObsidianRiskPayload;
+import com.panyaaa256.periscan.network.ObsidianRiskProgressPayload;
 import com.panyaaa256.periscan.network.ScanFinishedPayload;
 import com.panyaaa256.periscan.network.ScanRefusedPayload;
 import com.panyaaa256.periscan.network.ScanStartPayload;
@@ -43,6 +44,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class ScanManager {
@@ -70,6 +72,8 @@ public class ScanManager {
 	private boolean askedObsidianRisk;
 	// Whether the server said it scans without the prediction as its config is wrong (ObsidianRiskErrorPayload).
 	private boolean obsidianRiskError;
+	// When the scan was sent to the server (System.nanoTime()), to tell how long it took.
+	private long remoteStartNanos;
 	private final LongOpenHashSet pendingChunks = new LongOpenHashSet();
 	// Positions (BlockPos longs) in the scanned zones whose block changed since the last tick.
 	private final LongOpenHashSet changedBlocks = new LongOpenHashSet();
@@ -95,6 +99,7 @@ public class ScanManager {
 		ClientPlayNetworking.registerGlobalReceiver(BlockUpdatesPayload.TYPE, (payload, context) -> onBlockUpdates(payload));
 		ClientPlayNetworking.registerGlobalReceiver(FallingRunsPayload.TYPE, (payload, context) -> onFallingRuns(payload));
 		ClientPlayNetworking.registerGlobalReceiver(ObsidianRiskPayload.TYPE, (payload, context) -> onObsidianRisk(payload));
+		ClientPlayNetworking.registerGlobalReceiver(ObsidianRiskProgressPayload.TYPE, (payload, context) -> onObsidianRiskProgress(payload));
 	}
 
 	public boolean isActive() {
@@ -192,6 +197,7 @@ public class ScanManager {
 			// The chunks stay pending until their results arrive (onChunkResult).
 			askedObsidianRisk = settings.obsidianRisk() && ObsidianRiskTracker.appliesTo(dim);
 			obsidianRiskError = false;
+			remoteStartNanos = System.nanoTime();
 			ClientPlayNetworking.send(new ScanStartPayload(++scanId, dim, a, b, settings));
 			return problems;
 		}
@@ -377,6 +383,22 @@ public class ScanManager {
 		}
 	}
 
+	/**
+	 * The server is working out an area of the obsidian prediction (remote
+	 * mode), shown above the hotbar like the chunks the server has left to
+	 * scan. It comes about once a second, and the message fades out a few
+	 * seconds after the last.
+	 */
+	private void onObsidianRiskProgress(ObsidianRiskProgressPayload progress) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (!remote || progress.scanId() != scanId || player == null) {
+			return;
+		}
+		VersionCompat.sendOverlay(player, progress.passY().isPresent()
+				? Component.translatable("periscan.msg.obsidian_risk_predicting_y", progress.passY().getAsInt())
+				: Component.translatable("periscan.msg.obsidian_risk_predicting"));
+	}
+
 	private static void replaceChunk(ChunkIndexedPositions set, int chunkX, int chunkZ, long[] positions) {
 		set.removeChunk(chunkX, chunkZ);
 		for (long pos : positions) {
@@ -422,6 +444,9 @@ public class ScanManager {
 		if (player == null) {
 			return;
 		}
+		double seconds = (System.nanoTime() - remoteStartNanos) / 1e9;
+		VersionCompat.sendChat(player, Component.translatable("periscan.msg.remote_scan_finished",
+				String.format(Locale.ROOT, "%.1f", seconds)));
 		// Red, like the errors of the /peri command: part of the region was not scanned.
 		if (finished.ungenerated().length > 0) {
 			VersionCompat.sendChat(player, Component.translatable("periscan.msg.ungenerated_chunks",

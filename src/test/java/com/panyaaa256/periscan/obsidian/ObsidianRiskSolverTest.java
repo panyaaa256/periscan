@@ -1,5 +1,6 @@
 package com.panyaaa256.periscan.obsidian;
 
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,13 @@ class ObsidianRiskSolverTest {
 
 	private static long pos(int x, int y, int z) {
 		return BlockPos.asLong(x, y, z);
+	}
+
+	@Test
+	void eachPassIsReportedFromTheSweeperDown() {
+		IntArrayList passes = new IntArrayList();
+		ObsidianRiskSolver.solve(ground(), SETTINGS, MIN, MIN, MAX, MAX, passes::add);
+		assertEquals(IntArrayList.of(10, 8, 6, 4, 2, 0), passes);
 	}
 
 	@Test

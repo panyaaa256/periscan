@@ -88,7 +88,7 @@ The server's PeriScan only counts when it is the same version as yours. When the
 
 #### When the server has PeriScan
 
-The server scans every chunk of the area, including chunks no player has loaded. Until the scan is done, the bottom of the screen shows "the server is scanning - … chunks left", and a large orange box marks each chunk not scanned yet. To hide the boxes, turn off "Highlight unscanned chunks" in the settings.
+The server scans every chunk of the area, including chunks no player has loaded. Until the scan is done, the bottom of the screen shows "the server is scanning - … chunks left", and a large orange box marks each chunk not scanned yet. To hide the boxes, turn off "Highlight unscanned chunks" in the settings. Once it is done, the chat says "the scan is finished" with how many seconds it took since the scan was started.
 
 Runs of falling blocks are highlighted once the whole area has been scanned.
 
@@ -189,6 +189,8 @@ The server goes through the eater's passes from the `sweeper_y` layer down to "M
 The prediction is an estimate, worked out with these simplifications, and need not match what the eater does: it can miss lava that turns to obsidian, and highlight lava that does not.
 
 A highlight disappears as soon as its lava is gone. When the blocks around it change, for example when you drain the water or cover the lava, that part is worked out again once the blocks there have stopped changing for a few seconds.
+
+While the server works out a part of the prediction, the text above the hotbar says "the server is predicting obsidian", with the Y of the highest layer of the pass it is on. A large eater area is worked out part by part, so the Y starts again from the `sweeper_y` layer for each part. A server running PeriScan 2.4.0 or older does not send this.
 
 ## Showing and hiding highlights
 

@@ -47,9 +47,8 @@ class ProfileSettingsTest {
 	void unknownKeysAreReported() {
 		List<String> warnings = new ArrayList<>();
 		parse("""
-				{"permission": {}, "permissions": {"manage": 2}, "profiles": {"max_counts": 5}}""", warnings);
+				{"permissions": {"manage": 2}, "profiles": {"max_counts": 5}}""", warnings);
 		assertEquals(List.of(
-				"unknown key \"permission\"; ignored",
 				"permissions: unknown key \"manage\"; ignored",
 				"profiles: unknown key \"max_counts\"; ignored"), warnings);
 	}

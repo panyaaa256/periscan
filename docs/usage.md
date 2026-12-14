@@ -84,6 +84,8 @@ How chunks get scanned depends on whether the server has PeriScan. In singleplay
 
 When "Scan on" in the settings is set to "Client", the scan progresses as when the server does not have PeriScan, even if it has it (Minecraft 1.21.9 and newer).
 
+The server's PeriScan only counts when it is the same version as yours. When the versions differ, your game scans by itself and does not use the server's profiles, and the chat says so when you join.
+
 #### When the server has PeriScan (Minecraft 1.21.9 and newer)
 
 The server scans every chunk of the area, including chunks no player has loaded. Until the scan is done, the bottom of the screen shows "the server is scanning - … chunks left", and a large orange box marks each chunk not scanned yet. To hide the boxes, turn off "Highlight unscanned chunks" in the settings.
@@ -142,9 +144,9 @@ West  |TT        E E E E         TT|    East
 
 ### Scanned height
 
-The scan covers the layers from just above the bedrock floor up to the "Maximum scanned Y" setting (default 128). Where the bottom is depends on the dimension: Y = -59 in the Overworld and Y = 5 in the Nether.
+Every zone scans the layers from the "Minimum scanned Y" setting up to the "Maximum scanned Y" setting (default 128). The scan never goes into the bedrock floor: with no minimum set (the default), it starts just above it, at Y = -59 in the Overworld and Y = 5 in the Nether.
 
-The "Trench bottom" zone is the lowest two of those layers: Y = -59 and -58 in the Overworld.
+The "Trench bottom" zone is the lowest two of those layers: Y = -59 and -58 in the Overworld with no minimum set.
 
 ### What "Inside the trench" looks for
 
@@ -161,6 +163,32 @@ Walls, fences, glass panes and iron bars, and the blocks that change when they r
 #### Runs of falling blocks
 
 Places where sand, gravel, concrete powder and similar blocks line up 10 or more times along the length of the trench. The number can be changed in the settings. Air, liquids and blocks that pistons break are not counted, but they do not end a run either.
+
+### Lava that will turn to obsidian
+
+When a World Eater's blast opens a layer, water flows into it and turns the lava it touches into obsidian. With the "Obsidian prediction" settings turned on, PeriScan highlights the lava sources in the eater area this will happen to, so you can drain or cover them before the eater comes. It works only for scans of the Overworld, the only dimension where this happens, and needs PeriScan on the server (Minecraft 1.21.9 and newer), turned on there by the server's admin, and the "Scan side" setting on "Server"; the client alone shows nothing. When the server has it off, the chat says so once the scan is done.
+
+The server's admin turns the prediction on and describes the eater in the `obsidian_prediction` part of the server's `config/periscan-server.json`. The server reads the file when it starts, and the settings apply to the scans started after that.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `obsidian_prediction.enabled` | Whether the server works out the prediction for the players who turn it on | `false` |
+| `obsidian_prediction.layers_per_pass` | Layers the eater digs each time it passes (1–8) | `2` |
+| `obsidian_prediction.origin_y` | The highest layer of the eater's first pass | `63` |
+| `obsidian_prediction.tnt_y` | The Y of the block the eater's TNT is primed in during its first pass (the Y F3 shows for that block). From `origin_y + 75` to `origin_y + 80`, that is 74 to 79 blocks above the top of the `origin_y` layer: the TNT falls freely and explodes after 80 ticks, about 73.5 blocks lower, so lower TNT lands before it explodes, and the blast of higher TNT reaches none of the layers | None (`null` in the template) |
+
+`tnt_y` has no default, as where the TNT is depends on how the eater is built: when you set `enabled` to `true`, set `tnt_y` too. While `enabled` is `true` and `tnt_y` is `null`, missing or out of its range, the server logs what is wrong and refuses the scans that ask for the prediction: the player's scan stops, and the chat shows what is wrong in red. Players with the prediction off scan as usual. Other values out of their range are logged and replaced by their default.
+
+The server goes through the eater's passes from `origin_y` down to "Minimum scanned Y", `layers_per_pass` layers at a time, with the TNT lowered along with the layers, so it is as high above them in every pass as in the first. For each pass it works out how deep the blast breaks each block, from the height the TNT falls from, then lets the water of the layers flow:
+
+- Water flows 7 blocks sideways, and again from where it falls into an opened block below.
+- Water that reaches a block with two water sources beside it and a solid block or a source below becomes a new source, as in the game, and flows 7 blocks from there.
+- Lava already touching water (above or beside it) is highlighted too.
+- Water falling into caves below the opened layers is not followed, so lava reached only that way is not highlighted.
+
+The prediction is an estimate, worked out with these simplifications, and need not match what the eater does: it can miss lava that turns to obsidian, and highlight lava that does not.
+
+A highlight disappears as soon as its lava is gone. When the blocks around it change, for example when you drain the water or cover the lava, that part is worked out again once the blocks there have stopped changing for a few seconds.
 
 ## Showing and hiding highlights
 
@@ -195,7 +223,8 @@ The settings screens need YACL. Without YACL, PeriScan still runs, with the defa
 |---|---|---|
 | North-south trench width | Width of the trenches at the north and south ends, in lanes (3–32) | 12 |
 | East-west trench width | Width of the trenches at the east and west ends, in lanes (3–32) | 3 |
-| Maximum scanned Y | The highest Y coordinate that is scanned | 128 |
+| Maximum scanned Y | The highest Y coordinate that is scanned, in every zone | 128 |
+| Minimum scanned Y | The lowest Y coordinate that is scanned, in every zone. The bedrock floor is never scanned; the default, -2032, means no other limit | -2032 |
 | Show highlights | Turn off to hide everything PeriScan draws, both the highlights and the unscanned chunk boxes. Scanning continues | On |
 | Scan on | "Server": the server scans when it has PeriScan, and your game scans when it does not. "Client": your game always scans, and only the chunks loaded in your game are scanned (Minecraft 1.21.9 and newer) | Server |
 | Highlight unscanned chunks | Shows chunks that have not been scanned yet as boxes | On |
@@ -222,7 +251,16 @@ These settings are only in the zones listed.
 | Inside the trench | Falling block run threshold | How many falling blocks in a row get highlighted (2–64, default 10) |
 | Inside the trench | State-changing blocks (specific lanes only) | Blocks highlighted only in the 2nd, 5th, 8th, 11th … lane |
 | Eater area | Include trench area | When on, the eater area is the whole area, trenches included (off by default) |
-| Eater area | Minimum scanned Y | The eater area only highlights blocks at this Y or above. The other zones are not affected. The default, -2032, means no lower limit |
+
+### Obsidian prediction
+
+The settings of [lava that will turn to obsidian](#lava-that-will-turn-to-obsidian). The eater it is worked out for is set on the server.
+
+| Setting | What it does | Default |
+|---|---|---|
+| Ask the server for it | Turn on to have the server work out the prediction, if it has it on | Off |
+| Show the prediction | Turn off to hide the prediction. It is still worked out | On |
+| Highlight color | The prediction's highlight color | Purple |
 
 ### Writing block lists
 

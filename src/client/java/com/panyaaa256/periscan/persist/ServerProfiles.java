@@ -2,6 +2,7 @@ package com.panyaaa256.periscan.persist;
 
 import com.panyaaa256.periscan.network.ProfileSyncRequestPayload;
 import com.panyaaa256.periscan.network.ProfileSyncResponsePayload;
+import com.panyaaa256.periscan.network.ServerPeriScan;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
@@ -46,9 +47,9 @@ public final class ServerProfiles {
 		});
 	}
 
-	/** Whether the server runs PeriScan with profile sync. */
+	/** Whether the server runs PeriScan of this game's version, with profile sync. */
 	public static boolean isAvailable() {
-		return ClientPlayNetworking.canSend(ProfileSyncRequestPayload.TYPE);
+		return ServerPeriScan.canSend(ProfileSyncRequestPayload.TYPE);
 	}
 
 	/** The names of the server's profiles, as of the last list or download. */

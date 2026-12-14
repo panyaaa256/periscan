@@ -2,6 +2,7 @@ package com.panyaaa256.periscan;
 
 import com.panyaaa256.periscan.network.PeriPayloads;
 import com.panyaaa256.periscan.server.ServerConfig;
+import com.panyaaa256.periscan.server.ServerProtocol;
 import com.panyaaa256.periscan.server.ServerScanManager;
 import com.panyaaa256.periscan.server.profile.ServerProfileStore;
 import com.panyaaa256.periscan.server.profile.ServerProfileSync;
@@ -23,6 +24,7 @@ public class PeriScan implements ModInitializer {
 	public void onInitialize() {
 		// Payload types are registered before the handlers that receive them.
 		PeriPayloads.register();
+		ServerProtocol.init();
 		ServerScanManager.init();
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> ServerConfig.load());
 		ServerProfileStore.init();

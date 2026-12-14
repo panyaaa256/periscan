@@ -65,6 +65,10 @@ public final class PeriScanConfigScreen {
 								() -> config.scanMaxY, v -> config.scanMaxY = v)
 								.controller(opt -> IntegerFieldControllerBuilder.create(opt).range(MIN_SCAN_Y, MAX_SCAN_Y))
 								.build())
+						.option(option("scan_min_y", "scan_min_y.desc", defaults.scanMinY,
+								() -> config.scanMinY, v -> config.scanMinY = v)
+								.controller(opt -> IntegerFieldControllerBuilder.create(opt).range(MIN_SCAN_Y, MAX_SCAN_Y))
+								.build())
 						.option(tickBox("show_pending", "show_pending.desc", defaults.showPendingChunks,
 								() -> config.showPendingChunks, v -> config.showPendingChunks = v))
 						.option(color("pending_color", defaults.pendingChunkColor,
@@ -93,10 +97,11 @@ public final class PeriScanConfigScreen {
 				.category(blockZoneCategory("eater", suggestions, defaults.eater, () -> config.eater)
 						.option(tickBox("eater.include_trench", "eater.include_trench.desc", defaults.eater.includeTrench,
 								() -> config.eater.includeTrench, v -> config.eater.includeTrench = v))
-						.option(option("eater.min_y", "eater.min_y.desc", defaults.eater.minY,
-								() -> config.eater.minY, v -> config.eater.minY = v)
-								.controller(opt -> IntegerFieldControllerBuilder.create(opt).range(MIN_SCAN_Y, MAX_SCAN_Y))
-								.build())
+						.build())
+				// Not a zone: asked of the server, and without a key to show or hide it.
+				.category(toggleCategory("obsidian_risk", "obsidian_risk.enabled", "obsidian_risk.desc",
+						"obsidian_risk.visible", "obsidian_risk.visible.desc", defaults.obsidianRisk,
+						() -> config.obsidianRisk)
 						.build())
 				.save(() -> {
 					PeriScanConfig.handler().save();
@@ -130,11 +135,18 @@ public final class PeriScanConfigScreen {
 	/** Enabled and visible toggles and color, shared by every zone. */
 	private static ConfigCategory.Builder zoneCategory(String zoneId, String enabledDescKey,
 			ZoneSettings defaults, Supplier<? extends ZoneSettings> current) {
+		return toggleCategory(zoneId, "zone.enabled", enabledDescKey, "zone.visible", "zone.visible.desc",
+				defaults, current);
+	}
+
+	/** A category with the on/off, shown/hidden and color options of a ZoneSettings, under the given names. */
+	private static ConfigCategory.Builder toggleCategory(String categoryId, String enabledKey, String enabledDescKey,
+			String visibleKey, String visibleDescKey, ZoneSettings defaults, Supplier<? extends ZoneSettings> current) {
 		return ConfigCategory.createBuilder()
-				.name(Component.translatable(KEY + "category." + zoneId))
-				.option(tickBox("zone.enabled", enabledDescKey, defaults.enabled,
+				.name(Component.translatable(KEY + "category." + categoryId))
+				.option(tickBox(enabledKey, enabledDescKey, defaults.enabled,
 						() -> current.get().enabled, v -> current.get().enabled = v))
-				.option(tickBox("zone.visible", "zone.visible.desc", defaults.visible,
+				.option(tickBox(visibleKey, visibleDescKey, defaults.visible,
 						() -> current.get().visible, v -> current.get().visible = v))
 				.option(color("zone.color", defaults.color,
 						() -> current.get().color, v -> current.get().color = v));

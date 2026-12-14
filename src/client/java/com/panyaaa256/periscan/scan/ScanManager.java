@@ -6,9 +6,13 @@ import com.panyaaa256.periscan.config.PeriScanConfig;
 import com.panyaaa256.periscan.network.BlockUpdatesPayload;
 import com.panyaaa256.periscan.network.ChunkResultPayload;
 import com.panyaaa256.periscan.network.FallingRunsPayload;
+import com.panyaaa256.periscan.network.ObsidianRiskPayload;
 import com.panyaaa256.periscan.network.ScanFinishedPayload;
+import com.panyaaa256.periscan.network.ScanRefusedPayload;
 import com.panyaaa256.periscan.network.ScanStartPayload;
 import com.panyaaa256.periscan.network.ScanStopPayload;
+import com.panyaaa256.periscan.network.ServerPeriScan;
+import com.panyaaa256.periscan.network.TranslatableMessage;
 import com.panyaaa256.periscan.zone.Zone;
 import com.panyaaa256.periscan.zone.ZoneLayout;
 import com.panyaaa256.periscan.zone.ZoneMatcher;
@@ -59,6 +63,10 @@ public class ScanManager {
 	private ChunkPos cornerB;
 	private final EnumMap<Zone, ChunkIndexedPositions> highlights = new EnumMap<>(Zone.class);
 	private final FallingRunTracker fallingRuns = new FallingRunTracker();
+	// Lava sources the eater will turn to obsidian (remote mode only: the server works them out).
+	private final ChunkIndexedPositions obsidianRisk = new ChunkIndexedPositions();
+	// Whether the scan sent to the server (scanId) asked for the obsidian prediction.
+	private boolean askedObsidianRisk;
 	private final LongOpenHashSet pendingChunks = new LongOpenHashSet();
 	// Positions (BlockPos longs) in the scanned zones whose block changed since the last tick.
 	private final LongOpenHashSet changedBlocks = new LongOpenHashSet();
@@ -79,8 +87,10 @@ public class ScanManager {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
 		ClientPlayNetworking.registerGlobalReceiver(ChunkResultPayload.TYPE, (payload, context) -> onChunkResult(payload));
 		ClientPlayNetworking.registerGlobalReceiver(ScanFinishedPayload.TYPE, (payload, context) -> onScanFinished(payload));
+		ClientPlayNetworking.registerGlobalReceiver(ScanRefusedPayload.TYPE, (payload, context) -> onScanRefused(payload));
 		ClientPlayNetworking.registerGlobalReceiver(BlockUpdatesPayload.TYPE, (payload, context) -> onBlockUpdates(payload));
 		ClientPlayNetworking.registerGlobalReceiver(FallingRunsPayload.TYPE, (payload, context) -> onFallingRuns(payload));
+		ClientPlayNetworking.registerGlobalReceiver(ObsidianRiskPayload.TYPE, (payload, context) -> onObsidianRisk(payload));
 	}
 
 	public boolean isActive() {
@@ -117,6 +127,11 @@ public class ScanManager {
 	/** Falling-block run highlights with runs along the Z axis. Do not modify. */
 	public ChunkIndexedPositions fallingAlongZIndex() {
 		return fallingRuns.alongZIndex();
+	}
+
+	/** Lava sources the eater will turn to obsidian. Do not modify. */
+	public ChunkIndexedPositions obsidianRiskIndex() {
+		return obsidianRisk;
 	}
 
 	public int pendingChunkCount() {
@@ -163,13 +178,15 @@ public class ScanManager {
 
 		boolean wasRemote = remote;
 		// Without PeriScan on the server, the client scans even when set to the server.
-		remote = config.scanSide == PeriScanConfig.ScanSide.SERVER && ClientPlayNetworking.canSend(ScanStartPayload.TYPE);
-		if (wasRemote && !remote && ClientPlayNetworking.canSend(ScanStopPayload.TYPE)) {
+		// A server of another version would not read the request (see ServerPeriScan).
+		remote = config.scanSide == PeriScanConfig.ScanSide.SERVER && ServerPeriScan.canSend(ScanStartPayload.TYPE);
+		if (wasRemote && !remote && ServerPeriScan.canSend(ScanStopPayload.TYPE)) {
 			// Switched to the client: the server would otherwise keep scanning.
 			ClientPlayNetworking.send(ScanStopPayload.INSTANCE);
 		}
 		if (remote) {
 			// The chunks stay pending until their results arrive (onChunkResult).
+			askedObsidianRisk = settings.obsidianRisk() && ObsidianRiskTracker.appliesTo(dim);
 			ClientPlayNetworking.send(new ScanStartPayload(++scanId, dim, a, b, settings));
 			return problems;
 		}
@@ -231,7 +248,7 @@ public class ScanManager {
 	}
 
 	public void deactivate() {
-		if (remote && ClientPlayNetworking.canSend(ScanStopPayload.TYPE)) {
+		if (remote && ServerPeriScan.canSend(ScanStopPayload.TYPE)) {
 			ClientPlayNetworking.send(ScanStopPayload.INSTANCE);
 		}
 		clear();
@@ -254,6 +271,7 @@ public class ScanManager {
 			set.clear();
 		}
 		fallingRuns.clear();
+		obsidianRisk.clear();
 		pendingChunks.clear();
 		changedBlocks.clear();
 	}
@@ -290,7 +308,7 @@ public class ScanManager {
 		if (changedBlocks.isEmpty()) {
 			return;
 		}
-		int minY = scanMinY(level);
+		int minY = scanner.minY(level);
 		int maxY = scanner.maxY(level);
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		LongIterator it = changedBlocks.iterator();
@@ -341,6 +359,16 @@ public class ScanManager {
 		for (FallingRunsPayload.ChunkRuns chunk : runs.chunks()) {
 			replaceChunk(fallingRuns.alongXIndex(), chunk.chunkX(), chunk.chunkZ(), chunk.alongX());
 			replaceChunk(fallingRuns.alongZIndex(), chunk.chunkX(), chunk.chunkZ(), chunk.alongZ());
+		}
+	}
+
+	/** The obsidian prediction of the server (remote mode), for the chunks whose prediction changed. */
+	private void onObsidianRisk(ObsidianRiskPayload risk) {
+		if (!remote || risk.scanId() != scanId) {
+			return;
+		}
+		for (ObsidianRiskPayload.ChunkLava chunk : risk.chunks()) {
+			replaceChunk(obsidianRisk, chunk.chunkX(), chunk.chunkZ(), chunk.positions());
 		}
 	}
 
@@ -398,6 +426,29 @@ public class ScanManager {
 			VersionCompat.sendChat(player, Component.translatable("periscan.msg.unreadable_chunks",
 					finished.unreadable().length).withStyle(ChatFormatting.RED));
 		}
+		// Not an error: the prediction is the server's to offer, and this one does not.
+		if (askedObsidianRisk && !finished.obsidianRisk()) {
+			VersionCompat.sendChat(player, Component.translatable("periscan.msg.obsidian_risk_off")
+					.withStyle(ChatFormatting.YELLOW));
+		}
+	}
+
+	/**
+	 * The server did not start the scan (remote mode): the scan ends here, as
+	 * with /peri scan clear, and /peri scan reload tries it again once the
+	 * server's admin has fixed its config.
+	 */
+	private void onScanRefused(ScanRefusedPayload refused) {
+		if (!remote || refused.scanId() != scanId) {
+			return;
+		}
+		clear();
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player != null) {
+			TranslatableMessage reason = refused.reason();
+			VersionCompat.sendChat(player, Component.translatable("periscan.msg.obsidian_risk_config_error",
+					Component.translatable(reason.key(), reason.args().toArray())).withStyle(ChatFormatting.RED));
+		}
 	}
 
 	private void clearChunkHighlights(ChunkPos pos) {
@@ -411,7 +462,7 @@ public class ScanManager {
 		ChunkPos cp = chunk.getPos();
 		int chunkX = ChunkPosCompat.chunkX(cp);
 		int chunkZ = ChunkPosCompat.chunkZ(cp);
-		int minY = scanMinY(level);
+		int minY = scanner.minY(level);
 		int maxY = scanner.maxY(level);
 		if (!scanner.scanChunk(chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), minY, maxY, addHighlight)) {
 			return;
@@ -422,7 +473,7 @@ public class ScanManager {
 	}
 
 	private void flushFallingLines(ClientLevel level) {
-		fallingRuns.flush(blockView(level), layout.region(), PeriScanConfig.get().trenchInner.fallingRunLength);
+		fallingRuns.flush(blockView(level), layout.region(), scanner.fallingRunLength());
 	}
 
 	/**
@@ -452,14 +503,12 @@ public class ScanManager {
 		};
 	}
 
-	/** Lowest scanned Y (inclusive): the bedrock floor is skipped where it is known. */
-	public static int scanMinY(ClientLevel level) {
-		return ZoneScanner.minY(level);
-	}
-
-	/** Highest scanned Y (inclusive), from the config. */
-	public static int scanMaxY(ClientLevel level) {
-		return Math.min(level.getMaxY(), PeriScanConfig.get().scanMaxY);
+	/**
+	 * The scanner of the active scan, which holds the settings the scan
+	 * started with; null while no scan is active.
+	 */
+	public ZoneScanner scanner() {
+		return scanner;
 	}
 
 	private void onTick(Minecraft client) {

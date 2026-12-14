@@ -35,13 +35,13 @@ class ScanStartPayloadTest {
 	@Test
 	void everyValueSurvivesTheRoundTrip() {
 		// Each value differs from its neighbors, so swapped fields would not decode equal.
-		ScanSettings settings = new ScanSettings(12, 3, -40,
+		ScanSettings settings = new ScanSettings(12, 3, -40, -50,
 				new BlockZone(true, List.of("minecraft:lava"), false),
 				new BlockZone(false, List.of("#periscan:immovable", "minecraft:obsidian"), true),
 				true,
 				new BlockZone(true, List.of(), true),
-				List.of("#minecraft:walls"), 10, false, -20,
-				true, List.of("minecraft:oak_stairs"));
+				List.of("#minecraft:walls"), 10, false,
+				true, List.of("minecraft:oak_stairs"), true);
 		ScanStartPayload payload = new ScanStartPayload(7, Level.NETHER, new ChunkPos(-3, 7), new ChunkPos(12, -40), settings);
 
 		assertEquals(payload, roundTrip(payload));
@@ -54,8 +54,8 @@ class ScanStartPayloadTest {
 		// Fabric API (registerLarge) and is not tested here.
 		List<String> entries = Collections.nCopies(2000, "minecraft:polished_blackstone_brick_stairs");
 		BlockZone zone = new BlockZone(true, entries, false);
-		ScanSettings settings = new ScanSettings(12, 3, 128, zone, zone, false, zone,
-				entries, 10, false, -2032, true, entries);
+		ScanSettings settings = new ScanSettings(12, 3, 128, -2032, zone, zone, false, zone,
+				entries, 10, false, true, entries, false);
 		ScanStartPayload payload = new ScanStartPayload(1, Level.OVERWORLD, new ChunkPos(0, 0), new ChunkPos(31, 31), settings);
 
 		assertEquals(payload, roundTrip(payload));

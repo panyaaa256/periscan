@@ -16,14 +16,18 @@ import java.util.List;
  * @param northSouthWidth trench thickness along Z
  * @param eastWestWidth   trench thickness along X
  * @param scanMaxY        highest scanned Y (inclusive), before clamping to the world
+ * @param scanMinY        lowest scanned Y (inclusive), before raising to the
+ *                        dimension's floor; also the lowest lava the obsidian
+ *                        prediction looks at
  * @param bottomTrench    whether the bottom trench zone is scanned
  * @param fenceBlocks     trench inner entries only highlighted in the fence lanes
- * @param eaterMinY       lowest Y (inclusive) the eater zone highlights
+ * @param obsidianRisk    whether the scan asks for the obsidian prediction
+ *                        (server scans only; the server has its settings)
  */
-public record ScanSettings(int northSouthWidth, int eastWestWidth, int scanMaxY,
+public record ScanSettings(int northSouthWidth, int eastWestWidth, int scanMaxY, int scanMinY,
 		BlockZone trenchOuter, BlockZone trenchInner, boolean bottomTrench, BlockZone eater,
-		List<String> fenceBlocks, int fallingRunLength, boolean eaterIncludeTrench, int eaterMinY,
-		boolean waterloggedExcludePushDestroy, List<String> waterloggedBlacklist) {
+		List<String> fenceBlocks, int fallingRunLength, boolean eaterIncludeTrench,
+		boolean waterloggedExcludePushDestroy, List<String> waterloggedBlacklist, boolean obsidianRisk) {
 
 	private static final StreamCodec<ByteBuf, List<String>> ENTRIES = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list());
 
@@ -48,6 +52,7 @@ public record ScanSettings(int northSouthWidth, int eastWestWidth, int scanMaxY,
 		buf.writeVarInt(northSouthWidth);
 		buf.writeVarInt(eastWestWidth);
 		buf.writeVarInt(scanMaxY);
+		buf.writeVarInt(scanMinY);
 		trenchOuter.write(buf);
 		trenchInner.write(buf);
 		buf.writeBoolean(bottomTrench);
@@ -55,16 +60,16 @@ public record ScanSettings(int northSouthWidth, int eastWestWidth, int scanMaxY,
 		ENTRIES.encode(buf, fenceBlocks);
 		buf.writeVarInt(fallingRunLength);
 		buf.writeBoolean(eaterIncludeTrench);
-		buf.writeVarInt(eaterMinY);
 		buf.writeBoolean(waterloggedExcludePushDestroy);
 		ENTRIES.encode(buf, waterloggedBlacklist);
+		buf.writeBoolean(obsidianRisk);
 	}
 
 	private static ScanSettings read(FriendlyByteBuf buf) {
-		return new ScanSettings(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
+		return new ScanSettings(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
 				BlockZone.read(buf), BlockZone.read(buf), buf.readBoolean(), BlockZone.read(buf),
-				readEntries(buf), buf.readVarInt(), buf.readBoolean(), buf.readVarInt(),
-				buf.readBoolean(), readEntries(buf));
+				readEntries(buf), buf.readVarInt(), buf.readBoolean(),
+				buf.readBoolean(), readEntries(buf), buf.readBoolean());
 	}
 
 	// Copied, like PeriScanConfig.scanSettings() does, so the lists cannot change.

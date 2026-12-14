@@ -19,11 +19,15 @@ public final class PeriPayloads {
 	private static final int MAX_FALLING_RUNS_SIZE = 16 << 20;
 	// Every profile of a server, a few hundred bytes each at most.
 	private static final int MAX_PROFILE_SYNC_RESPONSE_SIZE = 4 << 20;
+	// Lava at risk in the chunks of one area of the prediction, 8 bytes each: a
+	// lava lake can fill whole chunks.
+	private static final int MAX_OBSIDIAN_RISK_SIZE = 16 << 20;
 
 	private PeriPayloads() {
 	}
 
 	public static void register() {
+		PayloadTypeRegistry.clientboundConfiguration().register(ProtocolPayload.TYPE, ProtocolPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().registerLarge(ScanStartPayload.TYPE, ScanStartPayload.CODEC, MAX_SCAN_START_SIZE);
 		PayloadTypeRegistry.serverboundPlay().register(ScanStopPayload.TYPE, ScanStopPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(ChunkResultPayload.TYPE, ChunkResultPayload.CODEC, MAX_CHUNK_RESULT_SIZE);
@@ -36,5 +40,7 @@ public final class PeriPayloads {
 		PayloadTypeRegistry.serverboundPlay().register(ProfileSyncRequestPayload.TYPE, ProfileSyncRequestPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(ProfileSyncResponsePayload.TYPE,
 				ProfileSyncResponsePayload.CODEC, MAX_PROFILE_SYNC_RESPONSE_SIZE);
+		PayloadTypeRegistry.clientboundPlay().register(ScanRefusedPayload.TYPE, ScanRefusedPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().registerLarge(ObsidianRiskPayload.TYPE, ObsidianRiskPayload.CODEC, MAX_OBSIDIAN_RISK_SIZE);
 	}
 }

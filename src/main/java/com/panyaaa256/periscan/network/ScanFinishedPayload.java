@@ -12,8 +12,10 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * @param scanId      the scan request (ScanStartPayload) this belongs to
  * @param ungenerated chunks (ChunkPos longs) not generated yet (or only partly), so not scanned
  * @param unreadable  chunks whose saved data could not be read, so not scanned
+ * @param obsidianRisk whether the server works out the obsidian prediction of
+ *                    this scan: the scan asked for it and the server has it on
  */
-public record ScanFinishedPayload(int scanId, long[] ungenerated, long[] unreadable) implements CustomPacketPayload {
+public record ScanFinishedPayload(int scanId, long[] ungenerated, long[] unreadable, boolean obsidianRisk) implements CustomPacketPayload {
 
 	public static final Type<ScanFinishedPayload> TYPE = new Type<>(PeriScan.id("scan_finished"));
 
@@ -24,10 +26,11 @@ public record ScanFinishedPayload(int scanId, long[] ungenerated, long[] unreada
 		buf.writeVarInt(scanId);
 		buf.writeLongArray(ungenerated);
 		buf.writeLongArray(unreadable);
+		buf.writeBoolean(obsidianRisk);
 	}
 
 	private static ScanFinishedPayload read(FriendlyByteBuf buf) {
-		return new ScanFinishedPayload(buf.readVarInt(), buf.readLongArray(), buf.readLongArray());
+		return new ScanFinishedPayload(buf.readVarInt(), buf.readLongArray(), buf.readLongArray(), buf.readBoolean());
 	}
 
 	@Override

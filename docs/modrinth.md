@@ -13,6 +13,7 @@ PeriScan is a Fabric mod for building perimeters. Give it the area, and it highl
 - Follows block changes right away: a highlight disappears once its block is gone
 - Keeps scanned highlights visible from far away, so you can check the whole perimeter at once
 - With PeriScan on the server too (Minecraft 1.21.9 and newer), scans the whole area wherever you are, including chunks no player has loaded
+- With PeriScan on the server, highlights the lava sources a World Eater's water will turn to obsidian, pass by pass
 - Saves areas per world or server as named profiles
 - Adds keys to show or hide all highlights or a single zone
 - Places your schematics on the corners of the perimeter in bulk, if you have Litematica

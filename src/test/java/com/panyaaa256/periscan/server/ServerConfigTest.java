@@ -72,14 +72,40 @@ class ServerConfigTest {
 	}
 
 	@Test
-	void aMissingTntIsAnErrorOnceThePredictionIsOn() {
+	void aTntNotSetIsAnErrorOnceThePredictionIsOn() {
+		for (String json : List.of("""
+				{"obsidian_prediction": {"enabled": true}}""", """
+				{"obsidian_prediction": {"enabled": true, "tnt_y": null}}""")) {
+			List<String> warnings = new ArrayList<>();
+			ObsidianRiskSettings settings = parse(json, warnings).obsidianRisk();
+			assertTrue(settings.enabled());
+			assertEquals("obsidian_prediction.tnt_y is not set", settings.error(), json);
+			assertEquals(List.of("obsidian_prediction.tnt_y is not set;"
+					+ " scans that ask for the obsidian prediction are refused until it is fixed"), warnings);
+		}
+	}
+
+	@Test
+	void theTemplateLeavesTheTntToTheAdmin() throws IOException {
+		try (InputStream in = ServerConfig.class.getResourceAsStream("/periscan/periscan-server.json")) {
+			assertNotNull(in);
+			JsonObject root = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8))
+					.getAsJsonObject();
+			assertTrue(root.getAsJsonObject("obsidian_prediction").get("tnt_y").isJsonNull());
+			// Turned on as it is, the prediction is refused until the TNT is set.
+			root.getAsJsonObject("obsidian_prediction").addProperty("enabled", true);
+			List<String> warnings = new ArrayList<>();
+			assertEquals("obsidian_prediction.tnt_y is not set",
+					ServerConfig.parse(root, warnings::add).obsidianRisk().error());
+		}
+	}
+
+	@Test
+	void anEmptyTntIsWrong() {
 		List<String> warnings = new ArrayList<>();
 		ObsidianRiskSettings settings = parse("""
-				{"obsidian_prediction": {"enabled": true}}""", warnings).obsidianRisk();
-		assertTrue(settings.enabled());
-		assertEquals("obsidian_prediction.tnt_y is missing", settings.error());
-		assertEquals(List.of("obsidian_prediction.tnt_y is missing;"
-				+ " scans that ask for the obsidian prediction are refused until it is fixed"), warnings);
+				{"obsidian_prediction": {"enabled": true, "tnt_y": ""}}""", warnings).obsidianRisk();
+		assertTrue(settings.error().startsWith("obsidian_prediction.tnt_y must be a whole number"), settings::error);
 	}
 
 	@Test

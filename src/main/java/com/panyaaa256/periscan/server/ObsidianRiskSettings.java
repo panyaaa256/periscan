@@ -15,13 +15,14 @@ import java.util.function.Consumer;
  * server with PeriScan, and what it costs the server depends on these values.
  *
  * <pre>
- * "obsidian_prediction": { "enabled": false, "layers_per_pass": 2, "origin_y": 63, "tnt_y": 139 }
+ * "obsidian_prediction": { "enabled": false, "layers_per_pass": 2, "origin_y": 63, "tnt_y": null }
  * </pre>
  *
  * <p>The TNT has no default once the prediction is on: where it is primed
  * depends on how the eater is built, and a prediction for some other eater's
- * TNT would mislead. Without a usable {@code tnt_y}, the scans that ask for
- * the prediction are refused (see {@link #error}).
+ * TNT would mislead, so the template leaves {@code tnt_y} null. Without a
+ * usable {@code tnt_y}, the scans that ask for the prediction are refused
+ * (see {@link #error}).
  *
  * @param enabled       whether the server works the prediction out at all
  * @param layersPerPass layers the eater digs in one pass
@@ -31,7 +32,7 @@ import java.util.function.Consumer;
  *                      with its layers, so it stays the same height above them.
  *                      Means nothing when there is an error.
  * @param error         why the prediction cannot be worked out although it
- *                      is on (tnt_y missing or out of its range), or null
+ *                      is on (tnt_y not set or out of its range), or null
  */
 public record ObsidianRiskSettings(boolean enabled, int layersPerPass, int originY, int tntY, String error) {
 	// Where the TNT is taken to be while the prediction is off, which needs no tnt_y.
@@ -91,7 +92,7 @@ public record ObsidianRiskSettings(boolean enabled, int layersPerPass, int origi
 			return new ObsidianRiskSettings(enabled, layersPerPass, originY, tntY, null);
 		}
 		if (problems.isEmpty() && enabled) {
-			problems.add(KEY + ".tnt_y is missing");
+			problems.add(KEY + ".tnt_y is not set");
 		}
 		if (problems.isEmpty()) {
 			return new ObsidianRiskSettings(false, layersPerPass, originY, top + DEFAULT_TNT_HEIGHT, null);

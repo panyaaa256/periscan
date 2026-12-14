@@ -1,0 +1,205 @@
+package com.panyaaa256.periscan.server;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.panyaaa256.periscan.network.TranslatableMessage;
+import com.panyaaa256.periscan.obsidian.TntBlast;
+import com.panyaaa256.periscan.server.profile.ProfileSettings;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ServerConfigTest {
+	private static ServerConfig.Settings parse(String json, List<String> warnings) {
+		JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+		return ServerConfig.parse(root, warnings::add);
+	}
+
+	private static ObsidianPredictionConfig prediction(String json, List<String> warnings) {
+		return parse(json, warnings).obsidianPrediction();
+	}
+
+	private static String error(ObsidianPredictionConfig config) {
+		return assertInstanceOf(ObsidianPredictionConfig.Invalid.class, config).error();
+	}
+
+	private static TranslatableMessage reason(ObsidianPredictionConfig config) {
+		return assertInstanceOf(ObsidianPredictionConfig.Invalid.class, config).reason();
+	}
+
+	@Test
+	void missingPartsUseTheDefaults() {
+		List<String> warnings = new ArrayList<>();
+		ServerConfig.Settings settings = parse("{}", warnings);
+		assertEquals(ProfileSettings.DEFAULT, settings.profiles());
+		assertEquals(ObsidianPredictionConfig.OFF, settings.obsidianPrediction(),
+				"the server turns the prediction on itself");
+		assertTrue(warnings.isEmpty());
+	}
+
+	@Test
+	void theTemplateHoldsTheDefaults() throws IOException {
+		try (InputStream in = ServerConfig.class.getResourceAsStream("/periscan/periscan-server.json")) {
+			assertNotNull(in);
+			List<String> warnings = new ArrayList<>();
+			ServerConfig.Settings settings = parse(new String(in.readAllBytes(), StandardCharsets.UTF_8), warnings);
+			assertEquals(ProfileSettings.DEFAULT, settings.profiles());
+			assertEquals(ObsidianPredictionConfig.OFF, settings.obsidianPrediction());
+			assertTrue(warnings.isEmpty(), warnings::toString);
+		}
+	}
+
+	@Test
+	void readsTheObsidianPrediction() {
+		List<String> warnings = new ArrayList<>();
+		ObsidianPredictionConfig config = prediction("""
+				{"obsidian_prediction": {"enabled": true, "layers_per_pass": 3, "origin_y": -10, "tnt_y": 67}}""",
+				warnings);
+		ObsidianPredictionConfig.On on = assertInstanceOf(ObsidianPredictionConfig.On.class, config);
+		assertEquals(new ObsidianPredictionConfig.On(3, -10, 67), on);
+		assertEquals(76, on.tntHeight(), "measured from the top of the origin layer");
+		assertTrue(warnings.isEmpty());
+	}
+
+	@Test
+	void theDefaultsAreTwoLayersFromY63() {
+		List<String> warnings = new ArrayList<>();
+		assertEquals(new ObsidianPredictionConfig.On(2, 63, 139), prediction("""
+				{"obsidian_prediction": {"enabled": true, "tnt_y": 139}}""", warnings));
+		assertTrue(warnings.isEmpty());
+	}
+
+	@Test
+	void theTntIsNotNeededWhileThePredictionIsOff() {
+		List<String> warnings = new ArrayList<>();
+		assertEquals(ObsidianPredictionConfig.OFF, prediction("""
+				{"obsidian_prediction": {"enabled": false, "origin_y": 0}}""", warnings));
+		assertTrue(warnings.isEmpty());
+	}
+
+	@Test
+	void aTntNotSetIsAnErrorOnceThePredictionIsOn() {
+		for (String json : List.of("""
+				{"obsidian_prediction": {"enabled": true}}""", """
+				{"obsidian_prediction": {"enabled": true, "tnt_y": null}}""")) {
+			List<String> warnings = new ArrayList<>();
+			ObsidianPredictionConfig config = prediction(json, warnings);
+			assertEquals("obsidian_prediction.tnt_y is not set", error(config), json);
+			assertEquals(TranslatableMessage.of("periscan.msg.obsidian_risk.tnt_y_not_set"), reason(config));
+			assertEquals(List.of("obsidian_prediction.tnt_y is not set;"
+					+ " scans that ask for the obsidian prediction are refused until it is fixed"), warnings);
+		}
+	}
+
+	@Test
+	void theTemplateLeavesTheTntToTheAdmin() throws IOException {
+		try (InputStream in = ServerConfig.class.getResourceAsStream("/periscan/periscan-server.json")) {
+			assertNotNull(in);
+			JsonObject root = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8))
+					.getAsJsonObject();
+			assertTrue(root.getAsJsonObject("obsidian_prediction").get("tnt_y").isJsonNull());
+			// Turned on as it is, the prediction is refused until the TNT is set.
+			root.getAsJsonObject("obsidian_prediction").addProperty("enabled", true);
+			List<String> warnings = new ArrayList<>();
+			assertEquals("obsidian_prediction.tnt_y is not set",
+					error(ServerConfig.parse(root, warnings::add).obsidianPrediction()));
+		}
+	}
+
+	@Test
+	void anEmptyTntIsWrong() {
+		List<String> warnings = new ArrayList<>();
+		String error = error(prediction("""
+				{"obsidian_prediction": {"enabled": true, "tnt_y": ""}}""", warnings));
+		assertTrue(error.startsWith("obsidian_prediction.tnt_y must be a whole number"), error);
+	}
+
+	@Test
+	void theTntMustExplodeBeforeItLands() {
+		assertEquals(74, ObsidianPredictionConfig.MIN_TNT_HEIGHT);
+		List<String> warnings = new ArrayList<>();
+		ObsidianPredictionConfig lowest = prediction("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 138}}""", warnings);
+		assertEquals(74, assertInstanceOf(ObsidianPredictionConfig.On.class, lowest).tntHeight());
+		assertTrue(warnings.isEmpty());
+
+		ObsidianPredictionConfig tooLow = prediction("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 137}}""", warnings);
+		String error = "obsidian_prediction.tnt_y must be a whole number from 138 to 143"
+				+ " (74 to 79 blocks above the top of the origin_y layer)";
+		assertEquals(error, error(tooLow));
+		assertEquals(TranslatableMessage.of("periscan.msg.obsidian_risk.tnt_y_out_of_range", 138, 143, 74, 79),
+				reason(tooLow), "the players are told the same, in their language");
+		assertEquals(List.of(error + "; scans that ask for the obsidian prediction are refused until it is fixed"),
+				warnings);
+	}
+
+	@Test
+	void theTntMustBeLowEnoughForItsBlastToReachTheLayers() {
+		assertEquals(79, ObsidianPredictionConfig.MAX_TNT_HEIGHT);
+		assertEquals(0, TntBlast.deepestLayer(TntBlast.explosionHeight(79), 0.0F));
+		assertEquals(-1, TntBlast.deepestLayer(TntBlast.explosionHeight(80), 0.0F));
+		List<String> warnings = new ArrayList<>();
+		assertInstanceOf(ObsidianPredictionConfig.On.class, prediction("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 143}}""", warnings));
+		assertTrue(warnings.isEmpty());
+		error(prediction("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": 63, "tnt_y": 144}}""", warnings));
+	}
+
+	@Test
+	void theTntHasNoUpperBoundOfItsOwn() {
+		// Far above the overworld's build height: the range only follows the origin.
+		List<String> warnings = new ArrayList<>();
+		ObsidianPredictionConfig config = prediction("""
+				{"obsidian_prediction": {"enabled": true, "origin_y": 2000, "tnt_y": 2076}}""", warnings);
+		assertEquals(75, assertInstanceOf(ObsidianPredictionConfig.On.class, config).tntHeight());
+		assertTrue(warnings.isEmpty());
+	}
+
+	@Test
+	void aWrongTntIsOnlyWarnedAboutWhileThePredictionIsOff() {
+		List<String> warnings = new ArrayList<>();
+		assertEquals(ObsidianPredictionConfig.OFF, prediction("""
+				{"obsidian_prediction": {"tnt_y": 0}}""", warnings));
+		assertEquals(1, warnings.size());
+		assertTrue(warnings.get(0).endsWith("; ignored while the prediction is off"), warnings::toString);
+	}
+
+	@Test
+	void badObsidianValuesWarnAndUseTheDefaults() {
+		List<String> warnings = new ArrayList<>();
+		assertEquals(ObsidianPredictionConfig.OFF, prediction("""
+				{"obsidian_prediction": {"enabled": "yes", "layers_per_pass": 9, "origin_y": 2.5, "tnt_y": 0}}""",
+				warnings));
+		assertEquals(4, warnings.size());
+	}
+
+	@Test
+	void badEaterValuesUseTheDefaultsWhileTheTntIsSet() {
+		List<String> warnings = new ArrayList<>();
+		assertEquals(new ObsidianPredictionConfig.On(2, 63, 139), prediction("""
+				{"obsidian_prediction": {"enabled": true, "layers_per_pass": 0, "origin_y": "high", "tnt_y": 139}}""",
+				warnings));
+		assertEquals(2, warnings.size());
+	}
+
+	@Test
+	void unknownKeysAreReported() {
+		List<String> warnings = new ArrayList<>();
+		parse("""
+				{"permission": {}, "obsidian_prediction": {"origin": 63}}""", warnings);
+		assertEquals(List.of(
+				"unknown key \"permission\"; ignored",
+				"obsidian_prediction: unknown key \"origin\"; ignored"), warnings);
+	}
+}

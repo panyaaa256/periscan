@@ -1,0 +1,123 @@
+package com.panyaaa256.periscan.server;
+
+import com.google.gson.JsonObject;
+import com.panyaaa256.periscan.network.TranslatableMessage;
+import com.panyaaa256.periscan.obsidian.TntBlast;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+
+/**
+ * The obsidian prediction's part of the server config: whether the server
+ * works it out for the players who ask, and the world eater it works it out
+ * for. It is the server's, not the players': the prediction only exists on a
+ * server with PeriScan, and what it costs the server depends on these values.
+ *
+ * <pre>
+ * "obsidian_prediction": { "enabled": false, "layers_per_pass": 2, "origin_y": 63, "tnt_y": null }
+ * </pre>
+ *
+ * <p>The config is in one of three states: {@link Off}, {@link On} with a
+ * usable eater, or {@link Invalid} when it is on without a usable
+ * {@code tnt_y}. The TNT has no default: where it is primed depends on how the
+ * eater is built, and a prediction for some other eater's TNT would mislead,
+ * so the template leaves {@code tnt_y} null and the scans that ask for the
+ * prediction are refused until it is set.
+ */
+public sealed interface ObsidianPredictionConfig {
+	/** The server does not work the prediction out. */
+	ObsidianPredictionConfig OFF = new Off();
+
+	String KEY = "obsidian_prediction";
+	// More layers per pass widen the margin of chunks each area needs, and so the memory it takes.
+	int MAX_LAYERS_PER_PASS = 8;
+	// The highest and lowest Y a dimension can have.
+	int MIN_Y = -2032;
+	int MAX_Y = 2031;
+	// Primed lower than this above the layers, the TNT lands on them before its fuse runs out.
+	int MIN_TNT_HEIGHT = (int) Math.ceil(TntBlast.fallDistance());
+	// Primed higher than this above the layers, the blast breaks none of their
+	// blocks, not even those with no resistance: the eater would dig nothing.
+	int MAX_TNT_HEIGHT = highestBreakingHeight();
+
+	/** The prediction is off. */
+	record Off() implements ObsidianPredictionConfig {
+	}
+
+	/**
+	 * The prediction is on, for this eater.
+	 *
+	 * @param layersPerPass layers the eater digs in one pass
+	 * @param originY       the highest layer of the eater's first pass
+	 * @param tntY          the Y of the block the eater's TNT is primed in, in
+	 *                      the first pass (the TNT's bottom). The eater lowers it
+	 *                      with its layers, so it stays the same height above them.
+	 */
+	record On(int layersPerPass, int originY, int tntY) implements ObsidianPredictionConfig {
+		/**
+		 * Height of the TNT, when primed, above the top of the layers being dug
+		 * (the TNT block's bottom), as {@link TntBlast#explosionHeight} takes it.
+		 */
+		public int tntHeight() {
+			return tntY - (originY + 1);
+		}
+	}
+
+	/**
+	 * The prediction is on, but cannot be worked out: tnt_y is not set or out
+	 * of its range.
+	 *
+	 * @param error  what is wrong, for the server's log (English)
+	 * @param reason the same for the players whose scans are refused, in
+	 *               their language
+	 */
+	record Invalid(String error, TranslatableMessage reason) implements ObsidianPredictionConfig {
+	}
+
+	/**
+	 * Reads the obsidian prediction's part of the config's root object.
+	 *
+	 * @param warn receives a message for each part that is skipped, and for
+	 *             the error, if any
+	 */
+	static ObsidianPredictionConfig parse(JsonObject root, Consumer<String> warn) {
+		JsonObject object = ConfigJson.object(root, KEY, warn);
+		ConfigJson.warnUnknownKeys(object, Set.of("enabled", "layers_per_pass", "origin_y", "tnt_y"), KEY, warn);
+		boolean enabled = ConfigJson.bool(object, "enabled", false, KEY, warn);
+		int layersPerPass = ConfigJson.integer(object, "layers_per_pass", 2, 1, MAX_LAYERS_PER_PASS, KEY, warn);
+		int originY = ConfigJson.integer(object, "origin_y", 63, MIN_Y, MAX_Y, KEY, warn);
+		// The TNT's range follows the origin, which keeps it within what a dimension can be.
+		int top = originY + 1;
+		List<Invalid> problems = new ArrayList<>(1);
+		Integer tntY = ConfigJson.optionalInteger(object, "tnt_y", top + MIN_TNT_HEIGHT, top + MAX_TNT_HEIGHT, KEY,
+				problem -> problems.add(new Invalid(problem + " (" + MIN_TNT_HEIGHT + " to " + MAX_TNT_HEIGHT
+						+ " blocks above the top of the origin_y layer)",
+						TranslatableMessage.of("periscan.msg.obsidian_risk.tnt_y_out_of_range",
+								top + MIN_TNT_HEIGHT, top + MAX_TNT_HEIGHT, MIN_TNT_HEIGHT, MAX_TNT_HEIGHT))));
+		if (tntY == null && problems.isEmpty() && enabled) {
+			problems.add(new Invalid(KEY + ".tnt_y is not set",
+					TranslatableMessage.of("periscan.msg.obsidian_risk.tnt_y_not_set")));
+		}
+		if (!problems.isEmpty()) {
+			Invalid invalid = problems.get(0);
+			if (!enabled) {
+				warn.accept(invalid.error() + "; ignored while the prediction is off");
+				return OFF;
+			}
+			warn.accept(invalid.error() + "; scans that ask for the obsidian prediction are refused until it is fixed");
+			return invalid;
+		}
+		return enabled ? new On(layersPerPass, originY, tntY) : OFF;
+	}
+
+	/** The highest TNT height from MIN_TNT_HEIGHT up whose blast still breaks blocks of no resistance in the top layer. */
+	private static int highestBreakingHeight() {
+		int height = (int) Math.ceil(TntBlast.fallDistance());
+		while (TntBlast.deepestLayer(TntBlast.explosionHeight(height + 1), 0.0F) >= 0) {
+			height++;
+		}
+		return height;
+	}
+}

@@ -174,6 +174,15 @@ class ZoneLayoutTest {
 		}
 
 		@Test
+		void theEaterAreaIsKnownWhileTheEaterZoneIsDisabled() {
+			ZoneLayout off = large(new ZoneLayout.Settings(NS, EW, true, true, true, false, false));
+			assertEquals(new ZoneLayout.Rect(EW, NS, 47 - EW, 47 - NS), off.eaterArea());
+			assertFalse(has(off, 20, 20, Zone.EATER));
+			ZoneLayout whole = large(new ZoneLayout.Settings(NS, EW, true, true, true, false, true));
+			assertEquals(new ZoneLayout.Rect(0, 0, 47, 47), whole.eaterArea());
+		}
+
+		@Test
 		void singleChunkEaterIsWhatTheStripsLeave() {
 			// Chunk (0,0): X strips 0..2 / 13..15, one Z strip 4..15 -> eater x 3..12, z 0..3.
 			ZoneLayout layout = layout(0, 0, 0, 0, allEnabled(NS, EW));

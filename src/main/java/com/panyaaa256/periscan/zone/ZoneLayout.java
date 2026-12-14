@@ -99,6 +99,8 @@ public final class ZoneLayout {
 	// Bounds of everything that needs scanning (union of all enabled zone rects).
 	private Rect scanBounds;
 	private final Rect region;
+	// Where the world eater digs, whether the eater zone is enabled or not.
+	private Rect eaterArea;
 
 	private ZoneLayout(Rect region) {
 		this.region = region;
@@ -160,16 +162,13 @@ public final class ZoneLayout {
 			}
 		}
 
+		// The interior with the trenches removed (regardless of whether the trench
+		// zones themselves are enabled), or the whole region.
+		layout.eaterArea = settings.eaterIncludeTrench() ? new Rect(minX, minZ, maxX, maxZ) : new Rect(
+				stripXMin ? minX + ew : minX, stripZMin ? minZ + ns : minZ,
+				stripXMax ? maxX - ew : maxX, stripZMax ? maxZ - ns : maxZ);
 		if (settings.eater()) {
-			if (settings.eaterIncludeTrench()) {
-				layout.add(Zone.EATER, new Rect(minX, minZ, maxX, maxZ));
-			} else {
-				// The interior with the trenches removed (regardless of whether the
-				// trench zones themselves are enabled).
-				layout.add(Zone.EATER, new Rect(
-						stripXMin ? minX + ew : minX, stripZMin ? minZ + ns : minZ,
-						stripXMax ? maxX - ew : maxX, stripZMax ? maxZ - ns : maxZ));
-			}
+			layout.add(Zone.EATER, layout.eaterArea);
 		}
 
 		layout.scanBounds = layout.unionRects();
@@ -235,6 +234,14 @@ public final class ZoneLayout {
 	/** The specified region (outermost perimeter rectangle) in block coordinates. */
 	public Rect region() {
 		return region;
+	}
+
+	/**
+	 * Where the world eater digs: the eater zone's rect, also while the zone is
+	 * disabled. Not {@link Rect#valid() valid} when the trenches leave no room.
+	 */
+	public Rect eaterArea() {
+		return eaterArea;
 	}
 
 	/** Bitmask of zones (Zone#mask) that contain the given column. */

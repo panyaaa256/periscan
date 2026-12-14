@@ -14,10 +14,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * The server's settings, {@code config/periscan-server.json}: the permissions
- * and expiry of the profiles (see {@link ProfileSettings}). Written by the
+ * and expiry of the profiles (see {@link ProfileSettings}) and the obsidian
+ * prediction (see {@link ObsidianRiskSettings}). Written by the
  * server's admin; PeriScan only creates it from a template when it is
  * missing, and reads it when the server starts and when an addon asks (see
  * {@link com.panyaaa256.periscan.api.PeriScanServer#reloadConfig}).
@@ -25,7 +28,10 @@ import java.util.List;
 public final class ServerConfig {
 	private static final String TEMPLATE = "/periscan/periscan-server.json";
 
+	private static final Set<String> ROOT_KEYS = Set.of("permissions", "profiles", ObsidianRiskSettings.KEY);
+
 	private static ProfileSettings profiles = ProfileSettings.DEFAULT;
+	private static ObsidianRiskSettings obsidianRisk = ObsidianRiskSettings.DEFAULT;
 
 	private ServerConfig() {
 	}
@@ -37,6 +43,25 @@ public final class ServerConfig {
 	/** The permissions and expiry of the server's profiles. */
 	public static ProfileSettings profiles() {
 		return profiles;
+	}
+
+	/** The obsidian prediction: whether the server works it out, and for which eater. */
+	public static ObsidianRiskSettings obsidianRisk() {
+		return obsidianRisk;
+	}
+
+	/** The settings of a config file. */
+	record Settings(ProfileSettings profiles, ObsidianRiskSettings obsidianRisk) {
+	}
+
+	/**
+	 * Reads the config's root object.
+	 *
+	 * @param warn receives a message for each part that is skipped
+	 */
+	static Settings parse(JsonObject root, Consumer<String> warn) {
+		ConfigJson.warnUnknownKeys(root, ROOT_KEYS, null, warn);
+		return new Settings(ProfileSettings.parse(root, warn), ObsidianRiskSettings.parse(root, warn));
 	}
 
 	/** The outcome of a load: whether the file was read, and what was skipped in it. */
@@ -59,7 +84,9 @@ public final class ServerConfig {
 			PeriScan.LOGGER.warn("PeriScan: could not read {}; keeping the current settings: {}", file, e.toString());
 			return new LoadResult(false, List.of());
 		}
-		profiles = ProfileSettings.parse(root, warnings::add);
+		Settings settings = parse(root, warnings::add);
+		profiles = settings.profiles();
+		obsidianRisk = settings.obsidianRisk();
 		for (String warning : warnings) {
 			PeriScan.LOGGER.warn("PeriScan: {}: {}", file.getFileName(), warning);
 		}

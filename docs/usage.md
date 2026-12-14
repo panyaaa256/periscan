@@ -164,9 +164,18 @@ Places where sand, gravel, concrete powder and similar blocks line up 10 or more
 
 ### Lava that will turn to obsidian
 
-When a World Eater's blast opens a layer, water flows into it and turns the lava it touches into obsidian. With the "Obsidian prediction" settings turned on, PeriScan highlights the lava sources this will happen to, so you can drain or cover them before the eater comes. It needs PeriScan on the server (Minecraft 1.21.9 and newer) and the "Scan side" setting on "Server"; the client alone shows nothing.
+When a World Eater's blast opens a layer, water flows into it and turns the lava it touches into obsidian. With the "Obsidian prediction" settings turned on, PeriScan highlights the lava sources this will happen to, so you can drain or cover them before the eater comes. It needs PeriScan on the server (Minecraft 1.21.9 and newer), turned on there by the server's admin, and the "Scan side" setting on "Server"; the client alone shows nothing. When the server has it off, the chat says so once the scan is done.
 
-The server goes through the eater's passes from "Origin Y" down to "Minimum scanned Y", "Layers per pass" layers at a time. For each pass it works out how deep the blast breaks each block, from the height the TNT falls from, then lets the water of the layers flow:
+The server's admin turns the prediction on and describes the eater in the `obsidian_prediction` part of the server's `config/periscan-server.json`. The server reads the file when it starts, and the settings apply to the scans started after that.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `obsidian_prediction.enabled` | Whether the server works out the prediction for the players who turn it on | `false` |
+| `obsidian_prediction.layers_per_pass` | Layers the eater digs each time it passes (1–8) | `2` |
+| `obsidian_prediction.origin_y` | The highest layer of the eater's first pass | `63` |
+| `obsidian_prediction.tnt_height` | How many blocks above the top of the layers being dug the eater's TNT is when primed (the TNT block's bottom). The TNT falls freely and explodes after 80 ticks | `75` |
+
+The server goes through the eater's passes from `origin_y` down to "Minimum scanned Y", `layers_per_pass` layers at a time. For each pass it works out how deep the blast breaks each block, from the height the TNT falls from, then lets the water of the layers flow:
 
 - Water flows 7 blocks sideways, and again from where it falls into an opened block below.
 - Water that reaches a block with two water sources beside it and a solid block or a source below becomes a new source, as in the game, and flows 7 blocks from there.
@@ -239,16 +248,13 @@ These settings are only in the zones listed.
 
 ### Obsidian prediction
 
-The settings of [lava that will turn to obsidian](#lava-that-will-turn-to-obsidian).
+The settings of [lava that will turn to obsidian](#lava-that-will-turn-to-obsidian). The eater it is worked out for is set on the server.
 
 | Setting | What it does | Default |
 |---|---|---|
-| Scan this zone | Turn on to have the server work out the prediction | Off |
+| Scan this zone | Turn on to have the server work out the prediction, if it has it on | Off |
 | Show this zone | Turn off to hide the prediction. It is still worked out | On |
 | Highlight color | The prediction's highlight color | Purple |
-| Layers per pass | Layers the eater digs each time it passes (1–8) | 2 |
-| Origin Y | The highest layer of the eater's first pass | 63 |
-| TNT height | How many blocks above the top of the layers being dug the eater's TNT is when primed (the TNT block's bottom). The TNT falls freely and explodes after 80 ticks | 75 |
 
 ### Writing block lists
 

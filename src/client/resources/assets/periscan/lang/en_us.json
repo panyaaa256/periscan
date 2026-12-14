@@ -39,13 +39,7 @@
 	"periscan.config.eater.include_trench": "Include trench area",
 	"periscan.config.eater.include_trench.desc": "ON: the eater zone covers the whole specified region including the trenches. OFF: only the interior with the trenches removed.",
 	"periscan.config.category.obsidian_risk": "Obsidian prediction",
-	"periscan.config.obsidian_risk.desc": "Highlights the lava sources the world eater will turn to obsidian: lava that water reaches once the eater's blast opens a layer, pass by pass from the origin Y down to the minimum scanned Y. Only a server with PeriScan works this out (scan side: server); the client alone shows nothing. Water falling into caves below the layers the blast opens is not followed. A highlight goes away once the lava is gone, and is worked out again a few seconds after the blocks around it stop changing (draining the water or covering the lava).",
-	"periscan.config.obsidian_risk.layers_per_pass": "Layers per pass",
-	"periscan.config.obsidian_risk.layers_per_pass.desc": "Layers the eater digs each time it passes. Each pass starts this many layers below the last.",
-	"periscan.config.obsidian_risk.origin_y": "Origin Y",
-	"periscan.config.obsidian_risk.origin_y.desc": "The highest layer of the eater's first pass (inclusive).",
-	"periscan.config.obsidian_risk.tnt_height": "TNT height",
-	"periscan.config.obsidian_risk.tnt_height.desc": "How high above the top of the layers being dug the eater's TNT is when primed, in blocks (the TNT block's bottom). The TNT falls freely and explodes after 80 ticks, which sets how deep the blast breaks each block.",
+	"periscan.config.obsidian_risk.desc": "Highlights the lava sources the world eater will turn to obsidian: lava that water reaches once the eater's blast opens a layer, pass by pass from the eater's origin Y down to the minimum scanned Y. Only a server with PeriScan works this out (scan side: server), and only once its admin turns it on and sets the eater's layers per pass, origin Y and TNT height in config/periscan-server.json; the client alone shows nothing. Water falling into caves below the layers the blast opens is not followed. A highlight goes away once the lava is gone, and is worked out again a few seconds after the blocks around it stop changing (draining the water or covering the lava).",
 	"periscan.config.falling_run": "Falling block run threshold",
 	"periscan.config.falling_run.desc": "Inside the trench, highlight spots where at least this many falling blocks (sand, gravel, concrete powder, ...) run consecutively along the trencher's direction of travel (the trench's long axis). Air, liquids and blocks destroyed by a piston push (dripstone, ...) don't count but don't interrupt the run either; only other blocks end it.",
 	"periscan.config.zone.color": "Highlight color",
@@ -141,5 +135,6 @@
 	"periscan.msg.remote_pending_chunks": "PeriScan: the server is scanning - %s chunks left",
 	"periscan.msg.ungenerated_chunks": "PeriScan: %s chunks of the region are not generated yet, so they were not scanned. Run /peri scan reload once they are.",
 	"periscan.msg.unreadable_chunks": "PeriScan: %s chunks could not be read from the server's save, so they were not scanned. The server log has the details.",
+	"periscan.msg.obsidian_risk_off": "PeriScan: the server does not work out the obsidian prediction. Its admin turns it on in config/periscan-server.json.",
 	"periscan.msg.all_disabled": "PeriScan: all zones are disabled. Enable at least one zone in the config."
 }

@@ -21,12 +21,13 @@ import java.util.List;
  *                        prediction looks at
  * @param bottomTrench    whether the bottom trench zone is scanned
  * @param fenceBlocks     trench inner entries only highlighted in the fence lanes
- * @param obsidianRisk    the obsidian prediction (server scans only)
+ * @param obsidianRisk    whether the scan asks for the obsidian prediction
+ *                        (server scans only; the server has its settings)
  */
 public record ScanSettings(int northSouthWidth, int eastWestWidth, int scanMaxY, int scanMinY,
 		BlockZone trenchOuter, BlockZone trenchInner, boolean bottomTrench, BlockZone eater,
 		List<String> fenceBlocks, int fallingRunLength, boolean eaterIncludeTrench,
-		boolean waterloggedExcludePushDestroy, List<String> waterloggedBlacklist, ObsidianRisk obsidianRisk) {
+		boolean waterloggedExcludePushDestroy, List<String> waterloggedBlacklist, boolean obsidianRisk) {
 
 	private static final StreamCodec<ByteBuf, List<String>> ENTRIES = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list());
 
@@ -36,31 +37,7 @@ public record ScanSettings(int northSouthWidth, int eastWestWidth, int scanMaxY,
 	/** A zone highlighting configured blocks (block ids or tags, as in the config). */
 	public record BlockZone(boolean enabled, List<String> blocks, boolean waterlogged) {
 
-		/**
-	 * The obsidian prediction: which lava sources the world eater will turn to
-	 * obsidian (see ObsidianRiskSolver).
-	 *
-	 * @param layersPerPass   layers the eater digs in one pass
-	 * @param originY         the highest layer of the eater's first pass
-	 * @param tntPrimedHeight height of the eater's TNT, when primed, above the
-	 *                        top of the plane it digs (the TNT block's bottom)
-	 */
-	public record ObsidianRisk(boolean enabled, int layersPerPass, int originY, int tntPrimedHeight) {
-		public static final ObsidianRisk DISABLED = new ObsidianRisk(false, 2, 63, 75);
-
 		private void write(FriendlyByteBuf buf) {
-			buf.writeBoolean(enabled);
-			buf.writeVarInt(layersPerPass);
-			buf.writeVarInt(originY);
-			buf.writeVarInt(tntPrimedHeight);
-		}
-
-		private static ObsidianRisk read(FriendlyByteBuf buf) {
-			return new ObsidianRisk(buf.readBoolean(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
-		}
-	}
-
-	private void write(FriendlyByteBuf buf) {
 			buf.writeBoolean(enabled);
 			ENTRIES.encode(buf, blocks);
 			buf.writeBoolean(waterlogged);
@@ -68,30 +45,6 @@ public record ScanSettings(int northSouthWidth, int eastWestWidth, int scanMaxY,
 
 		private static BlockZone read(FriendlyByteBuf buf) {
 			return new BlockZone(buf.readBoolean(), readEntries(buf), buf.readBoolean());
-		}
-	}
-
-	/**
-	 * The obsidian prediction: which lava sources the world eater will turn to
-	 * obsidian (see ObsidianRiskSolver).
-	 *
-	 * @param layersPerPass   layers the eater digs in one pass
-	 * @param originY         the highest layer of the eater's first pass
-	 * @param tntPrimedHeight height of the eater's TNT, when primed, above the
-	 *                        top of the plane it digs (the TNT block's bottom)
-	 */
-	public record ObsidianRisk(boolean enabled, int layersPerPass, int originY, int tntPrimedHeight) {
-		public static final ObsidianRisk DISABLED = new ObsidianRisk(false, 2, 63, 75);
-
-		private void write(FriendlyByteBuf buf) {
-			buf.writeBoolean(enabled);
-			buf.writeVarInt(layersPerPass);
-			buf.writeVarInt(originY);
-			buf.writeVarInt(tntPrimedHeight);
-		}
-
-		private static ObsidianRisk read(FriendlyByteBuf buf) {
-			return new ObsidianRisk(buf.readBoolean(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
 		}
 	}
 
@@ -109,14 +62,14 @@ public record ScanSettings(int northSouthWidth, int eastWestWidth, int scanMaxY,
 		buf.writeBoolean(eaterIncludeTrench);
 		buf.writeBoolean(waterloggedExcludePushDestroy);
 		ENTRIES.encode(buf, waterloggedBlacklist);
-		obsidianRisk.write(buf);
+		buf.writeBoolean(obsidianRisk);
 	}
 
 	private static ScanSettings read(FriendlyByteBuf buf) {
 		return new ScanSettings(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
 				BlockZone.read(buf), BlockZone.read(buf), buf.readBoolean(), BlockZone.read(buf),
 				readEntries(buf), buf.readVarInt(), buf.readBoolean(),
-				buf.readBoolean(), readEntries(buf), ObsidianRisk.read(buf));
+				buf.readBoolean(), readEntries(buf), buf.readBoolean());
 	}
 
 	// Copied, like PeriScanConfig.scanSettings() does, so the lists cannot change.

@@ -14,7 +14,6 @@ import com.panyaaa256.periscan.obsidian.TntBlast;
 import com.panyaaa256.periscan.scan.ChunkIndexedPositions;
 import com.panyaaa256.periscan.scan.FallingRunTracker;
 import com.panyaaa256.periscan.scan.ObsidianRiskTracker;
-import com.panyaaa256.periscan.scan.ScanSettings;
 import com.panyaaa256.periscan.scan.ZoneScanner;
 import com.panyaaa256.periscan.zone.Zone;
 import com.panyaaa256.periscan.zone.ZoneLayout;
@@ -91,9 +90,10 @@ final class ServerScanSession {
 	// Made once the level, and so the scanned height, is known (see runBlocks()).
 	private RunBlockCache runBlocks;
 
-	// The obsidian prediction; null when the scan does not ask for it, or until
-	// the level is known (see obsidianRisk()).
-	private final ScanSettings.ObsidianRisk riskSettings;
+	// The settings of the obsidian prediction, as the server config had them when
+	// the scan started; null when the scan does not ask for it or the server has it
+	// off. The prediction itself is made once the level is known (see obsidianRisk()).
+	private final ObsidianRiskSettings riskSettings;
 	private ObsidianRiskTracker risk;
 	// The area being worked out (-1 for none), the chunks it still needs, the
 	// ones being read from the save, and the solver's result once it runs.
@@ -115,7 +115,8 @@ final class ServerScanSession {
 		// the same settings itself and shows them.
 		this.scanner = new ZoneScanner(request.cornerA(), request.cornerB(), request.settings(), new ArrayList<>());
 		this.fallingRunLength = request.settings().fallingRunLength();
-		this.riskSettings = request.settings().obsidianRisk();
+		ObsidianRiskSettings configured = ServerConfig.obsidianRisk();
+		this.riskSettings = request.settings().obsidianRisk() && configured.enabled() ? configured : null;
 		for (ChunkPos chunk : scanner.layout().chunks()) {
 			queue.enqueue(ChunkPosCompat.chunkKey(chunk));
 		}
@@ -250,7 +251,7 @@ final class ServerScanSession {
 		if (!finished && queue.isEmpty() && readsInFlight == 0) {
 			finished = true;
 			ServerPlayNetworking.send(target, new ScanFinishedPayload(scanId,
-					ungenerated.toLongArray(), unreadable.toLongArray()));
+					ungenerated.toLongArray(), unreadable.toLongArray(), riskSettings != null));
 		}
 
 		// A run spans the whole region, so its line is only worked out once the
@@ -272,13 +273,11 @@ final class ServerScanSession {
 	 * when the scan does not ask for it.
 	 */
 	private ObsidianRiskTracker obsidianRisk(ServerLevel level) {
-		if (risk == null && riskSettings.enabled()) {
+		if (risk == null && riskSettings != null) {
 			ZoneLayout.Rect region = scanner.layout().region();
-			// Values from the client are clamped here too: a pass digs at least one layer.
-			FluidClasses classes = new FluidClasses(TntBlast.explosionHeight(
-					Math.clamp(riskSettings.tntPrimedHeight(), 0, 400)));
+			FluidClasses classes = new FluidClasses(TntBlast.explosionHeight(riskSettings.tntHeight()));
 			ObsidianRiskSolver.Settings settings = ObsidianRiskSolver.Settings.of(
-					Math.clamp(riskSettings.layersPerPass(), 1, 16), riskSettings.originY(),
+					riskSettings.layersPerPass(), riskSettings.originY(),
 					scanner.minY(level), classes);
 			risk = new ObsidianRiskTracker(region.minX() >> 4, region.minZ() >> 4, region.maxX() >> 4,
 					region.maxZ() >> 4, classes, settings, level.getMinY(), level.getMaxY());

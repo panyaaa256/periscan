@@ -62,6 +62,8 @@ public class ScanManager {
 	private final FallingRunTracker fallingRuns = new FallingRunTracker();
 	// Lava sources the eater will turn to obsidian (remote mode only: the server works them out).
 	private final ChunkIndexedPositions obsidianRisk = new ChunkIndexedPositions();
+	// Whether the scan sent to the server (scanId) asked for the obsidian prediction.
+	private boolean askedObsidianRisk;
 	private final LongOpenHashSet pendingChunks = new LongOpenHashSet();
 	// Positions (BlockPos longs) in the scanned zones whose block changed since the last tick.
 	private final LongOpenHashSet changedBlocks = new LongOpenHashSet();
@@ -179,6 +181,7 @@ public class ScanManager {
 		}
 		if (remote) {
 			// The chunks stay pending until their results arrive (onChunkResult).
+			askedObsidianRisk = settings.obsidianRisk();
 			ClientPlayNetworking.send(new ScanStartPayload(++scanId, dim, a, b, settings));
 			return problems;
 		}
@@ -417,6 +420,11 @@ public class ScanManager {
 		if (finished.unreadable().length > 0) {
 			VersionCompat.sendChat(player, Component.translatable("periscan.msg.unreadable_chunks",
 					finished.unreadable().length).withStyle(ChatFormatting.RED));
+		}
+		// Not an error: the prediction is the server's to offer, and this one does not.
+		if (askedObsidianRisk && !finished.obsidianRisk()) {
+			VersionCompat.sendChat(player, Component.translatable("periscan.msg.obsidian_risk_off")
+					.withStyle(ChatFormatting.YELLOW));
 		}
 	}
 

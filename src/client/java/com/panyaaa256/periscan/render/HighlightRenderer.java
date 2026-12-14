@@ -145,27 +145,31 @@ public final class HighlightRenderer {
 		updateMeshes();
 		// Hidden by the user: the meshes are still kept up to date above, so showing
 		// the highlights again needs no rebuild.
-		if (!PeriScanConfig.get().showHighlights) {
+		PeriScanConfig config = PeriScanConfig.get();
+		if (!config.showHighlights) {
 			return;
 		}
+		LongPredicate chunks = chunkFilter(level, config.loadedChunksOnly);
 		//? if >=26.1 {
 		Vec3 camera = context.levelState().cameraRenderState.pos;
 		PoseStack poseStack = context.poseStack();
 
 		// One submit per render type: all fills in one batch, all lines in another.
 		context.submitNodeCollector().submitCustomGeometry(poseStack, FILL_TYPE, (pose, fill) ->
-				addAllBoxes(fill, pose, camera, HighlightRenderer::boxFaces, HighlightRenderer::meshFaces, FILL_ALPHA, PENDING_FILL_ALPHA));
+				addAllBoxes(fill, pose, camera, chunks, HighlightRenderer::boxFaces, HighlightRenderer::meshFaces,
+						FILL_ALPHA, PENDING_FILL_ALPHA));
 		context.submitNodeCollector().submitCustomGeometry(poseStack, LINE_TYPE, (pose, lines) ->
-				addAllBoxes(lines, pose, camera, HighlightRenderer::boxEdges, HighlightRenderer::meshLines, 0xFF, 0xFF));
+				addAllBoxes(lines, pose, camera, chunks, HighlightRenderer::boxEdges, HighlightRenderer::meshLines,
+						0xFF, 0xFF));
 		//?} else {
 		/*Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().position();
 		PoseStack.Pose pose = context.matrices().last();
 
 		// All fills first, then all lines: BufferSource batches by RenderType and
 		// ends the previous batch when a different type is requested.
-		addAllBoxes(context.consumers().getBuffer(FILL_TYPE), pose, camera, HighlightRenderer::boxFaces,
+		addAllBoxes(context.consumers().getBuffer(FILL_TYPE), pose, camera, chunks, HighlightRenderer::boxFaces,
 				HighlightRenderer::meshFaces, FILL_ALPHA, PENDING_FILL_ALPHA);
-		addAllBoxes(context.consumers().getBuffer(LINE_TYPE), pose, camera, HighlightRenderer::boxEdges,
+		addAllBoxes(context.consumers().getBuffer(LINE_TYPE), pose, camera, chunks, HighlightRenderer::boxEdges,
 				HighlightRenderer::meshLines, 0xFF, 0xFF);
 		*///?}
 	}
@@ -191,10 +195,9 @@ public final class HighlightRenderer {
 		OBSIDIAN_RISK_MESHES.release();
 	}
 
-	private static void addAllBoxes(VertexConsumer buffer, PoseStack.Pose pose, Vec3 camera, BoxDrawer drawer,
-			MeshDrawer meshDrawer, int alpha, int pendingAlpha) {
+	private static void addAllBoxes(VertexConsumer buffer, PoseStack.Pose pose, Vec3 camera, LongPredicate chunks,
+			BoxDrawer drawer, MeshDrawer meshDrawer, int alpha, int pendingAlpha) {
 		PeriScanConfig config = PeriScanConfig.get();
-		LongPredicate chunks = chunkFilter(config);
 		for (Zone zone : Zone.VALUES) {
 			if (config.zone(zone).visible) {
 				addMeshes(buffer, pose, camera, meshDrawer, ZONE_MESHES[zone.ordinal()], chunks,
@@ -220,9 +223,8 @@ public final class HighlightRenderer {
 	 * The chunks whose block highlights are drawn: every chunk, or only those this
 	 * client has loaded. The unscanned chunk boxes are not filtered.
 	 */
-	private static LongPredicate chunkFilter(PeriScanConfig config) {
-		ClientLevel level = Minecraft.getInstance().level;
-		if (!config.loadedChunksOnly || level == null) {
+	private static LongPredicate chunkFilter(ClientLevel level, boolean loadedChunksOnly) {
+		if (!loadedChunksOnly) {
 			return key -> true;
 		}
 		return key -> level.getChunkSource().hasChunk(

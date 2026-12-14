@@ -84,6 +84,8 @@ How chunks get scanned depends on whether the server has PeriScan. In singleplay
 
 When "Scan on" in the settings is set to "Client", the scan progresses as when the server does not have PeriScan, even if it has it (Minecraft 1.21.9 and newer).
 
+The server's PeriScan only counts when it is the same version as yours. When the versions differ, your game scans by itself and does not use the server's profiles, and the chat says so when you join.
+
 #### When the server has PeriScan (Minecraft 1.21.9 and newer)
 
 The server scans every chunk of the area, including chunks no player has loaded. Until the scan is done, the bottom of the screen shows "the server is scanning - … chunks left", and a large orange box marks each chunk not scanned yet. To hide the boxes, turn off "Highlight unscanned chunks" in the settings.

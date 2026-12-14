@@ -9,6 +9,7 @@ import com.panyaaa256.periscan.network.FallingRunsPayload;
 import com.panyaaa256.periscan.network.ScanFinishedPayload;
 import com.panyaaa256.periscan.network.ScanStartPayload;
 import com.panyaaa256.periscan.network.ScanStopPayload;
+import com.panyaaa256.periscan.network.ServerPeriScan;
 import com.panyaaa256.periscan.zone.Zone;
 import com.panyaaa256.periscan.zone.ZoneLayout;
 import com.panyaaa256.periscan.zone.ZoneMatcher;
@@ -163,8 +164,9 @@ public class ScanManager {
 
 		boolean wasRemote = remote;
 		// Without PeriScan on the server, the client scans even when set to the server.
-		remote = config.scanSide == PeriScanConfig.ScanSide.SERVER && ClientPlayNetworking.canSend(ScanStartPayload.TYPE);
-		if (wasRemote && !remote && ClientPlayNetworking.canSend(ScanStopPayload.TYPE)) {
+		// A server of another version would not read the request (see ServerPeriScan).
+		remote = config.scanSide == PeriScanConfig.ScanSide.SERVER && ServerPeriScan.canSend(ScanStartPayload.TYPE);
+		if (wasRemote && !remote && ServerPeriScan.canSend(ScanStopPayload.TYPE)) {
 			// Switched to the client: the server would otherwise keep scanning.
 			ClientPlayNetworking.send(ScanStopPayload.INSTANCE);
 		}
@@ -231,7 +233,7 @@ public class ScanManager {
 	}
 
 	public void deactivate() {
-		if (remote && ClientPlayNetworking.canSend(ScanStopPayload.TYPE)) {
+		if (remote && ServerPeriScan.canSend(ScanStopPayload.TYPE)) {
 			ClientPlayNetworking.send(ScanStopPayload.INSTANCE);
 		}
 		clear();

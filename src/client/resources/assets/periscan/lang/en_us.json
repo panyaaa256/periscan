@@ -146,5 +146,7 @@
 	"periscan.msg.obsidian_risk.tnt_y_not_set": "obsidian_prediction.tnt_y is not set",
 	"periscan.msg.obsidian_risk.tnt_y_out_of_range": "obsidian_prediction.tnt_y must be a whole number from %s to %s, %s to %s blocks above the top of the sweeper_y layer",
 	"periscan.msg.obsidian_risk_off": "PeriScan: the server does not work out the obsidian prediction. Its admin turns it on in config/periscan-server.json.",
+	"periscan.msg.obsidian_risk_predicting": "PeriScan: the server is predicting obsidian",
+	"periscan.msg.obsidian_risk_predicting_y": "PeriScan: the server is predicting obsidian - Y = %s",
 	"periscan.msg.all_disabled": "PeriScan: all zones are disabled. Enable at least one zone in the config."
 }

@@ -146,5 +146,7 @@
 	"periscan.msg.obsidian_risk.tnt_y_not_set": "obsidian_prediction.tnt_y が設定されていません",
 	"periscan.msg.obsidian_risk.tnt_y_out_of_range": "obsidian_prediction.tnt_y は %s〜%s の整数にしてください。sweeper_y の層の上面から %s〜%s ブロック上です",
 	"periscan.msg.obsidian_risk_off": "PeriScan: このサーバーは黒曜石予測を計算しません。サーバーの管理者がconfig/periscan-server.jsonでオンにできます。",
+	"periscan.msg.obsidian_risk_predicting": "PeriScan: サーバーで黒曜石を予測中です",
+	"periscan.msg.obsidian_risk_predicting_y": "PeriScan: サーバーで黒曜石を予測中です - Y = %s",
 	"periscan.msg.all_disabled": "PeriScan: すべてのゾーンが無効です。configで少なくとも1つのゾーンを有効にしてください。"
 }

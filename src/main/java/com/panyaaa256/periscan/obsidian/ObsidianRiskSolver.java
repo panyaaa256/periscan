@@ -4,6 +4,8 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 
+import java.util.function.IntConsumer;
+
 /**
  * Finds the lava sources a world eater turns to obsidian, in one box of
  * blocks ({@link RiskVolume}).
@@ -133,6 +135,17 @@ public final class ObsidianRiskSolver {
 	 */
 	public static LongOpenHashSet solve(RiskVolume volume, Settings settings,
 			int coreMinX, int coreMinZ, int coreMaxX, int coreMaxZ) {
+		return solve(volume, settings, coreMinX, coreMinZ, coreMaxX, coreMaxZ, top -> {
+		});
+	}
+
+	/**
+	 * {@link #solve(RiskVolume, Settings, int, int, int, int)}, telling
+	 * onPass the Y of each pass's highest layer as the pass starts, from
+	 * {@link Settings#sweeperY} down.
+	 */
+	public static LongOpenHashSet solve(RiskVolume volume, Settings settings,
+			int coreMinX, int coreMinZ, int coreMaxX, int coreMaxZ, IntConsumer onPass) {
 		ObsidianRiskSolver solver = new ObsidianRiskSolver(volume, settings);
 		solver.coreMinX = coreMinX;
 		solver.coreMinZ = coreMinZ;
@@ -141,6 +154,7 @@ public final class ObsidianRiskSolver {
 		solver.result = new LongOpenHashSet();
 		solver.addTouchingWater();
 		for (int top = settings.sweeperY(); top >= settings.minLavaY(); top -= settings.layersPerPass()) {
+			onPass.accept(top);
 			solver.pass(top);
 		}
 		return solver.result;

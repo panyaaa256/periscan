@@ -8,6 +8,7 @@ import com.panyaaa256.periscan.network.ChunkResultPayload;
 import com.panyaaa256.periscan.network.FallingRunsPayload;
 import com.panyaaa256.periscan.network.ObsidianRiskErrorPayload;
 import com.panyaaa256.periscan.network.ObsidianRiskPayload;
+import com.panyaaa256.periscan.network.ObsidianRiskProgressPayload;
 import com.panyaaa256.periscan.network.ScanFinishedPayload;
 import com.panyaaa256.periscan.network.ScanRefusedPayload;
 import com.panyaaa256.periscan.network.ScanStartPayload;
@@ -95,6 +96,7 @@ public class ScanManager {
 		ClientPlayNetworking.registerGlobalReceiver(BlockUpdatesPayload.TYPE, (payload, context) -> onBlockUpdates(payload));
 		ClientPlayNetworking.registerGlobalReceiver(FallingRunsPayload.TYPE, (payload, context) -> onFallingRuns(payload));
 		ClientPlayNetworking.registerGlobalReceiver(ObsidianRiskPayload.TYPE, (payload, context) -> onObsidianRisk(payload));
+		ClientPlayNetworking.registerGlobalReceiver(ObsidianRiskProgressPayload.TYPE, (payload, context) -> onObsidianRiskProgress(payload));
 	}
 
 	public boolean isActive() {
@@ -375,6 +377,22 @@ public class ScanManager {
 		for (ObsidianRiskPayload.ChunkLava chunk : risk.chunks()) {
 			replaceChunk(obsidianRisk, chunk.chunkX(), chunk.chunkZ(), chunk.positions());
 		}
+	}
+
+	/**
+	 * The server is working out an area of the obsidian prediction (remote
+	 * mode), shown above the hotbar like the chunks the server has left to
+	 * scan. It comes about once a second, and the message fades out a few
+	 * seconds after the last.
+	 */
+	private void onObsidianRiskProgress(ObsidianRiskProgressPayload progress) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (!remote || progress.scanId() != scanId || player == null) {
+			return;
+		}
+		VersionCompat.sendOverlay(player, progress.passY().isPresent()
+				? Component.translatable("periscan.msg.obsidian_risk_predicting_y", progress.passY().getAsInt())
+				: Component.translatable("periscan.msg.obsidian_risk_predicting"));
 	}
 
 	private static void replaceChunk(ChunkIndexedPositions set, int chunkX, int chunkZ, long[] positions) {

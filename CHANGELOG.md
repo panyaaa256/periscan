@@ -1,4 +1,4 @@
-The server can now keep the profiles you add, so other players can download them. On Minecraft 1.21.9 and newer, update PeriScan on the server and in your game together. The eater area's "Minimum scanned Y" is now in the general settings, and a value set in 2.2.0 is not carried over: set it again there.
+The server can now keep the profiles you add, so other players can download them. Update PeriScan on the server and in your game together. Minecraft 1.20 to 1.21.8 no longer get updates: 2.2.0 stays the last version for them. The eater area's "Minimum scanned Y" is now in the general settings, and a value set in 2.2.0 is not carried over: set it again there.
 
 ### Added
 - `/peri add` also saves the profile on the server when it has PeriScan, and `/peri download <name>` copies a server profile into your game. `/peri list` shows both in separate sections. Server profiles unused for 20 days are removed
@@ -9,3 +9,6 @@ The server can now keep the profiles you add, so other players can download them
 
 ### Changed
 - Move "Minimum scanned Y" from the eater area settings to the general settings, next to "Maximum scanned Y". It now applies to every zone, and the trench bottom zone is the lowest two layers above it
+
+### Removed
+- Stop updating PeriScan for Minecraft 1.20 to 1.21.8. PeriScan 2.2.0 is still there for them, on Modrinth and on GitHub

@@ -1,3 +1,5 @@
+The obsidian prediction no longer restarts when the settings screen is saved with only colors or which highlights are shown changed, and it no longer lags the server or highlights lava it removed. The highlights of falling-block runs keep up while a machine changes blocks, and server scans read chunks as the server holds them: a change made just before a chunk stopped being loaded is no longer missed.
+
 ### Fixed
 - Keep the scan when the settings screen is saved with only colors or which highlights are shown changed. The obsidian prediction is not worked out again either, so turning "Show the prediction" back on shows it right away
 - Fix lava removed while the server works out the obsidian prediction being highlighted again when it finishes

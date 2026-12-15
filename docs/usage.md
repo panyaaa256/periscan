@@ -100,6 +100,27 @@ A chunk is scanned when it loads in your game. While some chunks are not loaded 
 
 A chunk is scanned once you get close enough for it to load.
 
+### Areas the server scans for everyone
+
+The server's admin can have the server scan the eater area of some server profiles for everyone, ahead of time. The server scans them when it starts, and keeps them up to date as blocks change, whether a player is looking or not. When you scan exactly the area of such a profile, "Eater area" and the obsidian prediction come from that scan, so they show up without waiting for the area to be scanned again. Only the chunks around the trenches are scanned for you.
+
+- "Eater area" highlights the blocks of the server's list, not those of your settings. The chat says so when the scan starts.
+- The trenches, the scanned height and which zones are shown follow your settings as usual. The server scans every column of the profile at every height, and sends each player the part their settings show.
+- The obsidian prediction is worked out for the whole profile, trenches included. Once the trenches are dug, the result inside the eater area is almost the same as with the trenches left out. Before they are dug, or while there is water in them, more lava near the trenches can be highlighted, as the water in them is taken to flow in.
+- Chunks that are not generated yet are read again whenever someone starts a scan of the area. As with any scan, generate them and run `/peri scan reload` to get them scanned.
+
+The admin lists the profiles in the `shared_scan` part of the server's `config/periscan-server.json`.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `shared_scan.profiles` | The names of the server profiles to scan for everyone. A listed profile is not removed for going unused | `[]` (none) |
+| `shared_scan.blocks` | What "Eater area" highlights there, written as in the settings (see [Writing block lists](#writing-block-lists)) | The default "Highlighted blocks" of "Eater area" |
+| `shared_scan.waterlogged` | Whether waterlogged blocks are highlighted too | `true` |
+| `shared_scan.waterlogged_exclude_push_destroy` | Whether waterlogged blocks that a piston push destroys are left out | `true` |
+| `shared_scan.waterlogged_blacklist` | Waterlogged blocks that are not highlighted | `[]` |
+
+An edit applies within a second, without restarting the server. The server starts scanning the profiles listed since, and scans again from scratch the profiles whose block list or obsidian prediction settings changed. A player looking at a profile scanned again keeps seeing the old scan, and the chat tells them to run `/peri scan reload`. A listed name the server has no profile of is reported in the server log, and the profile is scanned once someone adds it with `/peri add`. Entries of `blocks` that are neither blocks nor tags, and tags the world does not have, are reported in the server log when the scan starts, and in the chat of a player who scans the area. The log also says when the server starts scanning a profile, and how long it took. Reloading the data packs with `/reload` makes the server work the scans out again, as tags may match other blocks.
+
 ### When blocks change
 
 Highlights follow block changes right away, including changes made by other players.
@@ -383,6 +404,8 @@ Watching the server's profiles while you are away, for TNT that stopped being pr
 | "the server is scanning - … chunks left" | Wait. The server scans the rest of the area on its own |
 | "… chunks of the region are not generated yet" | Generate those chunks, by going near them for example, then run `/peri scan reload` |
 | "… chunks could not be read from the server's save" | The server log says which chunks and why. Their save data may be corrupted |
+| "the server keeps this area scanned for everyone" | Not an error: "Eater area" highlights the blocks of the server's list. The server's admin sets them in `shared_scan` of `config/periscan-server.json`. See [Areas the server scans for everyone](#areas-the-server-scans-for-everyone) |
+| "the server changed or stopped its scan of this area for everyone" | Run `/peri scan reload` to scan the area as the server has it now |
 | "… chunks not loaded yet" | Go near the orange boxes, and those chunks are scanned once they load. This is shown when the server does not have PeriScan |
 | No highlights although a scan is running | Check "Show highlights" and "Show this zone" for each zone in the settings. They may still be hidden with a key |
 | "… is not enabled" when pressing a zone's key | Turn on "Scan this zone" for that zone in the settings |

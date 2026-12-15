@@ -13,6 +13,7 @@ PeriScan is a Fabric mod that highlights the blocks you need to clear out before
 - With PeriScan on the server, highlights the lava a World Eater's water will turn to obsidian.
 - With PeriWatch, a separate mod for the server, the server watches your areas even with no one online, and reports when TNT stops or obsidian forms.
 - On the server, keeps the profiles you `/peri add`, so other players can `/peri download` them.
+- On the server, can keep the area of chosen profiles scanned for every player, from server start and whether anyone is looking, including the obsidian prediction.
 
 The [usage guide](docs/usage.md) explains how to use it in detail.
 

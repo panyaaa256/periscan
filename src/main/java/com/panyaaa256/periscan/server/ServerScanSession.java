@@ -38,26 +38,25 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
-import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
  * One player's scan on the server. The chunks of the region are scanned a few
- * at a time (see scanSome): loaded chunks as they are in memory, the others
- * from the save, read in the background. Each chunk's highlights are sent to
- * the player as soon as it is scanned, and ScanFinishedPayload follows the last.
- * Blocks that change in scanned chunks afterwards are sent each tick (see
- * sendBlockUpdates), until the session ends. Falling-block runs, and the lava
- * the world eater will turn to obsidian when the scan asks for it, are worked
- * out once the scan is done, and kept up to date from then on.
+ * at a time (see scanSome): FULL chunks as they are, the others once a
+ * ChunkReader has them, as the server holds them or from the save. Each
+ * chunk's highlights are sent to the player as soon as it is scanned, and
+ * ScanFinishedPayload follows the last. Blocks that change in scanned chunks
+ * afterwards are sent each tick (see sendBlockUpdates), until the session ends
+ * (see close). Falling-block runs, and the lava the world eater will turn to
+ * obsidian when the scan asks for it, are worked out once the scan is done,
+ * and kept up to date from then on.
  */
 final class ServerScanSession {
-	// Chunks being read from the save at once, so a large region does not flood
-	// the chunk IO the world itself needs.
+	// Chunks read at once, so a large region does not flood the chunk loading
+	// the world itself needs.
 	private static final int MAX_READS_IN_FLIGHT = 32;
 	// Chunks per FallingRunsPayload, so the first flush of a large region is split.
 	private static final int RUN_CHUNKS_PER_PAYLOAD = 256;
@@ -81,9 +80,8 @@ final class ServerScanSession {
 	private final ZoneScanner scanner;
 	// Chunks (ChunkPos longs) of the region that have not had their turn yet.
 	private final LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
-	// Reads finished in the background, waiting for the server thread to scan them.
-	private final Queue<SavedChunk> readChunks = new ConcurrentLinkedQueue<>();
-	private int readsInFlight;
+	// The chunks of the region that were not FULL at their turn, being read.
+	private final ChunkReader reads = new ChunkReader();
 	private final LongArrayList ungenerated = new LongArrayList();
 	private final LongArrayList unreadable = new LongArrayList();
 	private boolean finished;
@@ -104,18 +102,13 @@ final class ServerScanSession {
 	private final ObsidianPredictionConfig.On riskSettings;
 	private ObsidianRiskTracker risk;
 	// The area being worked out (-1 for none), the chunks it still needs, the
-	// ones being read from the save, and the solver's result once it runs.
+	// ones being read, and the solver's result once it runs.
 	private long riskArea = -1;
 	private final LongArrayList riskMissing = new LongArrayList();
-	private final LongOpenHashSet riskReading = new LongOpenHashSet();
-	private final Queue<RiskChunk> riskRead = new ConcurrentLinkedQueue<>();
+	private final ChunkReader riskReads = new ChunkReader();
 	private CompletableFuture<LongOpenHashSet> riskSolving;
 	// The Y of the highest layer of the pass the solver is on, or NO_PASS; set by the solver's thread.
 	private volatile int riskPassY = NO_PASS;
-
-	/** A chunk's classes read from the save (null: no blocks), keyed as the tracker keys chunks. */
-	private record RiskChunk(long key, byte[] classes) {
-	}
 
 	/**
 	 * @param configured the server config's obsidian prediction when the scan
@@ -163,6 +156,21 @@ final class ServerScanSession {
 				|| riskSettings != null && scanner.layout().eaterArea().contains(pos.getX(), pos.getZ()))) {
 			changedBlocks.add(pos.asLong());
 		}
+	}
+
+	/** The server could not load a chunk from the save (see MinecraftServerMixin). */
+	void onChunkLoadFailure(ResourceKey<Level> level, ChunkPos pos) {
+		if (level == dimension) {
+			reads.onLoadFailure(pos);
+			riskReads.onLoadFailure(pos);
+		}
+	}
+
+	/** Ends the session: the chunks it still reads lose their tickets. */
+	void close(MinecraftServer server) {
+		ServerLevel level = server.getLevel(dimension);
+		reads.close(level);
+		riskReads.close(level);
 	}
 
 	/**
@@ -240,23 +248,13 @@ final class ServerScanSession {
 		int maxY = scanner.maxY(level);
 		runBlocks(level);
 
-		SavedChunk saved;
-		while (System.nanoTime() < deadline && (saved = readChunks.poll()) != null) {
-			readsInFlight--;
-			int chunkX = ChunkPos.getX(saved.key());
-			int chunkZ = ChunkPos.getZ(saved.key());
-			// Loaded since it was read: the chunk in memory may have changed already.
-			LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
-			if (chunk != null) {
-				scan(target, chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), minY, maxY);
-				continue;
+		reads.poll(level, deadline, (chunkX, chunkZ, state, chunk) -> {
+			switch (state) {
+				case GENERATED -> scan(target, chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), minY, maxY);
+				case UNGENERATED -> ungenerated.add(ChunkPosCompat.chunkKey(new ChunkPos(chunkX, chunkZ)));
+				case UNREADABLE -> unreadable.add(ChunkPosCompat.chunkKey(new ChunkPos(chunkX, chunkZ)));
 			}
-			switch (saved.state()) {
-				case GENERATED -> scan(target, chunkX, chunkZ, saved.sections(), level.getMinSectionY(), minY, maxY);
-				case UNGENERATED -> ungenerated.add(saved.key());
-				case UNREADABLE -> unreadable.add(saved.key());
-			}
-		}
+		});
 
 		while (!queue.isEmpty() && System.nanoTime() < deadline) {
 			long key = queue.firstLong();
@@ -266,15 +264,16 @@ final class ServerScanSession {
 			if (chunk != null) {
 				queue.dequeueLong();
 				scan(target, chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), minY, maxY);
-			} else if (readsInFlight < MAX_READS_IN_FLIGHT) {
+			} else if (reads.size() < MAX_READS_IN_FLIGHT) {
 				queue.dequeueLong();
-				read(level, key);
+				reads.read(level, chunkX, chunkZ);
 			} else {
 				break;
 			}
 		}
+		reads.start(level);
 
-		if (!finished && queue.isEmpty() && readsInFlight == 0) {
+		if (!finished && queue.isEmpty() && reads.isEmpty()) {
 			finished = true;
 			ServerPlayNetworking.send(target, new ScanFinishedPayload(scanId,
 					ungenerated.toLongArray(), unreadable.toLongArray(), riskSettings != null));
@@ -341,8 +340,8 @@ final class ServerScanSession {
 
 	/**
 	 * Moves the obsidian prediction on: takes the result of the area worked out
-	 * last, loads the chunks of the next area due (the loaded ones here, the
-	 * others from the save in the background) and hands it to the solver.
+	 * last, loads the chunks of the next area due (FULL ones here, the others
+	 * through a ChunkReader) and hands it to the solver.
 	 */
 	private void stepObsidianRisk(MinecraftServer server, ServerLevel level, ServerPlayer target, long deadline) {
 		ObsidianRiskTracker risk = this.risk;
@@ -360,11 +359,11 @@ final class ServerScanSession {
 			riskPassY = NO_PASS;
 			sendObsidianRisk(target);
 		}
-		RiskChunk read;
-		while ((read = riskRead.poll()) != null) {
-			riskReading.remove(read.key());
-			risk.putChunk(read.key(), read.classes());
-		}
+		// Classed here, from the blocks as they are now: a change since the read
+		// started is in them, though the tracker did not have the chunk to take it in.
+		riskReads.poll(level, deadline, (chunkX, chunkZ, state, chunk) -> risk.putChunk(
+				ChunkIndexedPositions.chunkKey(chunkX, chunkZ),
+				state == ChunkReader.State.GENERATED ? risk.extract(chunk.getSections(), chunk.getMinSectionY()) : null));
 		if (riskArea == -1) {
 			riskArea = risk.nextArea(server.getTickCount());
 			if (riskArea == -1) {
@@ -380,36 +379,20 @@ final class ServerScanSession {
 			LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
 			if (chunk != null) {
 				risk.putChunk(key, risk.extract(chunk.getSections(), chunk.getMinSectionY()));
-			} else if (riskReading.size() < MAX_READS_IN_FLIGHT) {
-				readRiskChunk(level, risk, key, chunkX, chunkZ);
+			} else if (riskReads.size() < MAX_READS_IN_FLIGHT) {
+				riskReads.read(level, chunkX, chunkZ);
 			} else {
 				riskMissing.add(key);
 				break;
 			}
 		}
-		if (riskMissing.isEmpty() && riskReading.isEmpty()) {
+		riskReads.start(level);
+		if (riskMissing.isEmpty() && riskReads.isEmpty()) {
 			// The solver's thread copies the blocks into its volume too: that takes
 			// milliseconds for an area, too long for the server thread.
 			ObsidianRiskTracker.AreaWork work = risk.work(riskArea);
 			riskSolving = CompletableFuture.supplyAsync(() -> work.solve(y -> riskPassY = y), riskSolver());
 		}
-	}
-
-	/** Reads a chunk the server has not loaded from the save, and classes its blocks, in the background. */
-	private void readRiskChunk(ServerLevel level, ObsidianRiskTracker risk, long key, int chunkX, int chunkZ) {
-		riskReading.add(key);
-		ChunkPos pos = new ChunkPos(chunkX, chunkZ);
-		level.getChunkSource().chunkMap.readChunk(pos)
-				.thenApply(tag -> {
-					SavedChunk saved = SavedChunk.parse(level, ChunkPosCompat.chunkKey(pos), tag);
-					return saved.state() == SavedChunk.State.GENERATED
-							? risk.extract(saved.sections(), level.getMinSectionY()) : null;
-				})
-				.exceptionally(e -> {
-					PeriScan.LOGGER.warn("PeriScan: could not read chunk {} for the obsidian prediction", pos, e);
-					return null;
-				})
-				.thenAccept(classes -> riskRead.add(new RiskChunk(key, classes)));
 	}
 
 	/**
@@ -483,19 +466,6 @@ final class ServerScanSession {
 	private static long[] positionsIn(ChunkIndexedPositions set, long chunkKey) {
 		LongOpenHashSet positions = set.chunkPositions(chunkKey);
 		return positions == null ? new long[0] : positions.toLongArray();
-	}
-
-	/** Reads a chunk the server has not loaded from the save, in the background. */
-	private void read(ServerLevel level, long key) {
-		readsInFlight++;
-		level.getChunkSource().chunkMap.readChunk(new ChunkPos(ChunkPos.getX(key), ChunkPos.getZ(key)))
-				.thenApply(tag -> SavedChunk.parse(level, key, tag))
-				.exceptionally(e -> {
-					PeriScan.LOGGER.warn("PeriScan: could not read chunk {} for a scan",
-							new ChunkPos(ChunkPos.getX(key), ChunkPos.getZ(key)), e);
-					return SavedChunk.failed(key);
-				})
-				.thenAccept(readChunks::add);
 	}
 
 	private void scan(ServerPlayer target, int chunkX, int chunkZ, LevelChunkSection[] sections, int minSectionY,

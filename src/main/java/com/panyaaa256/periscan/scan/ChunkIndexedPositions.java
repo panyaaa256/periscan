@@ -176,7 +176,8 @@ public final class ChunkIndexedPositions {
 		return chunkKey(BlockPos.getX(pos) >> 4, BlockPos.getZ(pos) >> 4);
 	}
 
-	private static long chunkKey(int chunkX, int chunkZ) {
+	/** The key of the chunk, as {@link #chunkX} and {@link #chunkZ} read it. */
+	public static long chunkKey(int chunkX, int chunkZ) {
 		return ((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL);
 	}
 }

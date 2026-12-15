@@ -9,8 +9,9 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 /**
  * How each block of the scanned chunks takes part in falling-block runs, kept
  * by the server for the chunks the trench strips cross. Runs span the whole
- * region and most of its chunks are not loaded (they were read from the save),
- * so the lines are recomputed from this instead of from the world. Two bits per
+ * region and most of its chunks are not loaded (they were only held while they
+ * were read: see ChunkReader), so the lines are recomputed from this instead
+ * of from the world. Two bits per
  * block between minY and maxY: about 12 KB per chunk at the default height.
  */
 final class RunBlockCache implements BlockView {

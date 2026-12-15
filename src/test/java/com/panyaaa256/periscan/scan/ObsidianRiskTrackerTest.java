@@ -4,6 +4,7 @@ import com.panyaaa256.periscan.obsidian.FluidClasses;
 import com.panyaaa256.periscan.obsidian.ObsidianRiskSolver;
 import com.panyaaa256.periscan.obsidian.TntBlast;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
@@ -112,6 +113,25 @@ class ObsidianRiskTrackerTest {
 		// The copy is kept: the next time the area is worked out, it has the change.
 		assertEquals(area, tracker.nextArea(160));
 		assertEquals(FluidClasses.WATER_SOURCE, tracker.work(area).volume().get(8, 9, 0));
+	}
+
+	@Test
+	void lavaGoneWhileItsAreaIsWorkedOutIsNotHighlightedAgain() {
+		ObsidianRiskTracker tracker = tracker();
+		long area = tracker.nextArea(0);
+		load(tracker, area);
+		tracker.apply(area, tracker.work(area).solve());
+
+		// The area is worked out again, and its lava goes while the solver runs.
+		tracker.markAll();
+		ObsidianRiskTracker.AreaWork work = tracker.work(tracker.nextArea(100));
+		tracker.onBlockChanged(8, 9, 0, Blocks.WATER.defaultBlockState(), 101);
+		assertTrue(tracker.highlights().positions().isEmpty());
+		LongOpenHashSet lava = work.solve();
+		assertTrue(lava.contains(BlockPos.asLong(8, 9, 0)), "the solver saw the lava as it was");
+
+		tracker.apply(area, lava);
+		assertTrue(tracker.highlights().positions().isEmpty(), "the lava that is gone is highlighted again");
 	}
 
 	@Test

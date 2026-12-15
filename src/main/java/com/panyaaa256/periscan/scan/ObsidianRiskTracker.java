@@ -161,7 +161,7 @@ public final class ObsidianRiskTracker {
 		}
 		byte[] data = chunks.get(chunkKey(chunkX, chunkZ));
 		if (data != null && data != NO_DATA) {
-			int index = ((y - minY) << 8) | ((z & 15) << 4) | (x & 15);
+			int index = index(x, y, z);
 			if (data[index] == cls) {
 				return; // nothing water cares about changed
 			}
@@ -321,15 +321,34 @@ public final class ObsidianRiskTracker {
 
 	/**
 	 * Replaces the highlights of the area's chunks with the lava sources the
-	 * work of the area found there, and ends that work.
+	 * work of the area found there, and ends that work. The work saw the blocks
+	 * as they were when the area was taken: lava gone since is left out, as
+	 * {@link #onBlockChanged} took its highlight away.
 	 */
 	public void apply(long area, LongOpenHashSet lava) {
 		frozen.clear();
 		forEachChunk(area, false, (chunkX, chunkZ) -> highlights.removeChunk(chunkX, chunkZ));
 		LongIterator it = lava.iterator();
 		while (it.hasNext()) {
-			highlights.add(it.nextLong());
+			long pos = it.nextLong();
+			if (isLavaSource(pos)) {
+				highlights.add(pos);
+			}
 		}
+	}
+
+	/** Whether the kept chunks have a lava source at the position. */
+	private boolean isLavaSource(long pos) {
+		int x = BlockPos.getX(pos);
+		int y = BlockPos.getY(pos);
+		int z = BlockPos.getZ(pos);
+		byte[] data = chunks.get(chunkKey(x >> 4, z >> 4));
+		return data != null && data != NO_DATA && data[index(x, y, z)] == FluidClasses.LAVA_SOURCE;
+	}
+
+	/** The index of a block in its chunk's classes (see {@link #extract}). */
+	private int index(int x, int y, int z) {
+		return ((y - minY) << 8) | ((z & 15) << 4) | (x & 15);
 	}
 
 	@FunctionalInterface

@@ -1,6 +1,10 @@
 package com.panyaaa256.periscan.scan;
 
 import com.panyaaa256.periscan.zone.ZoneLayout;
+import it.unimi.dsi.fastutil.ints.IntIterator;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.longs.Long2LongLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -19,8 +23,13 @@ import java.util.List;
  * run; air, liquids and blocks destroyed by a piston push are skipped (they
  * neither count nor break the run); only other blocks end it. Runs with at
  * least the threshold of falling blocks get all their falling blocks
- * highlighted. Runs can span chunks, so chunk scans only mark affected lines
- * dirty and whole lines are recomputed by {@link #flush}.
+ * highlighted. Runs can span chunks, so chunk scans and block changes only mark
+ * the stretch of each line they touched, and {@link #flush} recomputes it.
+ *
+ * <p>A stretch is recomputed out to the blocks that end the runs through it
+ * (breaking blocks, unknown chunks, the region's edge): the runs past them are
+ * not affected. Lines wait for the flush in the order they were first marked,
+ * so a line keeps its turn while a machine keeps marking others.
  */
 public final class FallingRunTracker {
 
@@ -51,8 +60,13 @@ public final class FallingRunTracker {
 	// direction is not clobbered by a recompute of the other.
 	private final ChunkIndexedPositions alongX = new ChunkIndexedPositions();
 	private final ChunkIndexedPositions alongZ = new ChunkIndexedPositions();
-	// Lines (direction + cross coordinate + y) whose runs need recomputing.
-	private final LongOpenHashSet dirtyLines = new LongOpenHashSet();
+	// Lines (direction + cross coordinate + y) whose runs need recomputing, in
+	// the order they were first marked, each with the stretch along the line
+	// that changed (see range).
+	private final Long2LongLinkedOpenHashMap dirtyLines = new Long2LongLinkedOpenHashMap();
+	// The highlights of each line, as their coordinate along it, so a recompute
+	// finds those of its stretch without walking the line.
+	private final Long2ObjectOpenHashMap<IntOpenHashSet> lineHighlights = new Long2ObjectOpenHashMap<>();
 
 	/** Highlighted blocks (BlockPos longs) of runs along the X axis. Do not modify. */
 	public LongOpenHashSet alongX() {
@@ -64,12 +78,12 @@ public final class FallingRunTracker {
 		return alongZ.positions();
 	}
 
-	/** The X-axis run highlights with their per-chunk index and change record. */
+	/** The X-axis run highlights with their per-chunk index and change record. Do not modify. */
 	public ChunkIndexedPositions alongXIndex() {
 		return alongX;
 	}
 
-	/** The Z-axis run highlights with their per-chunk index and change record. */
+	/** The Z-axis run highlights with their per-chunk index and change record. Do not modify. */
 	public ChunkIndexedPositions alongZIndex() {
 		return alongZ;
 	}
@@ -78,21 +92,38 @@ public final class FallingRunTracker {
 		alongX.clear();
 		alongZ.clear();
 		dirtyLines.clear();
+		lineHighlights.clear();
 	}
 
 	/**
 	 * Drops the highlights inside a chunk that is about to be rescanned. Runs
 	 * span chunks, so a run may have been cut by changes made while the chunk
-	 * was unloaded: the lines of the dropped highlights are marked dirty so the
-	 * parts in neighboring chunks are re-evaluated on the next flush.
+	 * was unloaded: the lines of the dropped highlights are marked across the
+	 * chunk, so the parts in neighboring chunks are re-evaluated on the next flush.
 	 */
 	public void clearChunk(int chunkX, int chunkZ) {
-		clearChunk(alongX, true, chunkX, chunkZ);
-		clearChunk(alongZ, false, chunkX, chunkZ);
+		clearChunk(true, chunkX, chunkZ);
+		clearChunk(false, chunkX, chunkZ);
 	}
 
-	private void clearChunk(ChunkIndexedPositions set, boolean runsAlongX, int chunkX, int chunkZ) {
-		set.removeChunk(chunkX, chunkZ, key -> markLine(runsAlongX, key));
+	private void clearChunk(boolean runsAlongX, int chunkX, int chunkZ) {
+		int from = (runsAlongX ? chunkX : chunkZ) << 4;
+		highlights(runsAlongX).removeChunk(chunkX, chunkZ, key -> {
+			unindex(runsAlongX, key);
+			mark(lineOf(runsAlongX, key), from, from + 15);
+		});
+	}
+
+	/**
+	 * Replaces the run highlights of the chunk with runs worked out elsewhere
+	 * (the server's). Their lines are not marked: they are not this tracker's
+	 * to recompute.
+	 */
+	public void replaceChunk(boolean runsAlongX, int chunkX, int chunkZ, long[] positions) {
+		highlights(runsAlongX).removeChunk(chunkX, chunkZ, key -> unindex(runsAlongX, key));
+		for (long pos : positions) {
+			highlight(runsAlongX, pos);
+		}
 	}
 
 	/** Marks every line of the strips inside the chunk, between minY and maxY, that the chunk might affect. */
@@ -106,12 +137,19 @@ public final class FallingRunTracker {
 			int x1 = Math.min(rect.maxX(), chunkMinX + 15);
 			int z0 = Math.max(rect.minZ(), chunkMinZ);
 			int z1 = Math.min(rect.maxZ(), chunkMinZ + 15);
+			boolean runsAlongX = strip.alongX();
+			int cross0 = runsAlongX ? z0 : x0;
+			int cross1 = runsAlongX ? z1 : x1;
+			int along0 = runsAlongX ? x0 : z0;
+			int along1 = runsAlongX ? x1 : z1;
 			for (int y = minY; y <= maxY; y++) {
-				for (int x = x0; x <= x1; x++) {
-					for (int z = z0; z <= z1; z++) {
+				for (int cross = cross0; cross <= cross1; cross++) {
+					for (int along = along0; along <= along1; along++) {
 						// Skipped blocks matter too: they can bridge runs across this chunk.
-						if (view.at(x, y, z) != RunBlock.BREAKS) {
-							dirtyLines.add(lineKey(strip.alongX(), strip.alongX() ? z : x, y));
+						RunBlock block = runsAlongX ? view.at(along, y, cross) : view.at(cross, y, along);
+						if (block != RunBlock.BREAKS) {
+							mark(lineKey(runsAlongX, cross, y), along0, along1);
+							break;
 						}
 					}
 				}
@@ -130,35 +168,43 @@ public final class FallingRunTracker {
 		}
 		for (ZoneLayout.TrenchStrip strip : strips) {
 			if (strip.rect().contains(x, z)) {
-				dirtyLines.add(lineKey(strip.alongX(), strip.alongX() ? z : x, y));
+				int along = strip.alongX() ? x : z;
+				mark(lineKey(strip.alongX(), strip.alongX() ? z : x, y), along, along);
 			}
 		}
 	}
 
 	/**
 	 * Marks the lines of highlighted blocks that no longer count (a replaced
-	 * block may split its run, so the whole line is recomputed on the next
+	 * block may split its run, so its stretch is recomputed on the next
 	 * flush). Highlights in unloaded chunks are kept as cached.
 	 */
 	public void markChangedHighlights(BlockView view) {
-		markChangedHighlights(alongX, true, view);
-		markChangedHighlights(alongZ, false, view);
+		markChangedHighlights(true, view);
+		markChangedHighlights(false, view);
 	}
 
-	private void markChangedHighlights(ChunkIndexedPositions set, boolean runsAlongX, BlockView view) {
-		LongIterator it = set.positions().iterator();
+	private void markChangedHighlights(boolean runsAlongX, BlockView view) {
+		LongIterator it = highlights(runsAlongX).positions().iterator();
 		while (it.hasNext()) {
 			long key = it.nextLong();
 			RunBlock block = view.at(BlockPos.getX(key), BlockPos.getY(key), BlockPos.getZ(key));
 			if (block != null && block != RunBlock.COUNTS) {
-				markLine(runsAlongX, key);
+				int along = along(runsAlongX, key);
+				mark(lineOf(runsAlongX, key), along, along);
 			}
 		}
 	}
 
-	private void markLine(boolean runsAlongX, long blockKey) {
-		dirtyLines.add(lineKey(runsAlongX,
-				runsAlongX ? BlockPos.getZ(blockKey) : BlockPos.getX(blockKey), BlockPos.getY(blockKey)));
+	/** Marks a stretch of a line (along coordinates, inclusive), joining it to what the line has marked. */
+	private void mark(long line, int from, int to) {
+		if (dirtyLines.containsKey(line)) {
+			long marked = dirtyLines.get(line);
+			from = Math.min(from, rangeFrom(marked));
+			to = Math.max(to, rangeTo(marked));
+		}
+		// Putting a key the map has keeps its place in the order.
+		dirtyLines.put(line, range(from, to));
 	}
 
 	/**
@@ -172,18 +218,18 @@ public final class FallingRunTracker {
 	/**
 	 * Like {@link #flush(BlockView, ZoneLayout.Rect, int)}, but stops once
 	 * System.nanoTime() reaches the deadline: the lines not recomputed yet stay
-	 * dirty for a later flush. Returns whether every dirty line was recomputed.
+	 * dirty, and keep their turn, for a later flush. Returns whether every
+	 * dirty line was recomputed.
 	 */
 	public boolean flush(BlockView view, ZoneLayout.Rect region, int threshold, long deadline) {
 		int minRun = Math.max(1, threshold);
-		LongIterator it = dirtyLines.iterator();
-		while (it.hasNext()) {
+		while (!dirtyLines.isEmpty()) {
 			if (deadline != Long.MAX_VALUE && System.nanoTime() >= deadline) {
 				return false;
 			}
-			long key = it.nextLong();
-			it.remove();
-			recomputeLine(view, region, minRun, lineAlongX(key), lineCross(key), lineY(key));
+			long line = dirtyLines.firstLongKey();
+			long range = dirtyLines.removeFirstLong();
+			recompute(view, region, minRun, line, rangeFrom(range), rangeTo(range));
 		}
 		return true;
 	}
@@ -194,51 +240,122 @@ public final class FallingRunTracker {
 	}
 
 	/**
-	 * Loaded parts of the line are brought up to date; highlights in unloaded
-	 * chunks are left as cached, and an unloaded stretch ends the run.
+	 * Recomputes the runs through a stretch of a line. Loaded parts are brought
+	 * up to date; highlights in unloaded chunks are left as cached, and an
+	 * unloaded stretch ends the run.
 	 */
-	private void recomputeLine(BlockView view, ZoneLayout.Rect region, int threshold,
-			boolean runsAlongX, int cross, int y) {
-		ChunkIndexedPositions target = runsAlongX ? alongX : alongZ;
-		int from = runsAlongX ? region.minX() : region.minZ();
-		int to = runsAlongX ? region.maxX() : region.maxZ();
-		LongArrayList run = new LongArrayList();
-		for (int pos = from; pos <= to; pos++) {
-			int x = runsAlongX ? pos : cross;
-			int z = runsAlongX ? cross : pos;
-			RunBlock block = view.at(x, y, z);
-			if (block == null) {
-				endRun(target, run, threshold);
-				continue;
-			}
-			long key = BlockPos.asLong(x, y, z);
-			if (block == RunBlock.COUNTS) {
-				run.add(key);
-			} else {
-				target.remove(key);
-				if (block == RunBlock.BREAKS) {
-					endRun(target, run, threshold);
+	private void recompute(BlockView view, ZoneLayout.Rect region, int threshold, long line, int from, int to) {
+		boolean runsAlongX = lineAlongX(line);
+		int cross = lineCross(line);
+		int y = lineY(line);
+		int min = runsAlongX ? region.minX() : region.minZ();
+		int max = runsAlongX ? region.maxX() : region.maxZ();
+		from = Math.max(from, min);
+		to = Math.min(to, max);
+		if (from > to) {
+			return;
+		}
+		// Out to the blocks that end the runs through the stretch.
+		while (from > min && continuesRun(at(view, runsAlongX, cross, y, from - 1))) {
+			from--;
+		}
+		while (to < max && continuesRun(at(view, runsAlongX, cross, y, to + 1))) {
+			to++;
+		}
+
+		ChunkIndexedPositions target = highlights(runsAlongX);
+		IntOpenHashSet highlighted = lineHighlights.get(line);
+		if (highlighted != null) {
+			IntIterator it = highlighted.iterator();
+			while (it.hasNext()) {
+				int along = it.nextInt();
+				if (along >= from && along <= to && at(view, runsAlongX, cross, y, along) != null) {
+					it.remove();
+					target.remove(position(runsAlongX, cross, y, along));
 				}
 			}
+			if (highlighted.isEmpty()) {
+				lineHighlights.remove(line);
+			}
 		}
-		endRun(target, run, threshold);
+
+		LongArrayList run = new LongArrayList();
+		for (int along = from; along <= to; along++) {
+			RunBlock block = at(view, runsAlongX, cross, y, along);
+			if (block == RunBlock.COUNTS) {
+				run.add(position(runsAlongX, cross, y, along));
+			} else if (block != RunBlock.SKIPS) {
+				// Breaking, or unloaded.
+				endRun(runsAlongX, run, threshold);
+			}
+		}
+		endRun(runsAlongX, run, threshold);
 	}
 
-	private static void endRun(ChunkIndexedPositions target, LongArrayList run, int threshold) {
-		boolean qualifies = run.size() >= threshold;
-		for (int i = 0; i < run.size(); i++) {
-			if (qualifies) {
-				target.add(run.getLong(i));
-			} else {
-				target.remove(run.getLong(i));
+	private static boolean continuesRun(RunBlock block) {
+		return block == RunBlock.COUNTS || block == RunBlock.SKIPS;
+	}
+
+	private void endRun(boolean runsAlongX, LongArrayList run, int threshold) {
+		if (run.size() >= threshold) {
+			for (int i = 0; i < run.size(); i++) {
+				highlight(runsAlongX, run.getLong(i));
 			}
 		}
 		run.clear();
 	}
 
+	private ChunkIndexedPositions highlights(boolean runsAlongX) {
+		return runsAlongX ? alongX : alongZ;
+	}
+
+	private void highlight(boolean runsAlongX, long pos) {
+		highlights(runsAlongX).add(pos);
+		lineHighlights.computeIfAbsent(lineOf(runsAlongX, pos), line -> new IntOpenHashSet()).add(along(runsAlongX, pos));
+	}
+
+	/** Forgets a highlight in the line index; the caller removes it from the set. */
+	private void unindex(boolean runsAlongX, long pos) {
+		long line = lineOf(runsAlongX, pos);
+		IntOpenHashSet highlighted = lineHighlights.get(line);
+		if (highlighted != null && highlighted.remove(along(runsAlongX, pos)) && highlighted.isEmpty()) {
+			lineHighlights.remove(line);
+		}
+	}
+
+	private static RunBlock at(BlockView view, boolean runsAlongX, int cross, int y, int along) {
+		return runsAlongX ? view.at(along, y, cross) : view.at(cross, y, along);
+	}
+
+	private static long position(boolean runsAlongX, int cross, int y, int along) {
+		return runsAlongX ? BlockPos.asLong(along, y, cross) : BlockPos.asLong(cross, y, along);
+	}
+
+	private static long lineOf(boolean runsAlongX, long pos) {
+		return lineKey(runsAlongX, runsAlongX ? BlockPos.getZ(pos) : BlockPos.getX(pos), BlockPos.getY(pos));
+	}
+
+	private static int along(boolean runsAlongX, long pos) {
+		return runsAlongX ? BlockPos.getX(pos) : BlockPos.getZ(pos);
+	}
+
 	/** Whether the line is waiting for the next flush. For tests. */
 	boolean isLineDirty(boolean runsAlongX, int cross, int y) {
-		return dirtyLines.contains(lineKey(runsAlongX, cross, y));
+		return dirtyLines.containsKey(lineKey(runsAlongX, cross, y));
+	}
+
+	// Stretches: from (high 32 bits) | to (low 32 bits), coordinates along the line.
+
+	private static long range(int from, int to) {
+		return ((long) from << 32) | (to & 0xFFFFFFFFL);
+	}
+
+	private static int rangeFrom(long range) {
+		return (int) (range >> 32);
+	}
+
+	private static int rangeTo(long range) {
+		return (int) range;
 	}
 
 	// Line keys: cross coordinate (high 32 bits) | y + 2048 (12 bits) | direction flag (1 bit).

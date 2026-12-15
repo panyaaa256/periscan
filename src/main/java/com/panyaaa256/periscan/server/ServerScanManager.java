@@ -14,6 +14,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -51,21 +53,23 @@ public final class ServerScanManager {
 	}
 
 	public static void init() {
+		ChunkReader.register();
 		ServerPlayNetworking.registerGlobalReceiver(ScanStartPayload.TYPE,
-				(payload, context) -> start(context.player(), payload));
+				(payload, context) -> start(context.server(), context.player(), payload));
 		ServerPlayNetworking.registerGlobalReceiver(ScanStopPayload.TYPE,
-				(payload, context) -> stop(context.player()));
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> stop(handler.getPlayer()));
+				(payload, context) -> stop(context.server(), context.player()));
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> stop(server, handler.getPlayer()));
 		ServerTickEvents.END_SERVER_TICK.register(ServerScanManager::onTick);
 		// Singleplayer starts a new integrated server for every world it opens.
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			SESSIONS.clear();
+			ChunkReader.serverStopped();
 			ServerScanSession.stopObsidianRisk();
 			resetTiming();
 		});
 	}
 
-	private static void start(ServerPlayer player, ScanStartPayload request) {
+	private static void start(MinecraftServer server, ServerPlayer player, ScanStartPayload request) {
 		ObsidianPredictionConfig risk = ServerConfig.obsidianPrediction();
 		if (ServerScanSession.asksForObsidianPrediction(request) && risk instanceof ObsidianPredictionConfig.Invalid invalid) {
 			// The prediction would be for some other eater's TNT, so the scan goes on
@@ -77,7 +81,10 @@ public final class ServerScanManager {
 			PeriScan.LOGGER.debug("PeriScan: {}'s scan asks for the obsidian prediction, which is set wrong, so it goes on without it: {}",
 					player.getName().getString(), invalid.error());
 		}
-		SESSIONS.put(player.getUUID(), new ServerScanSession(player.getUUID(), request, risk));
+		ServerScanSession replaced = SESSIONS.put(player.getUUID(), new ServerScanSession(player.getUUID(), request, risk));
+		if (replaced != null) {
+			replaced.close(server);
+		}
 		// Scanning a server profile's area keeps the profile (see ServerProfile#expired).
 		ServerProfileStore.touchArea(request.dimension().identifier().toString(),
 				Math.min(ChunkPosCompat.chunkX(request.cornerA()), ChunkPosCompat.chunkX(request.cornerB())),
@@ -88,9 +95,25 @@ public final class ServerScanManager {
 				request.cornerA(), request.cornerB(), request.dimension());
 	}
 
-	private static void stop(ServerPlayer player) {
-		if (SESSIONS.remove(player.getUUID()) != null) {
+	private static void stop(MinecraftServer server, ServerPlayer player) {
+		ServerScanSession session = SESSIONS.remove(player.getUUID());
+		if (session != null) {
+			session.close(server);
 			PeriScan.LOGGER.debug("PeriScan: {} stopped their scan", player.getName().getString());
+		}
+	}
+
+	/**
+	 * Called when the server could not load a chunk from the save (see
+	 * MinecraftServerMixin): it logs why and goes on with an empty chunk, so
+	 * the sessions reading it count it as unreadable instead of ungenerated.
+	 */
+	public static void onChunkLoadFailure(MinecraftServer server, RegionStorageInfo storage, ChunkPos pos) {
+		if (SESSIONS.isEmpty() || !server.isSameThread() || !"chunk".equals(storage.type())) {
+			return;
+		}
+		for (ServerScanSession session : SESSIONS.values()) {
+			session.onChunkLoadFailure(storage.dimension(), pos);
 		}
 	}
 

@@ -92,6 +92,8 @@ Runs of falling blocks are highlighted once the whole area has been scanned.
 
 Chunks that are not generated yet are not scanned. When the scan is done, the chat says how many there are. Generate them, by going near them for example, then run `/peri scan reload`.
 
+To scan a chunk no player has loaded, the server loads it for a moment, without generating it, and lets it go once it is scanned. While saving is turned off with `/save-off`, the server unloads no chunks, so the chunks it scanned stay in its memory until `/save-on` or `/save-all flush`. Scanning a large area during `/save-off` can take a lot of the server's memory.
+
 #### When the server does not have PeriScan
 
 A chunk is scanned when it loads in your game. While some chunks are not loaded yet, the bottom of the screen shows "… chunks not loaded yet", and a large orange box marks each of them. The boxes are hidden the same way as above.

@@ -371,8 +371,8 @@ public class ScanManager {
 			return;
 		}
 		for (FallingRunsPayload.ChunkRuns chunk : runs.chunks()) {
-			replaceChunk(fallingRuns.alongXIndex(), chunk.chunkX(), chunk.chunkZ(), chunk.alongX());
-			replaceChunk(fallingRuns.alongZIndex(), chunk.chunkX(), chunk.chunkZ(), chunk.alongZ());
+			fallingRuns.replaceChunk(true, chunk.chunkX(), chunk.chunkZ(), chunk.alongX());
+			fallingRuns.replaceChunk(false, chunk.chunkX(), chunk.chunkZ(), chunk.alongZ());
 		}
 	}
 

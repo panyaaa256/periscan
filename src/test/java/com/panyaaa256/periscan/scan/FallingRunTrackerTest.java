@@ -377,6 +377,82 @@ class FallingRunTrackerTest {
 		}
 	}
 
+	@Nested
+	class Stretches {
+		private final List<ZoneLayout.TrenchStrip> strip =
+				List.of(new ZoneLayout.TrenchStrip(new ZoneLayout.Rect(0, 0, 47, 15), true));
+
+		@Test
+		void aChangeIsRecomputedOutToTheBreakingBlocksAroundIt() {
+			FakeWorld world = new FakeWorld().row(10, 10, RunBlock.BREAKS).row(20, 20, RunBlock.BREAKS);
+			FallingRunTracker tracker = new FallingRunTracker();
+			Set<Integer> read = new HashSet<>();
+			tracker.markPosition(strip, 15, Y, Z, Y, Y);
+			tracker.flush((x, y, z) -> {
+				read.add(x);
+				return world.at(x, y, z);
+			}, THREE_CHUNKS, 3);
+			assertEquals(10, read.stream().mapToInt(Integer::intValue).min().orElseThrow());
+			assertEquals(20, read.stream().mapToInt(Integer::intValue).max().orElseThrow());
+		}
+
+		@Test
+		void runsPastTheBreakingBlocksKeepTheirHighlights() {
+			// Two runs split by x = 10; breaking x = 31 (of the second) leaves the first alone.
+			FakeWorld world = new FakeWorld().row(2, 4, RunBlock.COUNTS).row(10, 10, RunBlock.BREAKS)
+					.row(30, 32, RunBlock.COUNTS);
+			FallingRunTracker tracker = new FallingRunTracker();
+			recompute(tracker, world, THREE_CHUNKS, 3);
+			assertEquals(Set.of(2, 3, 4, 30, 31, 32), highlightedX(tracker));
+			world.row(31, 31, RunBlock.SKIPS);
+			tracker.markPosition(strip, 31, Y, Z, Y, Y);
+			tracker.flush(world, THREE_CHUNKS, 3);
+			assertEquals(Set.of(2, 3, 4), highlightedX(tracker));
+		}
+
+		@Test
+		void changesFarApartOnALineAreBothRecomputed() {
+			FakeWorld world = new FakeWorld().row(2, 4, RunBlock.COUNTS).row(10, 10, RunBlock.BREAKS)
+					.row(30, 32, RunBlock.COUNTS);
+			FallingRunTracker tracker = new FallingRunTracker();
+			recompute(tracker, world, THREE_CHUNKS, 3);
+			world.row(3, 3, RunBlock.SKIPS).row(31, 31, RunBlock.SKIPS);
+			tracker.markPosition(strip, 3, Y, Z, Y, Y);
+			tracker.markPosition(strip, 31, Y, Z, Y, Y);
+			tracker.flush(world, THREE_CHUNKS, 3);
+			assertTrue(tracker.alongX().isEmpty());
+		}
+
+		@Test
+		void linesAreFlushedInTheOrderTheyWereFirstMarked() {
+			FallingRunTracker tracker = new FallingRunTracker();
+			// Line z = 1 first, then z = 2, then z = 1 again (as a machine would).
+			tracker.markPosition(strip, 5, Y, 1, Y, Y);
+			tracker.markPosition(strip, 5, Y, 2, Y, Y);
+			tracker.markPosition(strip, 40, Y, 1, Y, Y);
+			int[] first = {-1};
+			tracker.flush((x, y, z) -> {
+				if (first[0] == -1) {
+					first[0] = z;
+				}
+				return RunBlock.BREAKS;
+			}, THREE_CHUNKS, 3);
+			assertEquals(1, first[0]);
+		}
+
+		@Test
+		void highlightsReplacedFromOutsideAreRecomputedLikeTheTrackersOwn() {
+			// The server's runs (remote mode) were x 2..4; x = 4 has since broken the run.
+			FakeWorld world = new FakeWorld().row(2, 3, RunBlock.COUNTS).row(4, 4, RunBlock.BREAKS);
+			FallingRunTracker tracker = new FallingRunTracker();
+			tracker.replaceChunk(true, 0, 0, new long[] {
+					BlockPos.asLong(2, Y, Z), BlockPos.asLong(3, Y, Z), BlockPos.asLong(4, Y, Z)});
+			tracker.markPosition(strip, 4, Y, Z, Y, Y);
+			tracker.flush(world, THREE_CHUNKS, 3);
+			assertTrue(tracker.alongX().isEmpty());
+		}
+	}
+
 	@Test
 	void lineKeysRoundTrip() {
 		int[][] cases = { { -30_000_000, -64 }, { 29_999_999, 319 }, { 0, -2048 }, { -1, 2047 } };

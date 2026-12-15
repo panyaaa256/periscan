@@ -67,6 +67,11 @@ public final class ZoneScanner {
 		return layout;
 	}
 
+	/** The settings the scan was compiled from. */
+	public ScanSettings settings() {
+		return settings;
+	}
+
 	public ZoneMatcher matcher(Zone zone) {
 		return matchers.get(zone);
 	}

@@ -99,7 +99,8 @@ public final class PeriScanConfigScreen {
 				.save(() -> {
 					PeriScanConfig.handler().save();
 					warnInvalidEntries(config);
-					// Re-derive zones and rescan with the new settings if a region is active.
+					// Re-derive zones and rescan if a region is active and a setting the scan
+					// depends on changed: colors and what is shown need no rescan.
 					ScanManager.INSTANCE.rescan();
 				}))
 				.generateScreen(parent);

@@ -213,7 +213,7 @@ A zone with "Scan this zone" turned off has nothing to highlight. Its key only t
 
 ## Settings
 
-The settings screen opens with `/peri config`. With Mod Menu installed, the settings button of PeriScan in Mod Menu opens it too. Changes apply when you save them. If you are scanning, the area is rescanned with the new settings.
+The settings screen opens with `/peri config`. With Mod Menu installed, the settings button of PeriScan in Mod Menu opens it too. Changes apply when you save them. If you are scanning and change a setting the scan's results depend on, the area is rescanned with the new settings. Colors and the settings for which highlights are shown apply without a rescan.
 
 The settings screens need YACL. Without YACL, PeriScan still runs, with the default settings.
 

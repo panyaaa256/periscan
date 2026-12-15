@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.panyaaa256.periscan.network.TranslatableMessage;
 import com.panyaaa256.periscan.obsidian.TntBlast;
+import com.panyaaa256.periscan.scan.ZoneDefaults;
 import com.panyaaa256.periscan.server.profile.ProfileSettings;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -77,6 +78,7 @@ class ServerConfigTest {
 			ServerConfig.Settings settings = parse(new String(in.readAllBytes(), StandardCharsets.UTF_8), warnings);
 			assertEquals(ProfileSettings.DEFAULT, settings.profiles());
 			assertEquals(ObsidianPredictionConfig.OFF, settings.obsidianPrediction());
+			assertEquals(SharedScanConfig.DEFAULT, settings.sharedScan());
 			assertTrue(warnings.isEmpty(), warnings::toString);
 		}
 	}
@@ -267,6 +269,53 @@ class ServerConfigTest {
 				{"obsidian_prediction": {"enabled": true, "sweeper_y": -10, "origin_y": 63, "tnt_y": 67}}""",
 				warnings));
 		assertEquals(List.of("obsidian_prediction: unknown key \"origin_y\"; ignored"), warnings);
+	}
+
+	@Test
+	void noProfileIsSharedByDefault() {
+		List<String> warnings = new ArrayList<>();
+		SharedScanConfig config = parse("{}", warnings).sharedScan();
+		assertEquals(SharedScanConfig.DEFAULT, config);
+		assertEquals(List.of(), config.profiles());
+		assertEquals(ZoneDefaults.EATER_BLOCKS, config.blocks(), "the eater zone's blocks, as the players' settings have them");
+		assertTrue(config.waterlogged());
+		assertTrue(warnings.isEmpty());
+	}
+
+	@Test
+	void readsTheSharedScan() {
+		List<String> warnings = new ArrayList<>();
+		SharedScanConfig config = parse("""
+				{"shared_scan": {"profiles": ["peri1", "peri.2", "peri1"],
+				"blocks": [" minecraft:obsidian ", "#minecraft:logs", ""], "waterlogged": false,
+				"waterlogged_exclude_push_destroy": false, "waterlogged_blacklist": ["minecraft:seagrass"]}}""",
+				warnings).sharedScan();
+		assertEquals(new SharedScanConfig(List.of("peri1", "peri.2"), List.of("minecraft:obsidian", "#minecraft:logs"),
+				false, false, List.of("minecraft:seagrass")), config, "repeats and empty entries are dropped");
+		assertTrue(warnings.isEmpty(), warnings::toString);
+	}
+
+	@Test
+	void sharedNamesThatCannotBeProfileNamesAreLeftOut() {
+		List<String> warnings = new ArrayList<>();
+		SharedScanConfig config = parse("""
+				{"shared_scan": {"profiles": ["peri 1", "peri2", 3]}}""", warnings).sharedScan();
+		assertEquals(List.of("peri2"), config.profiles());
+		assertEquals(List.of(
+				"shared_scan.profiles holds 3, which is not a text; ignored",
+				"shared_scan.profiles holds \"peri 1\", which cannot be a profile name; ignored"), warnings);
+	}
+
+	@Test
+	void aSharedListThatIsNotAListUsesTheDefault() {
+		List<String> warnings = new ArrayList<>();
+		SharedScanConfig config = parse("""
+				{"shared_scan": {"blocks": "minecraft:obsidian", "waterlogged": "no", "blocs": []}}""", warnings).sharedScan();
+		assertEquals(SharedScanConfig.DEFAULT, config);
+		assertEquals(List.of(
+				"shared_scan: unknown key \"blocs\"; ignored",
+				"shared_scan.blocks must be a list of texts; using the default",
+				"shared_scan.waterlogged must be true or false; using true"), warnings);
 	}
 
 	@Test

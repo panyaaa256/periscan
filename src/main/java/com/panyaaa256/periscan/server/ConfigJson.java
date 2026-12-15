@@ -3,6 +3,8 @@ package com.panyaaa256.periscan.server;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -67,6 +69,35 @@ public final class ConfigJson {
 		}
 		problem.accept(where + "." + key + " must be a whole number from " + min + " to " + max);
 		return null;
+	}
+
+	/**
+	 * The texts of the array under the key, or the fallback when it is
+	 * missing or not an array. Elements that are not texts are reported and
+	 * left out, as are empty texts; the others are trimmed.
+	 */
+	public static List<String> strings(JsonObject object, String key, List<String> fallback, String where,
+			Consumer<String> warn) {
+		JsonElement element = object.get(key);
+		if (element == null) {
+			return fallback;
+		}
+		if (!element.isJsonArray()) {
+			warn.accept(where + "." + key + " must be a list of texts; using the default");
+			return fallback;
+		}
+		List<String> values = new ArrayList<>();
+		for (JsonElement item : element.getAsJsonArray()) {
+			if (item.isJsonPrimitive() && item.getAsJsonPrimitive().isString()) {
+				String value = item.getAsString().trim();
+				if (!value.isEmpty()) {
+					values.add(value);
+				}
+			} else {
+				warn.accept(where + "." + key + " holds " + item + ", which is not a text; ignored");
+			}
+		}
+		return List.copyOf(values);
 	}
 
 	/** The true or false under the key, or the fallback. */

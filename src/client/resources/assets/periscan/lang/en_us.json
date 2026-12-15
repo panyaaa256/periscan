@@ -145,5 +145,9 @@
 	"periscan.msg.obsidian_risk_off": "PeriScan: the server does not work out the obsidian prediction. Its admin turns it on in config/periscan-server.json.",
 	"periscan.msg.obsidian_risk_predicting": "PeriScan: the server is predicting obsidian",
 	"periscan.msg.obsidian_risk_predicting_y": "PeriScan: the server is predicting obsidian - Y = %s",
+	"periscan.msg.shared_scan": "PeriScan: the server keeps this area scanned for everyone (server profile %s). \"Eater area\" highlights the blocks of the server's list, not those of your settings.",
+	"periscan.msg.shared_scan_changed": "PeriScan: the server changed or stopped its scan of this area for everyone (server profile %s). Run /peri scan reload to scan it as it is now.",
+	"periscan.msg.shared_invalid_entry": "PeriScan: the server's shared scan ignores \"%s\", which is neither a block nor a tag.",
+	"periscan.msg.shared_unknown_tag": "PeriScan: this world has no tag %s, so it matches nothing in the server's shared scan. Check the spelling.",
 	"periscan.msg.all_disabled": "PeriScan: all zones are disabled. Enable at least one zone in the config."
 }

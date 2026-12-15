@@ -145,5 +145,9 @@
 	"periscan.msg.obsidian_risk_off": "PeriScan: このサーバーは黒曜石予測を計算しません。サーバーの管理者がconfig/periscan-server.jsonでオンにできます。",
 	"periscan.msg.obsidian_risk_predicting": "PeriScan: サーバーで黒曜石を予測中です",
 	"periscan.msg.obsidian_risk_predicting_y": "PeriScan: サーバーで黒曜石を予測中です - Y = %s",
+	"periscan.msg.shared_scan": "PeriScan: この範囲は、サーバーが全員のためにスキャンしています（サーバーのプロファイル %s）。「イーター領域」は、自分の設定ではなく、サーバーのブロックの一覧でハイライトします。",
+	"periscan.msg.shared_scan_changed": "PeriScan: サーバーが、この範囲を全員のためにスキャンする設定を変えたか、スキャンをやめました（サーバーのプロファイル %s）。今の状態でスキャンし直すには /peri scan reload を実行してください。",
+	"periscan.msg.shared_invalid_entry": "PeriScan: サーバーの共有スキャンは、ブロックでもタグでもない「%s」を無視します。",
+	"periscan.msg.shared_unknown_tag": "PeriScan: タグ %s はこのワールドにないため、サーバーの共有スキャンでは何にも一致しません。綴りを確認してください。",
 	"periscan.msg.all_disabled": "PeriScan: すべてのゾーンが無効です。configで少なくとも1つのゾーンを有効にしてください。"
 }

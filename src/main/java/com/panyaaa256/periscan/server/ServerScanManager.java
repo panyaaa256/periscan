@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,9 +26,12 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The scans players asked the server for, at most one per player. A scan ends
- * when its player stops it, starts another one or leaves; a player coming back
- * starts it again with /peri scan reload.
+ * The scans players asked the server for, at most one per player, and the
+ * shared scans the server config asks for (see {@link SharedScans}). A
+ * player's scan ends when its player stops it, starts another one or leaves;
+ * a player coming back starts it again with /peri scan reload. A player's scan
+ * of exactly the area of a shared scan takes its eater zone and obsidian
+ * prediction from it.
  */
 public final class ServerScanManager {
 	// Share of the time left until the next tick that scanning may use, shared
@@ -39,6 +43,8 @@ public final class ServerScanManager {
 	private static final long MIN_SCAN_BUDGET_NANOS = 1_000_000;
 	// Ticks summed up in each timing line of the debug log.
 	private static final int TIMING_LOG_TICKS = 20;
+	// Ticks between checks of the server config and profiles for the shared scans to keep.
+	private static final int SHARED_SCAN_CHECK_TICKS = 20;
 
 	// Only touched on the server thread: payload handlers, ticks and connection events run there.
 	private static final Map<UUID, ServerScanSession> SESSIONS = new LinkedHashMap<>();
@@ -60,11 +66,21 @@ public final class ServerScanManager {
 				(payload, context) -> stop(context.server(), context.player()));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> stop(server, handler.getPlayer()));
 		ServerTickEvents.END_SERVER_TICK.register(ServerScanManager::onTick);
+		SharedScans.init();
+		// After SERVER_STARTING, so the config and the profiles are loaded.
+		ServerLifecycleEvents.SERVER_STARTED.register(SharedScans::reconcile);
+		// Tags can match other blocks after a data pack reload, so the shared scans are made again.
+		ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, manager, success) -> {
+			if (success) {
+				SharedScans.recompile(server);
+			}
+		});
 		// Singleplayer starts a new integrated server for every world it opens.
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			SESSIONS.clear();
+			SharedScans.clear();
 			ChunkReader.serverStopped();
-			ServerScanSession.stopObsidianRisk();
+			ObsidianRiskWork.stopAll();
 			resetTiming();
 		});
 	}
@@ -81,18 +97,35 @@ public final class ServerScanManager {
 			PeriScan.LOGGER.debug("PeriScan: {}'s scan asks for the obsidian prediction, which is set wrong, so it goes on without it: {}",
 					player.getName().getString(), invalid.error());
 		}
-		ServerScanSession replaced = SESSIONS.put(player.getUUID(), new ServerScanSession(player.getUUID(), request, risk));
+		// Ended first, so the player is not told to scan again of the shared scan
+		// the old session looked at when the check below makes it again.
+		ServerScanSession replaced = SESSIONS.remove(player.getUUID());
 		if (replaced != null) {
 			replaced.close(server);
 		}
+		// A config edited since takes effect before the scan picks its shared scan.
+		SharedScans.reconcile(server);
+		int minChunkX = Math.min(ChunkPosCompat.chunkX(request.cornerA()), ChunkPosCompat.chunkX(request.cornerB()));
+		int minChunkZ = Math.min(ChunkPosCompat.chunkZ(request.cornerA()), ChunkPosCompat.chunkZ(request.cornerB()));
+		int maxChunkX = Math.max(ChunkPosCompat.chunkX(request.cornerA()), ChunkPosCompat.chunkX(request.cornerB()));
+		int maxChunkZ = Math.max(ChunkPosCompat.chunkZ(request.cornerA()), ChunkPosCompat.chunkZ(request.cornerB()));
+		SharedScan shared = SharedScans.find(request.dimension(), minChunkX, minChunkZ, maxChunkX, maxChunkZ);
+		ServerScanSession session = new ServerScanSession(player.getUUID(), request, risk, shared);
+		SESSIONS.put(player.getUUID(), session);
+		if (shared != null) {
+			shared.attach(session);
+			if (request.settings().eater().enabled()) {
+				player.sendSystemMessage(SharedScans.sharedMessage(shared.name()));
+				for (Component warning : shared.warnings()) {
+					player.sendSystemMessage(warning);
+				}
+			}
+		}
 		// Scanning a server profile's area keeps the profile (see ServerProfile#expired).
-		ServerProfileStore.touchArea(request.dimension().identifier().toString(),
-				Math.min(ChunkPosCompat.chunkX(request.cornerA()), ChunkPosCompat.chunkX(request.cornerB())),
-				Math.min(ChunkPosCompat.chunkZ(request.cornerA()), ChunkPosCompat.chunkZ(request.cornerB())),
-				Math.max(ChunkPosCompat.chunkX(request.cornerA()), ChunkPosCompat.chunkX(request.cornerB())),
-				Math.max(ChunkPosCompat.chunkZ(request.cornerA()), ChunkPosCompat.chunkZ(request.cornerB())));
-		PeriScan.LOGGER.debug("PeriScan: {} started a scan of chunks {} to {} in {}", player.getName().getString(),
-				request.cornerA(), request.cornerB(), request.dimension());
+		ServerProfileStore.touchArea(request.dimension().identifier().toString(), minChunkX, minChunkZ, maxChunkX, maxChunkZ);
+		PeriScan.LOGGER.debug("PeriScan: {} started a scan of chunks {} to {} in {}{}", player.getName().getString(),
+				request.cornerA(), request.cornerB(), request.dimension(),
+				shared != null ? ", shared with server profile " + shared.name() : "");
 	}
 
 	private static void stop(MinecraftServer server, ServerPlayer player) {
@@ -109,12 +142,13 @@ public final class ServerScanManager {
 	 * the sessions reading it count it as unreadable instead of ungenerated.
 	 */
 	public static void onChunkLoadFailure(MinecraftServer server, RegionStorageInfo storage, ChunkPos pos) {
-		if (SESSIONS.isEmpty() || !server.isSameThread() || !"chunk".equals(storage.type())) {
+		if (SESSIONS.isEmpty() && SharedScans.isEmpty() || !server.isSameThread() || !"chunk".equals(storage.type())) {
 			return;
 		}
 		for (ServerScanSession session : SESSIONS.values()) {
 			session.onChunkLoadFailure(storage.dimension(), pos);
 		}
+		SharedScans.onChunkLoadFailure(storage.dimension(), pos);
 	}
 
 	/**
@@ -123,17 +157,29 @@ public final class ServerScanManager {
 	 * not seen, as the sessions are only touched there.
 	 */
 	public static void onBlockChanged(ServerLevel level, BlockPos pos) {
-		if (SESSIONS.isEmpty() || !level.getServer().isSameThread()) {
+		if (SESSIONS.isEmpty() && SharedScans.isEmpty() || !level.getServer().isSameThread()) {
 			return;
 		}
 		for (ServerScanSession session : SESSIONS.values()) {
 			session.onBlockChanged(level.dimension(), pos);
 		}
+		SharedScans.onBlockChanged(level.dimension(), pos);
 	}
 
 	private static void onTick(MinecraftServer server) {
+		if (server.getTickCount() % SHARED_SCAN_CHECK_TICKS == 0) {
+			SharedScans.reconcile(server);
+		}
+		// Before the sessions: they read the shared scans' blocks as of this tick.
+		List<SharedScan> shared = SharedScans.all();
+		for (SharedScan scan : shared) {
+			scan.applyBlockChanges(server);
+		}
 		// Before scanning: a chunk scanned below already shows this tick's changes.
-		List<ServerScanSession> scanning = new ArrayList<>();
+		// The players' scans and the shared scans they wait for go first, and the
+		// shared scans no one looks at get the time left.
+		List<ScanWork> scanning = new ArrayList<>();
+		List<ScanWork> background = new ArrayList<>();
 		for (ServerScanSession session : SESSIONS.values()) {
 			session.sendBlockUpdates(server);
 			session.sendObsidianRiskProgress(server);
@@ -141,28 +187,48 @@ public final class ServerScanManager {
 				scanning.add(session);
 			}
 		}
-		if (scanning.isEmpty()) {
-			return;
+		for (SharedScan scan : shared) {
+			if (!scan.done()) {
+				(scan.watched() ? scanning : background).add(scan);
+			}
 		}
-		// The server has already moved its next tick time on when this event runs
-		// (after the tick time is measured), and it compares it with Util.getNanos(),
-		// which is System.nanoTime() unless something replaces it.
-		long start = System.nanoTime();
-		long budget = Math.max(MIN_SCAN_BUDGET_NANOS,
-				(long) ((server.getNextTickTime() - start) * SCAN_BUDGET_SHARE));
-		// Each session gets an even share of what is left of the budget, so one
-		// large region does not keep the other players waiting.
-		long end = start + budget;
-		int left = scanning.size();
+		if (!scanning.isEmpty() || !background.isEmpty()) {
+			// The server has already moved its next tick time on when this event runs
+			// (after the tick time is measured), and it compares it with Util.getNanos(),
+			// which is System.nanoTime() unless something replaces it.
+			long start = System.nanoTime();
+			long budget = Math.max(MIN_SCAN_BUDGET_NANOS,
+					(long) ((server.getNextTickTime() - start) * SCAN_BUDGET_SHARE));
+			long end = start + budget;
+			int chunks = scanShares(server, scanning, end) + scanShares(server, background, end);
+			logTiming(budget, System.nanoTime() - start, chunks);
+		}
+		for (SharedScan scan : shared) {
+			scan.publishRisk();
+		}
+		for (ServerScanSession session : SESSIONS.values()) {
+			session.sendSharedRisk(server);
+		}
+		SharedScans.dropUnwatched(server);
+	}
+
+	/**
+	 * Gives each scan an even share of what is left of the time until end, so
+	 * one large region does not keep the others waiting.
+	 *
+	 * @return the number of chunks scanned
+	 */
+	private static int scanShares(MinecraftServer server, List<ScanWork> scans, long end) {
+		int left = scans.size();
 		int chunks = 0;
-		for (ServerScanSession session : scanning) {
+		for (ScanWork scan : scans) {
 			long now = System.nanoTime();
 			if (now >= end) {
 				break;
 			}
-			chunks += session.scanSome(server, now + (end - now) / left--);
+			chunks += scan.scanSome(server, now + (end - now) / left--);
 		}
-		logTiming(budget, System.nanoTime() - start, chunks);
+		return chunks;
 	}
 
 	/** Sums up the scan timing of the ticks that scanned, and logs it every TIMING_LOG_TICKS of them. */

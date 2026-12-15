@@ -3,17 +3,21 @@ package com.panyaaa256.periscan.scan;
 import com.panyaaa256.periscan.obsidian.FluidClasses;
 import com.panyaaa256.periscan.obsidian.ObsidianRiskSolver;
 import com.panyaaa256.periscan.obsidian.RiskVolume;
+import com.panyaaa256.periscan.zone.ZoneLayout;
 import it.unimi.dsi.fastutil.longs.Long2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.IntConsumer;
 
 /**
@@ -27,7 +31,7 @@ import java.util.function.IntConsumer;
  * working out an area needs the chunks of the area and its margin, as
  * {@link FluidClasses} (see {@link #extract}). The tracker
  * keeps the most recently used chunks; the caller loads the others (see
- * {@link #missingChunks}) and runs the solver ({@link #volume}, then
+ * {@link #missingChunks}) and runs the solver ({@link #work}, then
  * {@link #apply}), off the server thread if it likes.
  *
  * <p>A block change marks the areas around it to be worked out again, once
@@ -59,6 +63,9 @@ public final class ObsidianRiskTracker {
 	// Classes of the most recently used chunks (chunk key to 256 bytes per layer
 	// from minY), or NO_DATA for chunks that have none (not generated).
 	private final Long2ObjectLinkedOpenHashMap<byte[]> chunks = new Long2ObjectLinkedOpenHashMap<>();
+	// The classes of the kept chunks the area taken last reads, until its result
+	// is applied: a block change copies them before changing them (see work).
+	private final ReferenceOpenHashSet<byte[]> frozen = new ReferenceOpenHashSet<>();
 	// Areas to work out (area key), with the tick of their first and last change.
 	private final Long2LongLinkedOpenHashMap firstChange = new Long2LongLinkedOpenHashMap();
 	private final Long2LongLinkedOpenHashMap lastChange = new Long2LongLinkedOpenHashMap();
@@ -158,6 +165,11 @@ public final class ObsidianRiskTracker {
 			if (data[index] == cls) {
 				return; // nothing water cares about changed
 			}
+			if (frozen.contains(data)) {
+				// The solver may be reading these classes: change a copy.
+				data = data.clone();
+				chunks.put(chunkKey(chunkX, chunkZ), data);
+			}
 			data[index] = cls;
 		}
 		int fromX = Math.floorDiv(Math.max(chunkX - marginChunks(), minChunkX()) - minChunkX(), AREA_CHUNKS);
@@ -239,49 +251,80 @@ public final class ObsidianRiskTracker {
 		return data;
 	}
 
-	/** The work of one area: its blocks and its core, for {@link ObsidianRiskSolver#solve}. */
-	public record AreaWork(long area, RiskVolume volume, ObsidianRiskSolver.Settings settings,
-			int coreMinX, int coreMinZ, int coreMaxX, int coreMaxZ) {
+	/** A kept chunk's classes, as {@link #extract} made them. */
+	public record ChunkClasses(int chunkX, int chunkZ, byte[] classes) {
+	}
+
+	/**
+	 * The work of one area, for {@link ObsidianRiskSolver#solve}: the classes of
+	 * the kept chunks in the box of the area and its margin (cut to the eater
+	 * area), between minY and maxY, and the core whose lava it finds. The
+	 * classes stay as they were when the area was taken (see {@link #work}), so
+	 * it can be worked out off the server thread.
+	 */
+	public record AreaWork(long area, ObsidianRiskSolver.Settings settings, ZoneLayout.Rect box,
+			int minY, int maxY, List<ChunkClasses> chunks, ZoneLayout.Rect core) {
+
+		/** The blocks of the box; the parts without a kept chunk are {@link FluidClasses#UNKNOWN}. */
+		public RiskVolume volume() {
+			RiskVolume volume = new RiskVolume(box.minX(), minY, box.minZ(),
+					box.maxX() - box.minX() + 1, maxY - minY + 1, box.maxZ() - box.minZ() + 1);
+			for (ChunkClasses chunk : chunks) {
+				volume.putChunk(chunk.chunkX(), chunk.chunkZ(), minY, chunk.classes());
+			}
+			return volume;
+		}
 
 		public LongOpenHashSet solve() {
-			return ObsidianRiskSolver.solve(volume, settings, coreMinX, coreMinZ, coreMaxX, coreMaxZ);
+			return ObsidianRiskSolver.solve(volume(), settings, core.minX(), core.minZ(), core.maxX(), core.maxZ());
 		}
 
 		/** {@link #solve()}, telling onPass the Y of each pass's highest layer as the pass starts. */
 		public LongOpenHashSet solve(IntConsumer onPass) {
-			return ObsidianRiskSolver.solve(volume, settings, coreMinX, coreMinZ, coreMaxX, coreMaxZ, onPass);
+			return ObsidianRiskSolver.solve(volume(), settings, core.minX(), core.minZ(), core.maxX(), core.maxZ(),
+					onPass);
 		}
 	}
 
 	/**
-	 * Copies the area's blocks out of the kept chunks, once none is missing
-	 * (chunks dropped since count as having no blocks).
+	 * Takes the area's blocks for the solver, once none is missing (chunks
+	 * dropped since count as having no blocks). Nothing is copied here: the
+	 * work reads the kept chunks' classes, and until {@link #apply}, a block
+	 * change copies its chunk's classes before changing them. One area is
+	 * worked out at a time: taking an area ends the work of the one before,
+	 * so take it once that work is done.
 	 */
-	public AreaWork volume(long area) {
+	public AreaWork work(long area) {
 		int areaMinChunkX = minChunkX() + areaX(area) * AREA_CHUNKS;
 		int areaMinChunkZ = minChunkZ() + areaZ(area) * AREA_CHUNKS;
 		int areaMaxChunkX = Math.min(areaMinChunkX + AREA_CHUNKS - 1, maxChunkX());
 		int areaMaxChunkZ = Math.min(areaMinChunkZ + AREA_CHUNKS - 1, maxChunkZ());
 		// The area and its margin, cut to the eater area: the parts of its chunks outside stay UNKNOWN.
-		int boxMinX = Math.max((areaMinChunkX - marginChunks()) << 4, minX);
-		int boxMinZ = Math.max((areaMinChunkZ - marginChunks()) << 4, minZ);
-		int boxMaxX = Math.min(((areaMaxChunkX + marginChunks()) << 4) + 15, maxX);
-		int boxMaxZ = Math.min(((areaMaxChunkZ + marginChunks()) << 4) + 15, maxZ);
-		RiskVolume volume = new RiskVolume(boxMinX, minY, boxMinZ,
-				boxMaxX - boxMinX + 1, maxY - minY + 1, boxMaxZ - boxMinZ + 1);
+		ZoneLayout.Rect box = new ZoneLayout.Rect(Math.max((areaMinChunkX - marginChunks()) << 4, minX),
+				Math.max((areaMinChunkZ - marginChunks()) << 4, minZ),
+				Math.min(((areaMaxChunkX + marginChunks()) << 4) + 15, maxX),
+				Math.min(((areaMaxChunkZ + marginChunks()) << 4) + 15, maxZ));
+		ZoneLayout.Rect core = new ZoneLayout.Rect(Math.max(areaMinChunkX << 4, minX),
+				Math.max(areaMinChunkZ << 4, minZ), Math.min((areaMaxChunkX << 4) + 15, maxX),
+				Math.min((areaMaxChunkZ << 4) + 15, maxZ));
+		frozen.clear();
+		List<ChunkClasses> kept = new ArrayList<>();
 		forEachChunk(area, true, (chunkX, chunkZ) -> {
 			byte[] data = chunks.get(chunkKey(chunkX, chunkZ));
 			if (data != null && data != NO_DATA) {
-				volume.putChunk(chunkX, chunkZ, minY, data);
+				frozen.add(data);
+				kept.add(new ChunkClasses(chunkX, chunkZ, data));
 			}
 		});
-		return new AreaWork(area, volume, settings, Math.max(areaMinChunkX << 4, minX),
-				Math.max(areaMinChunkZ << 4, minZ), Math.min((areaMaxChunkX << 4) + 15, maxX),
-				Math.min((areaMaxChunkZ << 4) + 15, maxZ));
+		return new AreaWork(area, settings, box, minY, maxY, List.copyOf(kept), core);
 	}
 
-	/** Replaces the highlights of the area's chunks with the lava sources found there. */
+	/**
+	 * Replaces the highlights of the area's chunks with the lava sources the
+	 * work of the area found there, and ends that work.
+	 */
 	public void apply(long area, LongOpenHashSet lava) {
+		frozen.clear();
 		forEachChunk(area, false, (chunkX, chunkZ) -> highlights.removeChunk(chunkX, chunkZ));
 		LongIterator it = lava.iterator();
 		while (it.hasNext()) {

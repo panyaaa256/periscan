@@ -388,7 +388,9 @@ final class ServerScanSession {
 			}
 		}
 		if (riskMissing.isEmpty() && riskReading.isEmpty()) {
-			ObsidianRiskTracker.AreaWork work = risk.volume(riskArea);
+			// The solver's thread copies the blocks into its volume too: that takes
+			// milliseconds for an area, too long for the server thread.
+			ObsidianRiskTracker.AreaWork work = risk.work(riskArea);
 			riskSolving = CompletableFuture.supplyAsync(() -> work.solve(y -> riskPassY = y), riskSolver());
 		}
 	}

@@ -78,7 +78,7 @@ class ObsidianRiskTrackerTest {
 		assertFalse(tracker.hasPendingAreas());
 
 		load(tracker, area);
-		tracker.apply(area, tracker.volume(area).solve());
+		tracker.apply(area, tracker.work(area).solve());
 		assertEquals(Set.of(BlockPos.asLong(8, 9, 0)), Set.copyOf(tracker.highlights().positions()));
 	}
 
@@ -87,7 +87,7 @@ class ObsidianRiskTrackerTest {
 		ObsidianRiskTracker tracker = tracker();
 		long area = tracker.nextArea(0);
 		load(tracker, area);
-		tracker.apply(area, tracker.volume(area).solve());
+		tracker.apply(area, tracker.work(area).solve());
 
 		tracker.onBlockChanged(8, 9, 0, Blocks.WATER.defaultBlockState(), 100);
 		assertTrue(tracker.highlights().positions().isEmpty());
@@ -95,6 +95,23 @@ class ObsidianRiskTrackerTest {
 		// The eater keeps changing blocks: wait until it has been quiet for a while.
 		assertEquals(-1, tracker.nextArea(130));
 		assertEquals(area, tracker.nextArea(160));
+	}
+
+	@Test
+	void anAreaTakenKeepsItsBlocksAsTheyWere() {
+		ObsidianRiskTracker tracker = tracker();
+		long area = tracker.nextArea(0);
+		load(tracker, area);
+		ObsidianRiskTracker.AreaWork work = tracker.work(area);
+
+		// The solver may be reading the blocks of the area: the change goes to a copy.
+		tracker.onBlockChanged(8, 9, 0, Blocks.WATER.defaultBlockState(), 100);
+		assertEquals(FluidClasses.LAVA_SOURCE, work.volume().get(8, 9, 0));
+		tracker.apply(area, work.solve());
+
+		// The copy is kept: the next time the area is worked out, it has the change.
+		assertEquals(area, tracker.nextArea(160));
+		assertEquals(FluidClasses.WATER_SOURCE, tracker.work(area).volume().get(8, 9, 0));
 	}
 
 	@Test
@@ -123,9 +140,9 @@ class ObsidianRiskTrackerTest {
 			}
 			tracker.putChunk(key, data);
 		}
-		ObsidianRiskTracker.AreaWork work = tracker.volume(area);
+		ObsidianRiskTracker.AreaWork work = tracker.work(area);
 		assertEquals(20, work.volume().maxX());
-		assertEquals(20, work.coreMaxX());
+		assertEquals(20, work.core().maxX());
 		tracker.apply(area, work.solve());
 		assertEquals(Set.of(BlockPos.asLong(19, 10, 0)), Set.copyOf(tracker.highlights().positions()));
 

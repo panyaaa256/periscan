@@ -2,6 +2,7 @@ package com.panyaaa256.periscan.config;
 
 import com.panyaaa256.periscan.PeriScan;
 import com.panyaaa256.periscan.scan.ScanSettings;
+import com.panyaaa256.periscan.scan.ZoneDefaults;
 import com.panyaaa256.periscan.zone.Zone;
 import dev.isxander.yacl3.config.v2.api.ConfigClassHandler;
 import dev.isxander.yacl3.config.v2.api.SerialEntry;
@@ -200,14 +201,7 @@ public class PeriScanConfig {
 		public boolean includeTrench = false;
 
 		EaterSettings() {
-			super(List.of(
-					"minecraft:obsidian",
-					"minecraft:ender_chest",
-					"minecraft:vault",
-					"minecraft:trial_spawner",
-					"minecraft:reinforced_deepslate",
-					"minecraft:kelp",
-					"minecraft:kelp_plant"), true);
+			super(ZoneDefaults.EATER_BLOCKS, ZoneDefaults.EATER_WATERLOGGED);
 		}
 	}
 
@@ -250,7 +244,7 @@ public class PeriScanConfig {
 	// highlighted (plain water sources never are). Blocks destroyed by a piston push
 	// (leaves, coral, pointed dripstone, ...) can be excluded automatically.
 	@SerialEntry
-	public boolean waterloggedExcludePushDestroy = true;
+	public boolean waterloggedExcludePushDestroy = ZoneDefaults.WATERLOGGED_EXCLUDE_PUSH_DESTROY;
 	@SerialEntry
 	public List<String> waterloggedBlacklist = new ArrayList<>();
 

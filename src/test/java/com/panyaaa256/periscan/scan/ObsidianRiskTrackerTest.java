@@ -116,6 +116,32 @@ class ObsidianRiskTrackerTest {
 	}
 
 	@Test
+	void aChunkThatChangedWholeIsReadAgainAndItsAreaWorkedOutAgain() {
+		ObsidianRiskTracker tracker = tracker();
+		long area = tracker.nextArea(0);
+		load(tracker, area);
+		tracker.apply(area, tracker.work(area).solve());
+		assertFalse(tracker.hasPendingAreas());
+
+		// Such as a chunk generated since it was read.
+		tracker.chunkChanged(1, 1, 100);
+		assertEquals(LongArrayList.of(ChunkIndexedPositions.chunkKey(1, 1)), tracker.missingChunks(area));
+		assertEquals(-1, tracker.nextArea(130), "it waits for quiet, as for a block change");
+		assertEquals(area, tracker.nextArea(160));
+	}
+
+	@Test
+	void aChunkOutsideTheEaterAreaChangesNothing() {
+		ObsidianRiskTracker tracker = tracker();
+		long area = tracker.nextArea(0);
+		load(tracker, area);
+		tracker.chunkChanged(2, 0, 100);
+		tracker.chunkChanged(0, -1, 100);
+		assertFalse(tracker.hasPendingAreas());
+		assertTrue(tracker.missingChunks(area).isEmpty());
+	}
+
+	@Test
 	void lavaGoneWhileItsAreaIsWorkedOutIsNotHighlightedAgain() {
 		ObsidianRiskTracker tracker = tracker();
 		long area = tracker.nextArea(0);

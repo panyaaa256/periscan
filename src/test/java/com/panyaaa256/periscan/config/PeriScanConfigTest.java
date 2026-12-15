@@ -1,14 +1,17 @@
 package com.panyaaa256.periscan.config;
 
 import com.panyaaa256.periscan.scan.ScanSettings;
+import com.panyaaa256.periscan.zone.Zone;
 import org.junit.jupiter.api.Test;
 
+import java.awt.Color;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PeriScanConfigTest {
@@ -71,6 +74,28 @@ class PeriScanConfigTest {
 		// Later config edits do not reach settings already taken.
 		config.eater.blocks.add("minecraft:stone");
 		assertFalse(settings.eater().blocks().contains("minecraft:stone"));
+	}
+
+	@Test
+	void colorsAndWhatIsShownAreNotScanSettings() {
+		// Saving only these in the settings screen keeps the scan (see ScanManager.rescan).
+		PeriScanConfig config = new PeriScanConfig();
+		ScanSettings settings = config.scanSettings();
+		config.showHighlights = false;
+		config.loadedChunksOnly = true;
+		config.showPendingChunks = false;
+		config.pendingChunkColor = Color.RED;
+		for (Zone zone : Zone.VALUES) {
+			config.zone(zone).visible = false;
+			config.zone(zone).color = Color.RED;
+		}
+		// Not a zone, but shown and colored like one.
+		config.obsidianRisk.visible = false;
+		config.obsidianRisk.color = Color.RED;
+		assertEquals(settings, config.scanSettings());
+
+		config.obsidianRisk.enabled = true;
+		assertNotEquals(settings, config.scanSettings());
 	}
 
 	@Test

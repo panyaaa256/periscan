@@ -58,7 +58,7 @@ When the server also has PeriScan, `/peri add` saves the profile on the server t
 - `/peri list` shows your profiles and the server's in separate sections.
 - `/peri remove` only removes the profile from your game. Server profiles that go unused for some days (20 by default) are removed by themselves. When the server also has PeriWatch, the profiles it watches or has a schematic for are kept.
 
-Who can do this, how many profiles the server keeps and for how long are set in the server's `config/periscan-server.json`. The server creates it from a template if it is missing, and reads it when it starts.
+Who can do this, how many profiles the server keeps and for how long are set in the server's `config/periscan-server.json`. The server creates it from a template when it starts, if it is missing.
 
 | Key | Meaning |
 |---|---|
@@ -166,7 +166,7 @@ Places where sand, gravel, concrete powder and similar blocks line up 10 or more
 
 When a World Eater's blast opens a layer, water flows into it and turns the lava it touches into obsidian. With the "Obsidian prediction" settings turned on, PeriScan highlights the lava sources in the eater area this will happen to, so you can drain or cover them before the eater comes. It works only for scans of the Overworld, the only dimension where this happens, and needs PeriScan on the server, turned on there by the server's admin; the client alone shows nothing. When the server has it off, the chat says so once the scan is done.
 
-The server's admin turns the prediction on and describes the eater in the `obsidian_prediction` part of the server's `config/periscan-server.json`. The server reads the file when it starts, and the settings apply to the scans started after that.
+The server's admin turns the prediction on and describes the eater in the `obsidian_prediction` part of the server's `config/periscan-server.json`. An edit applies from the next scan started, without restarting the server. A scan already running keeps the settings it started with, so start it again with `/peri scan reload`.
 
 | Key | Meaning | Default |
 |---|---|---|
@@ -213,7 +213,7 @@ A zone with "Scan this zone" turned off has nothing to highlight. Its key only t
 
 ## Settings
 
-The settings screen opens with `/peri config`. With Mod Menu installed, the settings button of PeriScan in Mod Menu opens it too. Changes apply when you save them. If you are scanning, the area is rescanned with the new settings.
+The settings screen opens with `/peri config`. With Mod Menu installed, the settings button of PeriScan in Mod Menu opens it too. Changes apply when you save them. If you are scanning and change a setting the scan's results depend on, the area is rescanned with the new settings. Colors and the settings for which highlights are shown apply without a rescan.
 
 The settings screens need YACL. Without YACL, PeriScan still runs, with the default settings.
 

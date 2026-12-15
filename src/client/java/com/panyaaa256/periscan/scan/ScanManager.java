@@ -236,7 +236,12 @@ public class ScanManager {
 		return unknown;
 	}
 
-	/** Re-derives zones/matchers from current config and rescans, keeping the region. */
+	/**
+	 * Re-derives zones/matchers from current config and rescans, keeping the
+	 * region, when the settings the scan depends on changed. Colors and what
+	 * is shown are read as the highlights are drawn, so changing only those
+	 * keeps the scan and what it found, the server's obsidian prediction too.
+	 */
 	public List<Component> rescan() {
 		if (!isActive()) {
 			return List.of();
@@ -248,6 +253,9 @@ public class ScanManager {
 			if (client.player != null) {
 				VersionCompat.sendChat(client.player, Component.translatable("periscan.msg.all_disabled"));
 			}
+			return List.of();
+		}
+		if (PeriScanConfig.get().scanSettings().equals(scanner.settings())) {
 			return List.of();
 		}
 		return activate(dimension, cornerA, cornerB);

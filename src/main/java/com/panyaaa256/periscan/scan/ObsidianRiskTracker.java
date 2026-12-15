@@ -159,7 +159,8 @@ public final class ObsidianRiskTracker {
 		if (cls != FluidClasses.LAVA_SOURCE) {
 			highlights.remove(pos);
 		}
-		byte[] data = chunks.get(chunkKey(chunkX, chunkZ));
+		long chunk = chunkKey(chunkX, chunkZ);
+		byte[] data = chunks.get(chunk);
 		if (data != null && data != NO_DATA) {
 			int index = index(x, y, z);
 			if (data[index] == cls) {
@@ -168,7 +169,7 @@ public final class ObsidianRiskTracker {
 			if (frozen.contains(data)) {
 				// The solver may be reading these classes: change a copy.
 				data = data.clone();
-				chunks.put(chunkKey(chunkX, chunkZ), data);
+				chunks.put(chunk, data);
 			}
 			data[index] = cls;
 		}
@@ -252,7 +253,7 @@ public final class ObsidianRiskTracker {
 	}
 
 	/** A kept chunk's classes, as {@link #extract} made them. */
-	public record ChunkClasses(int chunkX, int chunkZ, byte[] classes) {
+	private record ChunkClasses(int chunkX, int chunkZ, byte[] classes) {
 	}
 
 	/**
@@ -260,13 +261,56 @@ public final class ObsidianRiskTracker {
 	 * the kept chunks in the box of the area and its margin (cut to the eater
 	 * area), between minY and maxY, and the core whose lava it finds. The
 	 * classes stay as they were when the area was taken (see {@link #work}), so
-	 * it can be worked out off the server thread.
+	 * it can be worked out off the server thread. They are the tracker's own,
+	 * so the work does not hand them out: a change to them would get past the
+	 * copy a block change makes.
 	 */
-	public record AreaWork(long area, ObsidianRiskSolver.Settings settings, ZoneLayout.Rect box,
-			int minY, int maxY, List<ChunkClasses> chunks, ZoneLayout.Rect core) {
+	public static final class AreaWork {
+		private final long area;
+		private final ObsidianRiskSolver.Settings settings;
+		private final ZoneLayout.Rect box;
+		private final ZoneLayout.Rect core;
+		private final int minY;
+		private final int maxY;
+		private final List<ChunkClasses> chunks;
 
-		/** The blocks of the box; the parts without a kept chunk are {@link FluidClasses#UNKNOWN}. */
-		public RiskVolume volume() {
+		private AreaWork(long area, ObsidianRiskSolver.Settings settings, ZoneLayout.Rect box, ZoneLayout.Rect core,
+				int minY, int maxY, List<ChunkClasses> chunks) {
+			this.area = area;
+			this.settings = settings;
+			this.box = box;
+			this.core = core;
+			this.minY = minY;
+			this.maxY = maxY;
+			this.chunks = chunks;
+		}
+
+		/** The area worked out (area key, as {@link #nextArea} returns it). */
+		public long area() {
+			return area;
+		}
+
+		/** {@link #solve(IntConsumer)}, without being told of the passes. */
+		public LongOpenHashSet solve() {
+			return solve(top -> {
+			});
+		}
+
+		/**
+		 * The lava sources at risk in the core, as BlockPos longs, telling onPass
+		 * the Y of each pass's highest layer as the pass starts.
+		 */
+		public LongOpenHashSet solve(IntConsumer onPass) {
+			return ObsidianRiskSolver.solve(buildVolume(), settings,
+					core.minX(), core.minZ(), core.maxX(), core.maxZ(), onPass);
+		}
+
+		/**
+		 * Copies the classes into a new volume of the box, the parts without a
+		 * kept chunk {@link FluidClasses#UNKNOWN}. It copies the whole box each
+		 * time, so {@link #solve} makes it once, on the solver's thread.
+		 */
+		RiskVolume buildVolume() {
 			RiskVolume volume = new RiskVolume(box.minX(), minY, box.minZ(),
 					box.maxX() - box.minX() + 1, maxY - minY + 1, box.maxZ() - box.minZ() + 1);
 			for (ChunkClasses chunk : chunks) {
@@ -275,14 +319,9 @@ public final class ObsidianRiskTracker {
 			return volume;
 		}
 
-		public LongOpenHashSet solve() {
-			return ObsidianRiskSolver.solve(volume(), settings, core.minX(), core.minZ(), core.maxX(), core.maxZ());
-		}
-
-		/** {@link #solve()}, telling onPass the Y of each pass's highest layer as the pass starts. */
-		public LongOpenHashSet solve(IntConsumer onPass) {
-			return ObsidianRiskSolver.solve(volume(), settings, core.minX(), core.minZ(), core.maxX(), core.maxZ(),
-					onPass);
+		/** The core whose lava the work finds, in blocks (inclusive). */
+		ZoneLayout.Rect core() {
+			return core;
 		}
 	}
 
@@ -299,14 +338,11 @@ public final class ObsidianRiskTracker {
 		int areaMinChunkZ = minChunkZ() + areaZ(area) * AREA_CHUNKS;
 		int areaMaxChunkX = Math.min(areaMinChunkX + AREA_CHUNKS - 1, maxChunkX());
 		int areaMaxChunkZ = Math.min(areaMinChunkZ + AREA_CHUNKS - 1, maxChunkZ());
+		int margin = marginChunks();
 		// The area and its margin, cut to the eater area: the parts of its chunks outside stay UNKNOWN.
-		ZoneLayout.Rect box = new ZoneLayout.Rect(Math.max((areaMinChunkX - marginChunks()) << 4, minX),
-				Math.max((areaMinChunkZ - marginChunks()) << 4, minZ),
-				Math.min(((areaMaxChunkX + marginChunks()) << 4) + 15, maxX),
-				Math.min(((areaMaxChunkZ + marginChunks()) << 4) + 15, maxZ));
-		ZoneLayout.Rect core = new ZoneLayout.Rect(Math.max(areaMinChunkX << 4, minX),
-				Math.max(areaMinChunkZ << 4, minZ), Math.min((areaMaxChunkX << 4) + 15, maxX),
-				Math.min((areaMaxChunkZ << 4) + 15, maxZ));
+		ZoneLayout.Rect box = blocksOf(areaMinChunkX - margin, areaMinChunkZ - margin,
+				areaMaxChunkX + margin, areaMaxChunkZ + margin);
+		ZoneLayout.Rect core = blocksOf(areaMinChunkX, areaMinChunkZ, areaMaxChunkX, areaMaxChunkZ);
 		frozen.clear();
 		List<ChunkClasses> kept = new ArrayList<>();
 		forEachChunk(area, true, (chunkX, chunkZ) -> {
@@ -316,7 +352,13 @@ public final class ObsidianRiskTracker {
 				kept.add(new ChunkClasses(chunkX, chunkZ, data));
 			}
 		});
-		return new AreaWork(area, settings, box, minY, maxY, List.copyOf(kept), core);
+		return new AreaWork(area, settings, box, core, minY, maxY, List.copyOf(kept));
+	}
+
+	/** The blocks of the chunks from (fromChunkX, fromChunkZ) to (toChunkX, toChunkZ), cut to the eater area. */
+	private ZoneLayout.Rect blocksOf(int fromChunkX, int fromChunkZ, int toChunkX, int toChunkZ) {
+		return new ZoneLayout.Rect(Math.max(fromChunkX << 4, minX), Math.max(fromChunkZ << 4, minZ),
+				Math.min((toChunkX << 4) + 15, maxX), Math.min((toChunkZ << 4) + 15, maxZ));
 	}
 
 	/**
@@ -342,6 +384,9 @@ public final class ObsidianRiskTracker {
 		int x = BlockPos.getX(pos);
 		int y = BlockPos.getY(pos);
 		int z = BlockPos.getZ(pos);
+		if (y < minY || y > maxY) {
+			return false; // not in the kept layers, so not in the classes either
+		}
 		byte[] data = chunks.get(chunkKey(x >> 4, z >> 4));
 		return data != null && data != NO_DATA && data[index(x, y, z)] == FluidClasses.LAVA_SOURCE;
 	}

@@ -1,6 +1,7 @@
 package com.panyaaa256.periscan.config;
 
 import com.panyaaa256.periscan.scan.ScanSettings;
+import com.panyaaa256.periscan.zone.Zone;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Color;
@@ -84,8 +85,11 @@ class PeriScanConfigTest {
 		config.loadedChunksOnly = true;
 		config.showPendingChunks = false;
 		config.pendingChunkColor = Color.RED;
-		config.trenchInner.visible = false;
-		config.trenchInner.color = Color.RED;
+		for (Zone zone : Zone.VALUES) {
+			config.zone(zone).visible = false;
+			config.zone(zone).color = Color.RED;
+		}
+		// Not a zone, but shown and colored like one.
 		config.obsidianRisk.visible = false;
 		config.obsidianRisk.color = Color.RED;
 		assertEquals(settings, config.scanSettings());

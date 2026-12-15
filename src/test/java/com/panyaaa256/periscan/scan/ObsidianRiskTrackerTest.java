@@ -107,12 +107,12 @@ class ObsidianRiskTrackerTest {
 
 		// The solver may be reading the blocks of the area: the change goes to a copy.
 		tracker.onBlockChanged(8, 9, 0, Blocks.WATER.defaultBlockState(), 100);
-		assertEquals(FluidClasses.LAVA_SOURCE, work.volume().get(8, 9, 0));
+		assertEquals(FluidClasses.LAVA_SOURCE, work.buildVolume().get(8, 9, 0));
 		tracker.apply(area, work.solve());
 
 		// The copy is kept: the next time the area is worked out, it has the change.
 		assertEquals(area, tracker.nextArea(160));
-		assertEquals(FluidClasses.WATER_SOURCE, tracker.work(area).volume().get(8, 9, 0));
+		assertEquals(FluidClasses.WATER_SOURCE, tracker.work(area).buildVolume().get(8, 9, 0));
 	}
 
 	@Test
@@ -124,14 +124,15 @@ class ObsidianRiskTrackerTest {
 
 		// The area is worked out again, and its lava goes while the solver runs.
 		tracker.markAll();
-		ObsidianRiskTracker.AreaWork work = tracker.work(tracker.nextArea(100));
+		assertEquals(area, tracker.nextArea(100));
+		ObsidianRiskTracker.AreaWork work = tracker.work(area);
 		tracker.onBlockChanged(8, 9, 0, Blocks.WATER.defaultBlockState(), 101);
 		assertTrue(tracker.highlights().positions().isEmpty());
 		LongOpenHashSet lava = work.solve();
 		assertTrue(lava.contains(BlockPos.asLong(8, 9, 0)), "the solver saw the lava as it was");
 
 		tracker.apply(area, lava);
-		assertTrue(tracker.highlights().positions().isEmpty(), "the lava that is gone is highlighted again");
+		assertTrue(tracker.highlights().positions().isEmpty(), "the lava that is gone is not highlighted again");
 	}
 
 	@Test
@@ -161,7 +162,7 @@ class ObsidianRiskTrackerTest {
 			tracker.putChunk(key, data);
 		}
 		ObsidianRiskTracker.AreaWork work = tracker.work(area);
-		assertEquals(20, work.volume().maxX());
+		assertEquals(20, work.buildVolume().maxX());
 		assertEquals(20, work.core().maxX());
 		tracker.apply(area, work.solve());
 		assertEquals(Set.of(BlockPos.asLong(19, 10, 0)), Set.copyOf(tracker.highlights().positions()));

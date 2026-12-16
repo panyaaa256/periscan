@@ -114,7 +114,7 @@ The admin lists the profiles in the `shared_scan` part of the server's `config/p
 | Key | Meaning | Default |
 |---|---|---|
 | `shared_scan.profiles` | The names of the server profiles to scan for everyone. A listed profile is not removed for going unused | `[]` (none) |
-| `shared_scan.blocks` | What "Eater area" highlights there, written as in the settings (see [Writing block lists](#writing-block-lists)) | The default "Highlighted blocks" of "Eater area" |
+| `shared_scan.blocks` | What "Eater area" highlights there, written as in the settings (see [Writing block lists](#writing-block-lists)) | The default "Highlighted blocks" of "Eater area", without kelp (`minecraft:kelp` and `minecraft:kelp_plant`), as an ocean has it in most columns |
 | `shared_scan.waterlogged` | Whether waterlogged blocks are highlighted too | `true` |
 | `shared_scan.waterlogged_exclude_push_destroy` | Whether waterlogged blocks that a piston push destroys are left out | `true` |
 | `shared_scan.waterlogged_blacklist` | Waterlogged blocks that are not highlighted | `[]` |

@@ -114,7 +114,7 @@ PeriScanは、World Eaterやtrencherの動作を妨げるブロックを、指�
 | キー | 意味 | 初期値 |
 |---|---|---|
 | `shared_scan.profiles` | 全員のためにスキャンするサーバーのプロファイルの名前。並べたプロファイルは、使われなくても自動では消えません | `[]`（なし） |
-| `shared_scan.blocks` | 「イーター領域」がハイライトするブロック。書き方は設定と同じ（[ブロックの指定方法](#ブロックの指定方法)） | 「イーター領域」の「ハイライトするブロック」の初期値 |
+| `shared_scan.blocks` | 「イーター領域」がハイライトするブロック。書き方は設定と同じ（[ブロックの指定方法](#ブロックの指定方法)） | 「イーター領域」の「ハイライトするブロック」の初期値から、昆布（`minecraft:kelp`と`minecraft:kelp_plant`）を除いたもの。海ではほとんどの列にあるため |
 | `shared_scan.waterlogged` | 水没ブロックもハイライトするか | `true` |
 | `shared_scan.waterlogged_exclude_push_destroy` | ピストンで押すと壊れる水没ブロックを除外するか | `true` |
 | `shared_scan.waterlogged_blacklist` | 水没していてもハイライトしないブロック | `[]` |

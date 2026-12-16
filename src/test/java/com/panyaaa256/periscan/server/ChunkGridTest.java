@@ -3,6 +3,9 @@ package com.panyaaa256.periscan.server;
 import com.panyaaa256.periscan.compat.ChunkPosCompat;
 import com.panyaaa256.periscan.zone.ZoneLayout;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -11,6 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChunkGridTest {
+	// In some versions loading ChunkPos touches the registries, so Minecraft must be booted first.
+	@BeforeAll
+	static void bootstrap() {
+		SharedConstants.tryDetectVersion();
+		Bootstrap.bootStrap();
+	}
+
 	@Test
 	void coversTheChunksOfTheBlocks() {
 		// Blocks -1..47 by -17..16: chunks -1..2 by -2..1.

@@ -17,7 +17,6 @@ import com.panyaaa256.periscan.zone.Zone;
 import com.panyaaa256.periscan.zone.ZoneLayout;
 import it.unimi.dsi.fastutil.bytes.ByteArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
-import it.unimi.dsi.fastutil.longs.LongCollection;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -577,8 +576,7 @@ final class ServerScanSession implements ScanWork {
 	private void send(ServerPlayer target, int chunkX, int chunkZ, long[][] positions, int minY, int maxY) {
 		long key = ChunkPosCompat.chunkKey(chunkX, chunkZ);
 		if (shared != null && needsShared(chunkX, chunkZ)) {
-			LongCollection found = shared.found(key);
-			positions[Zone.EATER.ordinal()] = SharedScan.cut(found, layout.eaterArea(), minY, maxY);
+			positions[Zone.EATER.ordinal()] = shared.found(key, layout.eaterArea(), minY, maxY);
 		}
 		for (int i = 0; i < positions.length; i++) {
 			if (positions[i] == null) {

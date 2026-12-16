@@ -6,7 +6,6 @@ import com.panyaaa256.periscan.persist.PeriProfile;
 import com.panyaaa256.periscan.scan.ScanSettings;
 import com.panyaaa256.periscan.scan.ZoneScanner;
 import com.panyaaa256.periscan.zone.ZoneLayout;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongCollection;
 import it.unimi.dsi.fastutil.longs.LongIterator;
@@ -87,8 +86,10 @@ final class SharedScan implements ScanWork {
 	// What the scan knows of each chunk (see STATE and RETRIED), and how many are in each state.
 	private final ChunkGrid states;
 	private final int[] stateCounts = new int[ChunkState.VALUES.length];
-	// The blocks of the server's list (BlockPos longs) in each scanned chunk that has some.
-	private final Long2ObjectOpenHashMap<LongOpenHashSet> found = new Long2ObjectOpenHashMap<>();
+	// The blocks of the server's list in the scanned chunks, as last scanned.
+	private final FoundBlocks found;
+	// For scan: the blocks of the server's list in the chunk being scanned (BlockPos longs).
+	private final LongArrayList inChunk = new LongArrayList();
 	// Positions (BlockPos longs) of the profile's columns whose block changed this tick.
 	private final LongOpenHashSet changedBlocks = new LongOpenHashSet();
 	// Null without a prediction.
@@ -117,6 +118,7 @@ final class SharedScan implements ScanWork {
 		this.region = scanner.layout().region();
 		this.minY = scanner.minY(level);
 		this.maxY = scanner.maxY(level);
+		this.found = new FoundBlocks(minY);
 		// The eater area is the whole profile (see SharedScanConfig.scanSettings).
 		this.risk = prediction == null ? null
 				: ObsidianRiskWork.of(prediction, scanner.layout().eaterArea(), minY, level);
@@ -261,15 +263,18 @@ final class SharedScan implements ScanWork {
 		return ChunkState.VALUES[states.get(chunkKey) & STATE];
 	}
 
-	/** The blocks of the server's list in the scanned chunk (ChunkPos long), or null for none. Do not modify. */
-	LongOpenHashSet found(long chunkKey) {
-		return found.get(chunkKey);
+	/**
+	 * The blocks of the server's list in the scanned chunk (a ChunkPos long),
+	 * in the columns of the area and the layers from minY to maxY (inclusive):
+	 * what a player whose settings have that area and those layers sees of them.
+	 */
+	long[] found(long chunkKey, ZoneLayout.Rect area, int minY, int maxY) {
+		return found.cut(chunkKey, area, minY, maxY);
 	}
 
 	/** Whether the block (a BlockPos long) is of the server's list, as last scanned. */
 	boolean foundAt(long pos) {
-		LongOpenHashSet inChunk = found.get(chunkKeyOf(pos));
-		return inChunk != null && inChunk.contains(pos);
+		return found.contains(pos);
 	}
 
 	/** The obsidian prediction, or null when the scan does not work one out. */
@@ -360,14 +365,7 @@ final class SharedScan implements ScanWork {
 			}
 			matches[0] = false;
 			scanner.scanBlock(pos.getX(), pos.getY(), pos.getZ(), state, (zone, ignored) -> matches[0] = true);
-			if (matches[0]) {
-				found.computeIfAbsent(chunkKey, k -> new LongOpenHashSet()).add(key);
-			} else {
-				LongOpenHashSet inChunk = found.get(chunkKey);
-				if (inChunk != null && inChunk.remove(key) && inChunk.isEmpty()) {
-					found.remove(chunkKey);
-				}
-			}
+			found.update(key, matches[0]);
 		}
 		changedBlocks.clear();
 	}
@@ -446,14 +444,9 @@ final class SharedScan implements ScanWork {
 
 	private void scan(int chunkX, int chunkZ, LevelChunkSection[] sections, int minSectionY, long tick) {
 		long key = ChunkPosCompat.chunkKey(chunkX, chunkZ);
-		LongOpenHashSet inChunk = new LongOpenHashSet();
+		inChunk.clear();
 		scanner.scanChunk(chunkX, chunkZ, sections, minSectionY, minY, maxY, (zone, pos) -> inChunk.add(pos));
-		if (inChunk.isEmpty()) {
-			found.remove(key);
-		} else {
-			inChunk.trim();
-			found.put(key, inChunk);
-		}
+		found.putChunk(chunkX, chunkZ, inChunk);
 		boolean retried = (states.get(key) & RETRIED) != 0;
 		setState(key, ChunkState.SCANNED, false);
 		// A chunk generated since it was found ungenerated: the prediction around it read it without blocks.

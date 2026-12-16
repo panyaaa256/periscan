@@ -61,6 +61,15 @@ public final class ZoneLayout {
 					trenches.eastWestWidth(), trenches.outer().enabled(), trenches.inner().enabled(),
 					trenches.bottom()), settings.eater().enabled());
 		}
+
+		/**
+		 * These settings with the trench zones disabled: a layout of them has
+		 * the same eater area, and the eater zone alone when it is enabled.
+		 */
+		public Settings eaterOnly() {
+			return new Settings(trenches == null ? null
+					: new Trenches(trenches.northSouthWidth(), trenches.eastWestWidth(), false, false, false), eater);
+		}
 	}
 
 	/**

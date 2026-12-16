@@ -108,6 +108,7 @@ The server's admin can have the server scan the eater area of some server profil
 - The trenches, the scanned height and which zones are shown follow your settings as usual. The server scans every column of the profile at every height, and sends each player the part their settings show.
 - The obsidian prediction is worked out for the whole profile, trenches included. Once the trenches are dug, the result inside the eater area is almost the same as with the trenches left out. Before they are dug, or while there is water in them, more lava near the trenches can be highlighted, as the water in them is taken to flow in.
 - Chunks that are not generated yet are read again whenever someone starts a scan of the area. As with any scan, generate them and run `/peri scan reload` to get them scanned.
+- Once the area is scanned, changing only the settings of "Eater area", or turning the obsidian prediction on or off, does not rescan it: only "Eater area" and the prediction are sent again from that scan, and the trench highlights stay. Changing the trenches or the scanned height rescans the chunks around the trenches.
 
 The admin lists the profiles in the `shared_scan` part of the server's `config/periscan-server.json`.
 
@@ -234,7 +235,7 @@ A zone with "Scan this zone" turned off has nothing to highlight. Its key only t
 
 ## Settings
 
-The settings screen opens with `/peri config`. With Mod Menu installed, the settings button of PeriScan in Mod Menu opens it too. Changes apply when you save them. If you are scanning and change a setting the scan's results depend on, the area is rescanned with the new settings. Colors and the settings for which highlights are shown apply without a rescan.
+The settings screen opens with `/peri config`. With Mod Menu installed, the settings button of PeriScan in Mod Menu opens it too. Changes apply when you save them. If you are scanning and change a setting the scan's results depend on, the area is rescanned with the new settings. Colors and the settings for which highlights are shown apply without a rescan. In [areas the server scans for everyone](#areas-the-server-scans-for-everyone), so do the settings of "Eater area" and the obsidian prediction.
 
 The settings screens need YACL. Without YACL, PeriScan still runs, with the default settings.
 

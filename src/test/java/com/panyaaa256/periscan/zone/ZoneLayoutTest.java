@@ -324,6 +324,29 @@ class ZoneLayoutTest {
 		}
 
 		@Test
+		void anEaterOnlyLayoutHasTheEaterZoneAlone() {
+			// 5x5 chunks (blocks 0..79) with 20-wide strips along Z: the eater area is
+			// x 3..76, z 20..59, in chunks 0..4 by 1..3.
+			ZoneLayout.Settings settings = allEnabled(20, EW);
+			ZoneLayout all = layout(0, 0, 4, 4, settings);
+			ZoneLayout eater = layout(0, 0, 4, 4, settings.eaterOnly());
+			assertEquals(all.eaterArea(), eater.eaterArea());
+			assertEquals(5 * 3, eater.chunks().size());
+			assertFalse(eater.intersectsChunk(new ChunkPos(2, 0)), "a chunk of the trenches alone");
+			assertEquals(mask(Zone.EATER), eater.zoneMask(40, 40));
+			assertEquals(0, eater.zoneMask(40, 19));
+			assertTrue(eater.trenchStrips().isEmpty());
+		}
+
+		@Test
+		void anEaterOnlyLayoutIsEmptyWhileTheEaterZoneIsDisabled() {
+			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, true, true, true), false)
+					.eaterOnly());
+			assertTrue(layout.chunks().isEmpty());
+			assertEquals(new ZoneLayout.Rect(EW, NS, 47 - EW, 47 - NS), layout.eaterArea());
+		}
+
+		@Test
 		void allZonesDisabledMeansNothingToScan() {
 			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, false, false), false));
 			assertFalse(layout.scanBounds().valid());

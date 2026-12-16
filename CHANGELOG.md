@@ -10,6 +10,7 @@ Server admins can now keep the area of chosen server profiles scanned for everyo
 ### Changed
 - "Eater area" highlights `#periscan:unblastable` and kelp by default, in place of the five blocks it listed: crying obsidian, anvils, end portal frames and the other blocks TNT cannot break are now highlighted too. Settings saved before keep their list; replace its five blocks with `#periscan:unblastable` to get the new ones
 - The obsidian prediction of a shared scan is worked out for the whole profile, trenches included. Once the trenches are dug, the result inside the eater area is almost the same as before; before they are dug, or while they hold water, more lava near the trenches can be highlighted
+- Scan faster and with less memory on the server: chunks are read a palette entry at a time, the falling-block runs keep only the trenches' blocks, and players get the results of an area the server shares up to four times as fast
 
 ### Removed
 - Remove "Include trench area" from "Eater area": the eater area is always the inside of the area, trenches excluded

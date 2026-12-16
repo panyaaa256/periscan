@@ -63,9 +63,13 @@ final class ServerScanSession implements ScanWork {
 	private static final int RISK_POSITIONS_PER_PAYLOAD = 1 << 20;
 	// Ticks between ObsidianRiskProgressPayloads while an area is worked out.
 	private static final int RISK_PROGRESS_INTERVAL_TICKS = 20;
-	// Chunk results sent to one player per tick: a shared scan's chunks are already
-	// in memory, so a large region would otherwise be sent all at once.
-	private static final int CHUNKS_PER_TICK = 64;
+	// Chunk results sent to one player per tick, and the highlights in them (8
+	// bytes each, so 64 KiB): a shared scan's chunks are already in memory, so a
+	// large region would otherwise be sent all at once. Most chunks hold few
+	// highlights or none, and their results are small: the count lets many of
+	// them through, the highlights bound what a tick sends.
+	private static final int CHUNKS_PER_TICK = 256;
+	private static final int HIGHLIGHTS_PER_TICK = 8192;
 	// Lava-at-risk chunk entries sent to one player per tick, for the same reason.
 	private static final int RISK_CHUNKS_PER_TICK = 256;
 	// The bits of a chunk in chunks: the player has its highlights (ChunkResultPayload
@@ -99,6 +103,8 @@ final class ServerScanSession implements ScanWork {
 	// What the session knows of each chunk (see SENT), and how many are sent and waiting.
 	private final ChunkGrid chunks;
 	private int sentCount;
+	// The highlights sent in chunk results this tick (see HIGHLIGHTS_PER_TICK).
+	private int highlightsSent;
 	private int waitingCount;
 	private boolean finished;
 	// Positions (BlockPos longs) whose block changed this tick, in the region's zone columns
@@ -319,6 +325,7 @@ final class ServerScanSession implements ScanWork {
 			return 0;
 		}
 		int sentBefore = sentCount;
+		highlightsSent = 0;
 		int minY = scanner.minY(level);
 		int maxY = scanner.maxY(level);
 		runBlocks(level);
@@ -333,7 +340,8 @@ final class ServerScanSession implements ScanWork {
 
 		// The chunks the shared scan has had since their turn are back in the
 		// queue, before the others (see sharedChunkDone).
-		while (!queue.isEmpty() && System.nanoTime() < deadline && sentCount - sentBefore < CHUNKS_PER_TICK) {
+		while (!queue.isEmpty() && System.nanoTime() < deadline && sentCount - sentBefore < CHUNKS_PER_TICK
+				&& highlightsSent < HIGHLIGHTS_PER_TICK) {
 			long key = queue.first();
 			int chunkX = ChunkPos.getX(key);
 			int chunkZ = ChunkPos.getZ(key);
@@ -580,6 +588,7 @@ final class ServerScanSession implements ScanWork {
 			if (positions[i] == null) {
 				positions[i] = new long[0];
 			}
+			highlightsSent += positions[i].length;
 		}
 		ServerPlayNetworking.send(target, new ChunkResultPayload(scanId, chunkX, chunkZ, positions));
 		int bits = chunks.get(key);

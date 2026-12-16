@@ -9,6 +9,7 @@ import com.panyaaa256.periscan.scan.ScanSettings;
 import com.panyaaa256.periscan.scan.ScanSettings.BlockZone;
 import com.panyaaa256.periscan.scan.ZoneDefaults;
 import com.panyaaa256.periscan.scan.ZoneScanner;
+import com.panyaaa256.periscan.zone.ZoneLayout;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
@@ -48,7 +49,7 @@ class ScanBenchmark {
 	private static final int FLOOR_Y = -59;
 	private static final int MAX_Y = 319;
 	private static final int WARMUP = 5;
-	private static final int ROUNDS = 15;
+	private static final int ROUNDS = 21;
 
 	private static LevelChunkSection[][] chunks;
 
@@ -114,46 +115,54 @@ class ScanBenchmark {
 
 	@Test
 	void storeRunBlocks() {
+		ZoneScanner scanner = scanner(playerSettings(true));
 		long[] used = new long[1];
-		time("run blocks of every chunk", () -> {
-			RunBlockCache cache = new RunBlockCache(FLOOR_Y, MAX_Y);
-			for (int chunkX = 0; chunkX < SIDE; chunkX++) {
-				for (int chunkZ = 0; chunkZ < SIDE; chunkZ++) {
-					cache.storeChunk(chunkX, chunkZ, chunks[chunkX * SIDE + chunkZ], MIN_SECTION_Y);
-				}
-			}
-			long sum = 0;
-			for (int x = 0; x < SIDE * 16; x += 3) {
-				for (int z = 0; z < SIDE * 16; z += 5) {
-					for (int y = FLOOR_Y; y <= MAX_Y; y++) {
-						sum = sum * 31 + cache.at(x, y, z).ordinal();
+		time("run blocks of the trench chunks", () -> {
+			runBlocks(scanner);
+			return 0;
+		}, () -> String.format(Locale.ROOT, "blocks %016x", checksum(runBlocks(scanner))));
+		// Retained memory of the cache of every trench chunk.
+		used[0] = retained(() -> runBlocks(scanner));
+		System.out.printf(Locale.ROOT, "BENCH run block cache: about %d bytes per trench chunk%n",
+				used[0] / (4 * SIDE - 4));
+	}
+
+	/** A checksum of the kept run blocks of the region. */
+	private static long checksum(RunBlockCache cache) {
+		long sum = 0;
+		for (int x = 0; x < SIDE * 16; x++) {
+			for (int z = 0; z < SIDE * 16; z++) {
+				for (int y = FLOOR_Y; y <= MAX_Y; y++) {
+					FallingRunTracker.RunBlock block = cache.at(x, y, z);
+					if (block != null) {
+						sum = sum * 31 + block.ordinal() + 1;
 					}
 				}
 			}
-			return sum;
-		}, () -> "");
-		// Retained memory of the cache of every chunk.
-		used[0] = retained(() -> {
-			RunBlockCache cache = new RunBlockCache(FLOOR_Y, MAX_Y);
-			for (int chunkX = 0; chunkX < SIDE; chunkX++) {
-				for (int chunkZ = 0; chunkZ < SIDE; chunkZ++) {
+		}
+		return sum;
+	}
+
+	/** The run blocks of the trench chunks, stored as the server does. */
+	private static RunBlockCache runBlocks(ZoneScanner scanner) {
+		List<ZoneLayout.TrenchStrip> strips = scanner.layout().trenchStrips();
+		RunBlockCache cache = new RunBlockCache(FLOOR_Y, MAX_Y, strips.stream().map(ZoneLayout.TrenchStrip::rect).toList());
+		for (int chunkX = 0; chunkX < SIDE; chunkX++) {
+			for (int chunkZ = 0; chunkZ < SIDE; chunkZ++) {
+				int originX = chunkX << 4;
+				int originZ = chunkZ << 4;
+				if (strips.stream().anyMatch(strip -> strip.rect().intersectsChunk(originX, originZ))) {
 					cache.storeChunk(chunkX, chunkZ, chunks[chunkX * SIDE + chunkZ], MIN_SECTION_Y);
 				}
 			}
-			return cache;
-		});
-		System.out.printf(Locale.ROOT, "BENCH run block cache: about %d bytes per chunk%n", used[0] / (SIDE * SIDE));
+		}
+		return cache;
 	}
 
 	@Test
 	void fallingRuns() {
 		ZoneScanner scanner = scanner(playerSettings(true));
-		RunBlockCache cache = new RunBlockCache(FLOOR_Y, MAX_Y);
-		for (int chunkX = 0; chunkX < SIDE; chunkX++) {
-			for (int chunkZ = 0; chunkZ < SIDE; chunkZ++) {
-				cache.storeChunk(chunkX, chunkZ, chunks[chunkX * SIDE + chunkZ], MIN_SECTION_Y);
-			}
-		}
+		RunBlockCache cache = runBlocks(scanner);
 		long[] found = new long[1];
 		time("falling runs: mark the trench chunks, then flush", () -> {
 			FallingRunTracker runs = new FallingRunTracker();
@@ -180,7 +189,7 @@ class ScanBenchmark {
 	/** The server's marking of a scanned trench chunk's falling-run lines. */
 	private static void markFallingRuns(ZoneScanner scanner, FallingRunTracker runs, int chunkX, int chunkZ,
 			RunBlockCache cache) {
-		scanner.markFallingRuns(runs, chunkX, chunkZ, FLOOR_Y, MAX_Y, cache);
+		scanner.markFallingRuns(runs, chunkX, chunkZ, FLOOR_Y, MAX_Y, cache, true);
 	}
 
 	@Test

@@ -54,6 +54,15 @@ public final class FallingRunTracker {
 	public interface BlockView {
 		/** How the block at the position takes part in a run, or null if its chunk is not loaded. */
 		RunBlock at(int x, int y, int z);
+
+		/**
+		 * Whether the chunk section holding the position may have a block that
+		 * takes part as given: false only when it surely has none, so that a
+		 * caller can pass over the whole section.
+		 */
+		default boolean mayHave(int x, int y, int z, RunBlock block) {
+			return true;
+		}
 	}
 
 	// Split by run direction so that a corner position qualifying in one
@@ -126,9 +135,19 @@ public final class FallingRunTracker {
 		}
 	}
 
-	/** Marks every line of the strips inside the chunk, between minY and maxY, that the chunk might affect. */
+	/**
+	 * Marks every line of the strips inside the chunk, between minY and maxY,
+	 * that the chunk might affect.
+	 *
+	 * <p>With countsOnly, only the lines with a block that counts in the chunk
+	 * are marked. That is enough when the lines are flushed once every chunk
+	 * along them is in the view (as the server does): each run then has a
+	 * counting block in a marked stretch, and the recompute of that stretch
+	 * reaches out to the whole run. Without it, a stretch of skipped blocks is
+	 * marked too, since it may join runs that earlier flushes worked out apart.
+	 */
 	public void markChunk(List<ZoneLayout.TrenchStrip> strips, int chunkX, int chunkZ, int minY, int maxY,
-			BlockView view) {
+			BlockView view, boolean countsOnly) {
 		int chunkMinX = chunkX << 4;
 		int chunkMinZ = chunkZ << 4;
 		for (ZoneLayout.TrenchStrip strip : strips) {
@@ -137,17 +156,24 @@ public final class FallingRunTracker {
 			int x1 = Math.min(rect.maxX(), chunkMinX + 15);
 			int z0 = Math.max(rect.minZ(), chunkMinZ);
 			int z1 = Math.min(rect.maxZ(), chunkMinZ + 15);
+			if (x0 > x1 || z0 > z1) {
+				continue;
+			}
 			boolean runsAlongX = strip.alongX();
 			int cross0 = runsAlongX ? z0 : x0;
 			int cross1 = runsAlongX ? z1 : x1;
 			int along0 = runsAlongX ? x0 : z0;
 			int along1 = runsAlongX ? x1 : z1;
 			for (int y = minY; y <= maxY; y++) {
+				if (countsOnly && !view.mayHave(x0, y, z0, RunBlock.COUNTS)) {
+					y |= 15; // On to the next section.
+					continue;
+				}
 				for (int cross = cross0; cross <= cross1; cross++) {
 					for (int along = along0; along <= along1; along++) {
 						// Skipped blocks matter too: they can bridge runs across this chunk.
 						RunBlock block = runsAlongX ? view.at(along, y, cross) : view.at(cross, y, along);
-						if (block != RunBlock.BREAKS) {
+						if (countsOnly ? block == RunBlock.COUNTS : block != RunBlock.BREAKS) {
 							mark(lineKey(runsAlongX, cross, y), along0, along1);
 							break;
 						}

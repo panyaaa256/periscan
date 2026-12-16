@@ -521,7 +521,7 @@ public class ScanManager {
 		if (!scanner.scanChunk(chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), minY, maxY, addHighlight)) {
 			return;
 		}
-		scanner.markFallingRuns(fallingRuns, chunkX, chunkZ, minY, maxY, blockView(level));
+		scanner.markFallingRuns(fallingRuns, chunkX, chunkZ, minY, maxY, blockView(level), false);
 	}
 
 	private void flushFallingLines(ClientLevel level) {

@@ -25,7 +25,7 @@ public final class SectionPalette {
 	// The largest palette a section has of its own (8 bits a block). A larger one
 	// is the global palette, an index for every state of the game: too many to
 	// work out one by one for each section.
-	private static final int MAX_SIZE = 256;
+	public static final int MAX_SIZE = 256;
 
 	private final BlockState[] states = new BlockState[MAX_SIZE];
 	private final int[] indices = new int[BLOCKS];

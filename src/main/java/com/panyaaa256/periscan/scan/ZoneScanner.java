@@ -125,18 +125,20 @@ public final class ZoneScanner {
 
 	/**
 	 * Marks the falling-run lines of the chunk between minY and maxY, leaving
-	 * out the layers of the bottom trench zone: they are not the trench inner zone's.
+	 * out the layers of the bottom trench zone: they are not the trench inner
+	 * zone's. See {@link FallingRunTracker#markChunk} for countsOnly.
 	 */
 	public void markFallingRuns(FallingRunTracker runs, int chunkX, int chunkZ, int minY, int maxY,
-			FallingRunTracker.BlockView view) {
+			FallingRunTracker.BlockView view, boolean countsOnly) {
 		List<ZoneLayout.TrenchStrip> strips = layout.trenchStrips();
 		if (!bottomTrench) {
-			runs.markChunk(strips, chunkX, chunkZ, minY, maxY, view);
+			runs.markChunk(strips, chunkX, chunkZ, minY, maxY, view, countsOnly);
 			return;
 		}
 		// An empty range (min above max) marks nothing.
-		runs.markChunk(strips, chunkX, chunkZ, minY, Math.min(maxY, bottomTrenchMinY - 1), view);
-		runs.markChunk(strips, chunkX, chunkZ, Math.max(minY, bottomTrenchMinY + BOTTOM_TRENCH_LAYERS), maxY, view);
+		runs.markChunk(strips, chunkX, chunkZ, minY, Math.min(maxY, bottomTrenchMinY - 1), view, countsOnly);
+		runs.markChunk(strips, chunkX, chunkZ, Math.max(minY, bottomTrenchMinY + BOTTOM_TRENCH_LAYERS), maxY, view,
+				countsOnly);
 	}
 
 	/** Marks the falling-run lines through a changed block, like {@link #markFallingRuns} does for a chunk. */

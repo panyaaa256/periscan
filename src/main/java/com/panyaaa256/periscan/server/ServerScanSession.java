@@ -468,7 +468,8 @@ final class ServerScanSession implements ScanWork {
 
 	private RunBlockCache runBlocks(ServerLevel level) {
 		if (runBlocks == null) {
-			runBlocks = new RunBlockCache(scanner.minY(level), scanner.maxY(level));
+			runBlocks = new RunBlockCache(scanner.minY(level), scanner.maxY(level),
+					scanner.layout().trenchStrips().stream().map(ZoneLayout.TrenchStrip::rect).toList());
 		}
 		return runBlocks;
 	}
@@ -520,7 +521,9 @@ final class ServerScanSession implements ScanWork {
 		List<ZoneLayout.TrenchStrip> strips = scanner.layout().trenchStrips();
 		if (strips.stream().anyMatch(strip -> strip.rect().intersectsChunk(chunkX << 4, chunkZ << 4))) {
 			runBlocks.storeChunk(chunkX, chunkZ, sections, minSectionY);
-			scanner.markFallingRuns(fallingRuns, chunkX, chunkZ, minY, maxY, runBlocks);
+			// The runs are flushed once every chunk is stored (see scanSome), so
+			// lines with nothing that counts here need no recompute.
+			scanner.markFallingRuns(fallingRuns, chunkX, chunkZ, minY, maxY, runBlocks, true);
 		}
 	}
 

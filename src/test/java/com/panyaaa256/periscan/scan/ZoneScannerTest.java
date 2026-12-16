@@ -145,7 +145,7 @@ class ZoneScannerTest {
 	void fallingRunsLeaveOutTheTrenchBottomLayers() {
 		// (24, 5) is on the north strip's line z = 5, which runs along X.
 		FallingRunTracker runs = new FallingRunTracker();
-		scanner(true).markFallingRuns(runs, 1, 0, -61, -56, (x, y, z) -> FallingRunTracker.RunBlock.SKIPS);
+		scanner(true).markFallingRuns(runs, 1, 0, -61, -56, (x, y, z) -> FallingRunTracker.RunBlock.SKIPS, false);
 		assertTrue(runs.isLineDirty(true, 5, -61));
 		assertTrue(runs.isLineDirty(true, 5, -60));
 		assertFalse(runs.isLineDirty(true, 5, -59));
@@ -160,7 +160,7 @@ class ZoneScannerTest {
 	@Test
 	void fallingRunsTakeEveryLayerWhileTheBottomTrenchIsDisabled() {
 		FallingRunTracker runs = new FallingRunTracker();
-		scanner(false).markFallingRuns(runs, 1, 0, -59, -58, (x, y, z) -> FallingRunTracker.RunBlock.SKIPS);
+		scanner(false).markFallingRuns(runs, 1, 0, -59, -58, (x, y, z) -> FallingRunTracker.RunBlock.SKIPS, false);
 		assertTrue(runs.isLineDirty(true, 5, -59));
 		assertTrue(runs.isLineDirty(true, 5, -58));
 	}

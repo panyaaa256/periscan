@@ -285,14 +285,12 @@ final class ServerScanSession implements ScanWork {
 					|| (chunks.get(chunkX, chunkZ) & SENT) == 0) {
 				continue;
 			}
-			int[] mask = {0};
-			scanner.scanBlock(pos.getX(), pos.getY(), pos.getZ(), state,
-					(zone, ignored) -> mask[0] |= zone.mask());
+			int mask = scanner.zonesOf(pos.getX(), pos.getY(), pos.getZ(), state);
 			if (sharedEater && eaterArea.contains(pos.getX(), pos.getZ()) && shared.foundAt(key)) {
-				mask[0] |= Zone.EATER.mask();
+				mask |= Zone.EATER.mask();
 			}
 			positions.add(key);
-			zoneMasks.add((byte) mask[0]);
+			zoneMasks.add((byte) mask);
 			runBlocks(level).update(pos.getX(), pos.getY(), pos.getZ(), state);
 			scanner.markFallingRun(fallingRuns, pos.getX(), pos.getY(), pos.getZ(), minY, maxY);
 		}

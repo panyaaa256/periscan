@@ -345,7 +345,6 @@ final class SharedScan implements ScanWork {
 			return;
 		}
 		long tick = server.getTickCount();
-		boolean[] matches = {false};
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		LongIterator it = changedBlocks.iterator();
 		while (it.hasNext()) {
@@ -363,9 +362,7 @@ final class SharedScan implements ScanWork {
 			if (pos.getY() < minY || pos.getY() > maxY || state(chunkKey) != ChunkState.SCANNED) {
 				continue;
 			}
-			matches[0] = false;
-			scanner.scanBlock(pos.getX(), pos.getY(), pos.getZ(), state, (zone, ignored) -> matches[0] = true);
-			found.update(key, matches[0]);
+			found.update(key, scanner.zonesOf(pos.getX(), pos.getY(), pos.getZ(), state) != 0);
 		}
 		changedBlocks.clear();
 	}

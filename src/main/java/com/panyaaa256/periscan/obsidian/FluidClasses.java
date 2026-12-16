@@ -54,7 +54,7 @@ public final class FluidClasses {
 	 * block. For tests, where block tags (which the vanilla test uses) are not
 	 * bound.
 	 */
-	FluidClasses(double blastHeight, Predicate<BlockState> holdsFlowingWater) {
+	public FluidClasses(double blastHeight, Predicate<BlockState> holdsFlowingWater) {
 		this.blastHeight = blastHeight;
 		this.holdsFlowingWater = holdsFlowingWater;
 		this.byStateId = new byte[Block.BLOCK_STATE_REGISTRY.size()];

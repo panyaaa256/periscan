@@ -212,15 +212,8 @@ class ScanBenchmark {
 	 * as they are not bound in tests (see FluidClassesTest).
 	 */
 	private static FluidClasses tagFreeClasses() {
-		try {
-			var constructor = FluidClasses.class.getDeclaredConstructor(double.class, java.util.function.Predicate.class);
-			constructor.setAccessible(true);
-			java.util.function.Predicate<BlockState> open = state -> state.isAir() || state.is(Blocks.SEAGRASS)
-					|| state.is(Blocks.SHORT_GRASS);
-			return constructor.newInstance(TntBlast.explosionHeight(75), open);
-		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException(e);
-		}
+		return new FluidClasses(TntBlast.explosionHeight(75),
+				state -> state.isAir() || state.is(Blocks.SEAGRASS) || state.is(Blocks.SHORT_GRASS));
 	}
 
 	/** Times the work over ROUNDS rounds after WARMUP, and prints the median per chunk. */

@@ -269,17 +269,26 @@ public final class ZoneScanner {
 
 	/** Highlights a single block like scanChunk does. */
 	public void scanBlock(int x, int y, int z, BlockState state, Sink sink) {
+		int zones = zonesOf(x, y, z, state);
+		if (zones != 0) {
+			add(zones, BlockPos.asLong(x, y, z), sink);
+		}
+	}
+
+	/**
+	 * The zones (as {@link Zone#mask()} bits) a single block is highlighted in,
+	 * as scanChunk finds it; 0 for none.
+	 */
+	public int zonesOf(int x, int y, int z, BlockState state) {
 		refreshStateBits();
 		int mask = layout.zoneMask(x, z);
 		if (mask == 0) {
-			return;
+			return 0;
 		}
 		int bits = stateBits(state);
 		// The lane is only looked up for a state of the lane entries.
 		int takes = (bits & LANE_BIT) != 0 ? columnBits(x, z) : mask;
-		if ((bits & takes) != 0) {
-			addMatchingZones(bits, takes, x, y, z, sink);
-		}
+		return (bits & takes) != 0 ? matchingZones(bits, takes, y) : 0;
 	}
 
 	/**
@@ -351,15 +360,23 @@ public final class ZoneScanner {
 	 * zone takes every layer.
 	 */
 	private void addMatchingZones(int bits, int takes, int x, int y, int z, Sink sink) {
+		int zones = matchingZones(bits, takes, y);
+		if (zones != 0) {
+			add(zones, BlockPos.asLong(x, y, z), sink);
+		}
+	}
+
+	/** The zones of a block of the state bits in a column that takes the given bits, at the layer. */
+	private int matchingZones(int bits, int takes, int y) {
 		int zones = bits & takes & ZONE_BITS;
 		if ((bits & takes & LANE_BIT) != 0) {
 			zones |= TRENCH_INNER;
 		}
-		zones &= inBottomTrench(y) ? ~TRENCH_INNER : ~BOTTOM_TRENCH;
-		if (zones == 0) {
-			return;
-		}
-		long pos = BlockPos.asLong(x, y, z);
+		return zones & (inBottomTrench(y) ? ~TRENCH_INNER : ~BOTTOM_TRENCH);
+	}
+
+	/** Passes the block to the sink once for each of the zones, in Zone.VALUES order. */
+	private static void add(int zones, long pos, Sink sink) {
 		for (Zone zone : Zone.VALUES) {
 			if ((zones & zone.mask()) != 0) {
 				sink.add(zone, pos);

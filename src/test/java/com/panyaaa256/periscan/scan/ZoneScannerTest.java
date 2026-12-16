@@ -276,8 +276,13 @@ class ZoneScannerTest {
 		for (int y = MIN_Y; y <= 40; y++) {
 			for (int x = 0; x < 16; x++) {
 				for (int z = 0; z < 16; z++) {
-					scanner.scanBlock(x, y, z, sections[(y >> 4) + 4].getBlockState(x, y & 15, z),
-							(zone, pos) -> fromBlocks.add(zone + " " + BlockPos.of(pos).toShortString()));
+					BlockState state = sections[(y >> 4) + 4].getBlockState(x, y & 15, z);
+					int[] zones = {0};
+					scanner.scanBlock(x, y, z, state, (zone, pos) -> {
+						fromBlocks.add(zone + " " + BlockPos.of(pos).toShortString());
+						zones[0] |= zone.mask();
+					});
+					assertEquals(zones[0], scanner.zonesOf(x, y, z, state), x + " " + y + " " + z);
 				}
 			}
 		}

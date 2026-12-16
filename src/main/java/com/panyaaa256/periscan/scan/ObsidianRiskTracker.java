@@ -38,6 +38,11 @@ import java.util.function.IntConsumer;
  * <p>A block change marks the areas around it to be worked out again, once
  * the changes there have settled for a while: a running eater changes blocks
  * all the time.
+ *
+ * <p>Use a tracker on one thread at a time, but {@link #extract}: it changes
+ * nothing in the tracker, so chunks may be classed on any thread. It reads
+ * their sections through palettes kept for each thread (where the scanners
+ * keep one each, as they are used on one thread).
  */
 public final class ObsidianRiskTracker {
 	/** Side of an area, in chunks. */
@@ -47,8 +52,8 @@ public final class ObsidianRiskTracker {
 	// ...or until it has waited this long since its first change.
 	private static final long MAX_WAIT_TICKS = 600;
 	private static final byte[] NO_DATA = new byte[0];
-	// For extract, which may run on more than one thread: the section being
-	// read, and the class of each state of its palette.
+	// For extract, which may run on any thread (see the class comment): the
+	// section being read, and the class of each state of its palette.
 	private static final ThreadLocal<SectionPalette> PALETTE = ThreadLocal.withInitial(SectionPalette::new);
 	private static final ThreadLocal<byte[]> PALETTE_CLASSES = ThreadLocal.withInitial(() -> new byte[SectionPalette.MAX_SIZE]);
 
@@ -273,17 +278,6 @@ public final class ObsidianRiskTracker {
 			int fromY = Math.max(minY, sectionY << 4);
 			int toY = Math.min(maxY, (sectionY << 4) + 15);
 			int size = palette.read(section);
-			if (size < 0) {
-				for (int y = fromY; y <= toY; y++) {
-					int base = (y - minY) << 8;
-					for (int z = 0; z < 16; z++) {
-						for (int x = 0; x < 16; x++) {
-							data[base | (z << 4) | x] = classes.of(section.getBlockState(x, y & 15, z));
-						}
-					}
-				}
-				continue;
-			}
 			boolean uniform = true;
 			for (int i = 0; i < size; i++) {
 				paletteClasses[i] = classes.of(palette.state(i));
@@ -294,7 +288,7 @@ public final class ObsidianRiskTracker {
 				continue;
 			}
 			// A layer of the section and of the data are both indexed (z << 4) | x.
-			int[] indices = palette.indices();
+			int[] indices = palette.unpackIndices();
 			for (int y = fromY; y <= toY; y++) {
 				int base = (y - minY) << 8;
 				int layer = (y & 15) << 8;

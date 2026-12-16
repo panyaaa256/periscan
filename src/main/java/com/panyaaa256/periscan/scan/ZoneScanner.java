@@ -38,12 +38,19 @@ public final class ZoneScanner {
 	private static final int BOTTOM_TRENCH_LAYERS = 2;
 	// The bits of stateBits: one for each zone whose matcher highlights the state
 	// in every column (Zone#mask), and LANE_BIT when the trench inner zone's lane
-	// entries take it.
+	// entries take it. They are kept in a byte each, below its sign bit, so that
+	// no state's bits are NOT_WORKED_OUT: at most 6 zones (checked below).
 	private static final int ZONE_BITS = (1 << Zone.VALUES.length) - 1;
 	private static final int LANE_BIT = 1 << Zone.VALUES.length;
 	private static final int TRENCH_INNER = Zone.TRENCH_INNER.mask();
 	private static final int BOTTOM_TRENCH = Zone.BOTTOM_TRENCH.mask();
 	private static final byte NOT_WORKED_OUT = -1;
+
+	static {
+		if (LANE_BIT > Byte.MAX_VALUE) {
+			throw new IllegalStateException(Zone.VALUES.length + " zones do not fit the byte of stateBits");
+		}
+	}
 	// Counts the times the world's tags changed, so the scanners work their states out again.
 	private static final AtomicInteger TAGS = new AtomicInteger();
 
@@ -70,7 +77,7 @@ public final class ZoneScanner {
 	// indexed (localX << 4) | localZ, the stateBits of the section's palette, and
 	// the section's blocks.
 	private final int[] columnBits = new int[256];
-	private int[] paletteBits = new int[16];
+	private final int[] paletteBits = new int[SectionPalette.MAX_SIZE];
 	private final SectionPalette palette = new SectionPalette();
 
 	/**
@@ -214,14 +221,7 @@ public final class ZoneScanner {
 			int fromY = Math.max(minY, sectionY << 4);
 			int toY = Math.min(maxY, (sectionY << 4) + 15);
 			int size = palette.read(section);
-			if (size < 0) {
-				scanBlocks(section, baseX, baseZ, fromY, toY, sink);
-				continue;
-			}
 			// What the section's states can match, against what its columns and layers take.
-			if (paletteBits.length < size) {
-				paletteBits = new int[Math.max(size, paletteBits.length * 2)];
-			}
 			int sectionBits = 0;
 			for (int i = 0; i < size; i++) {
 				int bits = stateBits(palette.state(i));
@@ -232,7 +232,7 @@ public final class ZoneScanner {
 			if ((sectionBits & sectionTakes) == 0) {
 				continue;
 			}
-			int[] indices = palette.indices();
+			int[] indices = palette.unpackIndices();
 			for (int y = fromY; y <= toY; y++) {
 				int layer = (y & 15) << 8;
 				for (int dx = 0; dx < 16; dx++) {
@@ -247,24 +247,6 @@ public final class ZoneScanner {
 			}
 		}
 		return true;
-	}
-
-	/** Scans the layers of a section block by block, for a section whose palette is not read (see SectionPalette#read). */
-	private void scanBlocks(LevelChunkSection section, int baseX, int baseZ, int fromY, int toY, Sink sink) {
-		for (int y = fromY; y <= toY; y++) {
-			for (int dx = 0; dx < 16; dx++) {
-				for (int dz = 0; dz < 16; dz++) {
-					int takes = columnBits[(dx << 4) | dz];
-					if (takes == 0) {
-						continue;
-					}
-					int bits = stateBits(section.getBlockState(dx, y & 15, dz));
-					if ((bits & takes) != 0) {
-						addMatchingZones(bits, takes, baseX + dx, y, baseZ + dz, sink);
-					}
-				}
-			}
-		}
 	}
 
 	/** Highlights a single block like scanChunk does. */

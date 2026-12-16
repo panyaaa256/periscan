@@ -2,7 +2,6 @@ package com.panyaaa256.periscan.network;
 
 import com.panyaaa256.periscan.PeriScan;
 import com.panyaaa256.periscan.zone.Zone;
-import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -58,11 +57,8 @@ public record ChunkResultsPayload(int scanId, long[] emptyChunks, List<ChunkHigh
 	private static ChunkResultsPayload read(FriendlyByteBuf buf) {
 		int scanId = buf.readVarInt();
 		long[] emptyChunks = CompactCodec.readChunks(buf);
-		int count = buf.readVarInt();
 		// Each chunk takes a byte for each coordinate and zone at least.
-		if (count < 0 || count > buf.readableBytes() / (2 + Zone.VALUES.length)) {
-			throw new DecoderException(count + " chunks in " + buf.readableBytes() + " bytes");
-		}
+		int count = CompactCodec.readCount(buf, 2 + Zone.VALUES.length, "chunks");
 		List<ChunkHighlights> chunks = new ArrayList<>(count);
 		for (int i = 0; i < count; i++) {
 			int chunkX = CompactCodec.readSigned(buf);

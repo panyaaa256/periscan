@@ -1,7 +1,6 @@
 package com.panyaaa256.periscan.network;
 
 import com.panyaaa256.periscan.PeriScan;
-import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -39,11 +38,8 @@ public record ObsidianRiskPayload(int scanId, List<ChunkLava> chunks) implements
 
 	private static ObsidianRiskPayload read(FriendlyByteBuf buf) {
 		int scanId = buf.readVarInt();
-		int count = buf.readVarInt();
-		// Each chunk takes 3 bytes at least.
-		if (count < 0 || count > buf.readableBytes() / 3) {
-			throw new DecoderException(count + " chunks in " + buf.readableBytes() + " bytes");
-		}
+		// Each chunk takes a byte for each coordinate and its count of blocks at least.
+		int count = CompactCodec.readCount(buf, 3, "chunks");
 		List<ChunkLava> chunks = new ArrayList<>(count);
 		for (int i = 0; i < count; i++) {
 			int chunkX = CompactCodec.readSigned(buf);

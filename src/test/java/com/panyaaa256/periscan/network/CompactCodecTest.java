@@ -111,6 +111,23 @@ class CompactCodecTest {
 	}
 
 	@Test
+	void aCountTheBytesLeftCannotHoldIsRefused() {
+		FriendlyByteBuf fits = buf();
+		fits.writeVarInt(3);
+		fits.writeBytes(new byte[6]);
+		assertEquals(3, CompactCodec.readCount(fits, 2, "entries"));
+
+		FriendlyByteBuf tooMany = buf();
+		tooMany.writeVarInt(4);
+		tooMany.writeBytes(new byte[6]);
+		assertThrows(DecoderException.class, () -> CompactCodec.readCount(tooMany, 2, "entries"));
+
+		FriendlyByteBuf negative = buf();
+		negative.writeVarInt(-1);
+		assertThrows(DecoderException.class, () -> CompactCodec.readCount(negative, 1, "entries"));
+	}
+
+	@Test
 	void blocksOfAChunkComeBackSorted() {
 		for (int[] chunk : new int[][] {{0, 0}, {-3, 7}, {1875000, -1875000}}) {
 			int originX = chunk[0] << 4;

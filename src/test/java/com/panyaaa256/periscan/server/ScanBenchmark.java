@@ -19,6 +19,7 @@ import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import net.minecraft.SharedConstants;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.VarInt;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -135,7 +136,7 @@ class ScanBenchmark {
 			long highlights = 0;
 			LongArrayList empty = new LongArrayList();
 			List<ChunkResultsPayload.ChunkHighlights> results = new ArrayList<>();
-			// The region 8 times over: the chunks of a 64 x 64 region.
+			// The region 64 times over, 8 by 8: the chunks of a 64 x 64 region.
 			for (int copy = 0; copy < 64; copy++) {
 				for (int chunkX = 0; chunkX < SIDE; chunkX++) {
 					for (int chunkZ = 0; chunkZ < SIDE; chunkZ++) {
@@ -151,7 +152,7 @@ class ScanBenchmark {
 						int count = 0;
 						for (int zone = 0; zone < found.length; zone++) {
 							positions[zone] = found[zone].toLongArray();
-							before += varIntSize(positions[zone].length) + 8L * positions[zone].length;
+							before += VarInt.getByteSize(positions[zone].length) + 8L * positions[zone].length;
 							count += positions[zone].length;
 						}
 						highlights += count;
@@ -177,15 +178,6 @@ class ScanBenchmark {
 			System.out.printf(Locale.ROOT, "BENCH result bytes, %s: %d before, %d after (%d highlights, %d chunks)%n",
 					eater ? "every zone" : "trenches only", before, after, highlights, 64 * SIDE * SIDE);
 		}
-	}
-
-	private static int varIntSize(int value) {
-		int size = 1;
-		while ((value & -128) != 0) {
-			value >>>= 7;
-			size++;
-		}
-		return size;
 	}
 
 	/** The bytes of the payload with its identifier ("periscan:chunk_results") and the packet id. */

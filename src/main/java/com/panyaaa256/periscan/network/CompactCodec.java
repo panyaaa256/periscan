@@ -42,48 +42,58 @@ final class CompactCodec {
 			sorted[i] = ((long) ChunkPos.getX(key) << 32) | ((ChunkPos.getZ(key) ^ Integer.MIN_VALUE) & 0xFFFFFFFFL);
 		}
 		LongArrays.unstableSort(sorted);
+		// Counted first, as the count goes before them.
+		buf.writeVarInt(writeRuns(sorted, null));
+		writeRuns(sorted, buf);
+	}
+
+	/**
+	 * Goes through the runs of the sorted chunks (see writeChunks): the chunks
+	 * one after the other along Z, duplicates left out. Writes each to the
+	 * buffer, when one is given, and returns how many there are.
+	 */
+	private static int writeRuns(long[] sorted, FriendlyByteBuf buf) {
 		int runs = 0;
-		int[] runX = new int[sorted.length];
-		int[] runZ = new int[sorted.length];
-		int[] runLength = new int[sorted.length];
-		for (int i = 0; i < sorted.length; i++) {
-			int x = (int) (sorted[i] >> 32);
-			int z = (int) sorted[i] ^ Integer.MIN_VALUE;
-			if (runs > 0 && x == runX[runs - 1]) {
-				int end = runZ[runs - 1] + runLength[runs - 1];
-				if (z == end - 1) {
-					continue; // a duplicate
-				}
-				if (z == end) {
-					runLength[runs - 1]++;
-					continue;
-				}
-			}
-			runX[runs] = x;
-			runZ[runs] = z;
-			runLength[runs] = 1;
-			runs++;
-		}
-		buf.writeVarInt(runs);
 		// Each run from where the one before ended; the arithmetic wraps the same way when read.
 		int lastX = 0;
 		int nextZ = 0;
-		for (int i = 0; i < runs; i++) {
-			writeSigned(buf, runX[i] - lastX);
-			writeSigned(buf, runZ[i] - nextZ);
-			buf.writeVarInt(runLength[i] - 1);
-			lastX = runX[i];
-			nextZ = runZ[i] + runLength[i];
+		int i = 0;
+		while (i < sorted.length) {
+			int x = sortedX(sorted[i]);
+			int z = sortedZ(sorted[i]);
+			int length = 1;
+			for (i++; i < sorted.length && sortedX(sorted[i]) == x; i++) {
+				int next = sortedZ(sorted[i]);
+				if (next == z + length) {
+					length++;
+				} else if (next != z + length - 1) {
+					break; // past a gap: the next run starts there
+				} // else a duplicate
+			}
+			if (buf != null) {
+				writeSigned(buf, x - lastX);
+				writeSigned(buf, z - nextZ);
+				buf.writeVarInt(length - 1);
+			}
+			lastX = x;
+			nextZ = z + length;
+			runs++;
 		}
+		return runs;
+	}
+
+	private static int sortedX(long sortedKey) {
+		return (int) (sortedKey >> 32);
+	}
+
+	private static int sortedZ(long sortedKey) {
+		return (int) sortedKey ^ Integer.MIN_VALUE;
 	}
 
 	/** Reads chunks written by {@link #writeChunks}, as ChunkPos longs, sorted by X, then Z. */
 	static long[] readChunks(FriendlyByteBuf buf) {
-		int runs = buf.readVarInt();
 		// Each run takes 3 bytes at least.
-		if (runs < 0 || runs > buf.readableBytes() / 3) {
-			throw new DecoderException("chunk list of " + runs + " runs in " + buf.readableBytes() + " bytes");
-		}
+		int runs = readCount(buf, 3, "runs of chunks");
 		long[] chunks = new long[Math.min(runs, MAX_CHUNKS)];
 		int count = 0;
 		int lastX = 0;
@@ -124,22 +134,18 @@ final class CompactCodec {
 		}
 		Arrays.sort(packed);
 		buf.writeVarInt(packed.length);
-		for (int i = 0; i < packed.length; i++) {
-			if (i == 0) {
-				writeSigned(buf, packed[0]);
-			} else {
-				buf.writeVarInt(packed[i] - packed[i - 1]);
-			}
+		if (packed.length > 0) {
+			writeSigned(buf, packed[0]);
+		}
+		for (int i = 1; i < packed.length; i++) {
+			buf.writeVarInt(packed[i] - packed[i - 1]);
 		}
 	}
 
 	/** Reads blocks written by {@link #writePositions} for the same chunk, as BlockPos longs. */
 	static long[] readPositions(FriendlyByteBuf buf, int chunkX, int chunkZ) {
-		int count = buf.readVarInt();
 		// Each block takes a byte at least.
-		if (count < 0 || count > buf.readableBytes()) {
-			throw new DecoderException(count + " blocks in " + buf.readableBytes() + " bytes");
-		}
+		int count = readCount(buf, 1, "blocks");
 		long[] positions = new long[count];
 		int originX = chunkX << 4;
 		int originZ = chunkZ << 4;
@@ -149,6 +155,19 @@ final class CompactCodec {
 			positions[i] = BlockPos.asLong(originX | (packed & 15), packed >> 8, originZ | (packed >> 4 & 15));
 		}
 		return positions;
+	}
+
+	/**
+	 * Reads the number of entries of a list, each of which takes minBytesEach
+	 * bytes at least. A count the bytes left cannot hold is refused, so that a
+	 * broken or hostile payload fails to decode instead of allocating for it.
+	 */
+	static int readCount(FriendlyByteBuf buf, int minBytesEach, String entries) {
+		int count = buf.readVarInt();
+		if (count < 0 || count > buf.readableBytes() / minBytesEach) {
+			throw new DecoderException(count + " " + entries + " in " + buf.readableBytes() + " bytes");
+		}
+		return count;
 	}
 
 	/** Writes the number zigzag-encoded, so that small ones below zero take a byte too. */

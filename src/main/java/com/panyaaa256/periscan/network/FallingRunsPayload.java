@@ -1,7 +1,6 @@
 package com.panyaaa256.periscan.network;
 
 import com.panyaaa256.periscan.PeriScan;
-import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -39,11 +38,8 @@ public record FallingRunsPayload(int scanId, List<ChunkRuns> chunks) implements 
 
 	private static FallingRunsPayload read(FriendlyByteBuf buf) {
 		int scanId = buf.readVarInt();
-		int count = buf.readVarInt();
-		// Each chunk takes 4 bytes at least.
-		if (count < 0 || count > buf.readableBytes() / 4) {
-			throw new DecoderException(count + " chunks in " + buf.readableBytes() + " bytes");
-		}
+		// Each chunk takes a byte for each coordinate and run direction at least.
+		int count = CompactCodec.readCount(buf, 4, "chunks");
 		List<ChunkRuns> chunks = new ArrayList<>(count);
 		for (int i = 0; i < count; i++) {
 			int chunkX = CompactCodec.readSigned(buf);

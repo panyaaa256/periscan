@@ -102,7 +102,7 @@ A chunk is scanned once you get close enough for it to load.
 
 ### Areas the server scans for everyone
 
-The server's admin can have the server scan the eater area of some server profiles for everyone, ahead of time. The server scans them when it starts, and keeps them up to date as blocks change, whether a player is looking or not. When you scan exactly the area of such a profile, "Eater area" and the obsidian prediction come from that scan, so they show up without waiting for the area to be scanned again. Only the chunks around the trenches are scanned for you.
+The server's admin can have the server scan the eater area of some server profiles for everyone, ahead of time. The server scans them when it starts, and keeps them up to date as blocks change, whether a player is looking or not. A server with no player on pauses after `pause-when-empty-seconds` (60 seconds by default), but not before these scans are done once, so the first player on after a restart does not wait for them. When you scan exactly the area of such a profile, "Eater area" and the obsidian prediction come from that scan, so they show up without waiting for the area to be scanned again. Only the chunks around the trenches are scanned for you.
 
 - "Eater area" highlights the blocks of the server's list, not those of your settings. The chat says so when the scan starts.
 - The trenches, the scanned height and which zones are shown follow your settings as usual. The server scans every column of the profile at every height, and sends each player the part their settings show.

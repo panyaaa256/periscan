@@ -107,6 +107,8 @@ final class SharedScan implements ScanWork {
 	private final List<Component> warnings;
 	private final long startNanos = System.nanoTime();
 	private boolean reported;
+	// Whether the scan was done once (see caughtUp).
+	private boolean caughtUp;
 
 	/**
 	 * Starts the scan of the profile. Unparsable entries of the server's list
@@ -392,6 +394,18 @@ final class SharedScan implements ScanWork {
 	@Override
 	public boolean done() {
 		return queue.isEmpty() && reads.isEmpty() && (risk == null || risk.idle());
+	}
+
+	/**
+	 * Whether the scan was done once: every chunk had its turn and the
+	 * prediction was worked out. It stays so through later block changes,
+	 * which a world with machines running in the profile may never stop.
+	 */
+	boolean caughtUp() {
+		if (!caughtUp && done()) {
+			caughtUp = true;
+		}
+		return caughtUp;
 	}
 
 	/**

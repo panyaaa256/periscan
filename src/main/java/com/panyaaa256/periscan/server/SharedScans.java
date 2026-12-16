@@ -165,6 +165,20 @@ final class SharedScans {
 		return all;
 	}
 
+	/**
+	 * Whether a scan of a listed profile has not been done once yet (see
+	 * SharedScan#caughtUp). The retired ones are not counted: a player looks
+	 * at each, so the server is not empty.
+	 */
+	static boolean catchingUp() {
+		for (SharedScan scan : CURRENT.values()) {
+			if (!scan.caughtUp()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	static boolean isEmpty() {
 		return CURRENT.isEmpty() && RETIRED.isEmpty();
 	}

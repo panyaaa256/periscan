@@ -66,12 +66,6 @@ public final class PeriScanConfigScreen {
 								() -> config.showPendingChunks, v -> config.showPendingChunks = v))
 						.option(color("pending_color", defaults.pendingChunkColor,
 								() -> config.pendingChunkColor, v -> config.pendingChunkColor = v))
-						.option(tickBox("waterlogged_exclude_push", "waterlogged_exclude_push.desc",
-								defaults.waterloggedExcludePushDestroy,
-								() -> config.waterloggedExcludePushDestroy, v -> config.waterloggedExcludePushDestroy = v))
-						.group(blockList("waterlogged_blacklist", "waterlogged_blacklist.desc", defaults.waterloggedBlacklist,
-								suggestions,
-								() -> config.waterloggedBlacklist, v -> config.waterloggedBlacklist = v))
 						.build())
 				// The zone settings are read through suppliers because loading the
 				// config replaces the nested objects.
@@ -88,8 +82,6 @@ public final class PeriScanConfigScreen {
 				.category(zoneCategory("bottom_trench", "bottom_trench.desc", defaults.bottomTrench, () -> config.bottomTrench)
 						.build())
 				.category(blockZoneCategory("eater", suggestions, defaults.eater, () -> config.eater)
-						.option(tickBox("eater.include_trench", "eater.include_trench.desc", defaults.eater.includeTrench,
-								() -> config.eater.includeTrench, v -> config.eater.includeTrench = v))
 						.build())
 				// Not a zone: asked of the server, and without a key to show or hide it.
 				.category(toggleCategory("obsidian_risk", "obsidian_risk.enabled", "obsidian_risk.desc",
@@ -108,8 +100,7 @@ public final class PeriScanConfigScreen {
 
 	/** Toasts the block list entries that are neither a block id nor a tag; the config is saved regardless. */
 	private static void warnInvalidEntries(PeriScanConfig config) {
-		List<String> entries = new ArrayList<>(config.waterloggedBlacklist);
-		entries.addAll(config.trenchOuter.blocks);
+		List<String> entries = new ArrayList<>(config.trenchOuter.blocks);
 		entries.addAll(config.trenchInner.blocks);
 		entries.addAll(config.trenchInner.fenceBlocks);
 		entries.addAll(config.eater.blocks);

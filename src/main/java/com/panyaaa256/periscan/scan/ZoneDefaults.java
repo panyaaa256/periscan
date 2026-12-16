@@ -7,21 +7,14 @@ import java.util.List;
  * the server config's shared scans (see ServerConfig).
  */
 public final class ZoneDefaults {
-	/** The blocks the eater zone highlights: those the world eater's blast does not break, and kelp. */
+	/** The blocks the eater zone highlights: those no TNT blast breaks, and kelp. */
 	public static final List<String> EATER_BLOCKS = List.of(
-			"minecraft:obsidian",
-			"minecraft:ender_chest",
-			"minecraft:vault",
-			"minecraft:trial_spawner",
-			"minecraft:reinforced_deepslate",
+			"#periscan:unblastable",
 			"minecraft:kelp",
 			"minecraft:kelp_plant");
 
 	/** Whether the eater zone highlights waterlogged blocks. */
 	public static final boolean EATER_WATERLOGGED = true;
-
-	/** Whether waterlogged blocks a piston push destroys are left out of every zone. */
-	public static final boolean WATERLOGGED_EXCLUDE_PUSH_DESTROY = true;
 
 	private ZoneDefaults() {
 	}

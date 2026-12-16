@@ -18,10 +18,8 @@ import java.util.function.Consumer;
  * <pre>
  * "shared_scan": {
  *   "profiles": [],
- *   "blocks": ["minecraft:obsidian", ...],
- *   "waterlogged": true,
- *   "waterlogged_exclude_push_destroy": true,
- *   "waterlogged_blacklist": []
+ *   "blocks": ["#periscan:unblastable"],
+ *   "waterlogged": true
  * }
  * </pre>
  *
@@ -29,15 +27,11 @@ import java.util.function.Consumer;
  * for every player who looks at it. Each player's own settings still decide
  * the trenches, the scanned height and which zones are shown.
  *
- * @param profiles                      names of the server profiles to keep scanned, without repeats
- * @param blocks                        what the eater zone highlights: block ids and tags, as in the
- *                                      players' settings
- * @param waterlogged                   whether waterlogged blocks are highlighted too
- * @param waterloggedExcludePushDestroy whether waterlogged blocks a piston push destroys are left out
- * @param waterloggedBlacklist          waterlogged blocks left out
+ * @param profiles    names of the server profiles to keep scanned, without repeats
+ * @param blocks      what the eater zone highlights: block ids and tags, as in the players' settings
+ * @param waterlogged whether waterlogged blocks are highlighted too (but those a piston push destroys)
  */
-public record SharedScanConfig(List<String> profiles, List<String> blocks, boolean waterlogged,
-		boolean waterloggedExcludePushDestroy, List<String> waterloggedBlacklist) {
+public record SharedScanConfig(List<String> profiles, List<String> blocks, boolean waterlogged) {
 	public static final String KEY = "shared_scan";
 	/**
 	 * The blocks of the players' default eater zone but kelp: an ocean has
@@ -48,9 +42,8 @@ public record SharedScanConfig(List<String> profiles, List<String> blocks, boole
 			.filter(block -> !block.equals("minecraft:kelp") && !block.equals("minecraft:kelp_plant"))
 			.toList();
 	public static final SharedScanConfig DEFAULT = new SharedScanConfig(List.of(), DEFAULT_BLOCKS,
-			ZoneDefaults.EATER_WATERLOGGED, ZoneDefaults.WATERLOGGED_EXCLUDE_PUSH_DESTROY, List.of());
-	private static final Set<String> KEYS = Set.of("profiles", "blocks", "waterlogged",
-			"waterlogged_exclude_push_destroy", "waterlogged_blacklist");
+			ZoneDefaults.EATER_WATERLOGGED);
+	private static final Set<String> KEYS = Set.of("profiles", "blocks", "waterlogged");
 
 	/**
 	 * Reads the shared scans' part of the config's root object.
@@ -70,10 +63,7 @@ public record SharedScanConfig(List<String> profiles, List<String> blocks, boole
 		}
 		return new SharedScanConfig(List.copyOf(profiles),
 				ConfigJson.strings(object, "blocks", DEFAULT.blocks, KEY, warn),
-				ConfigJson.bool(object, "waterlogged", DEFAULT.waterlogged, KEY, warn),
-				ConfigJson.bool(object, "waterlogged_exclude_push_destroy", DEFAULT.waterloggedExcludePushDestroy,
-						KEY, warn),
-				ConfigJson.strings(object, "waterlogged_blacklist", DEFAULT.waterloggedBlacklist, KEY, warn));
+				ConfigJson.bool(object, "waterlogged", DEFAULT.waterlogged, KEY, warn));
 	}
 
 	/**
@@ -82,7 +72,6 @@ public record SharedScanConfig(List<String> profiles, List<String> blocks, boole
 	 * session cuts out what the player's own settings show.
 	 */
 	public ScanSettings scanSettings() {
-		return ScanSettings.eaterOnly(new ScanSettings.BlockZone(true, blocks, waterlogged),
-				waterloggedExcludePushDestroy, waterloggedBlacklist);
+		return ScanSettings.eaterOnly(new ScanSettings.BlockZone(true, blocks, waterlogged));
 	}
 }

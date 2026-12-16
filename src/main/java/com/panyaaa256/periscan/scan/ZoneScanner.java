@@ -35,7 +35,6 @@ public final class ZoneScanner {
 
 	private final ZoneLayout layout;
 	private final ScanSettings settings;
-	private final ZoneMatcher.WaterloggedExclusions exclusions;
 	private final EnumMap<Zone, ZoneMatcher> matchers = new EnumMap<>(Zone.class);
 	// Whether the layers of the bottom trench zone belong to it instead of the
 	// trench inner zone: not while it is disabled, nor in a dimension without a
@@ -56,10 +55,8 @@ public final class ZoneScanner {
 		PeriDimension known = PeriDimension.of(dimension);
 		this.bottomTrench = settings.trenches() != null && settings.trenches().bottom() && known != null;
 		this.bottomTrenchMinY = known != null ? known.scanFloorY() : 0;
-		this.exclusions = ZoneMatcher.WaterloggedExclusions.compile(
-				settings.waterloggedBlacklist(), settings.waterloggedExcludePushDestroy(), invalidEntries);
 		for (Zone zone : Zone.VALUES) {
-			ZoneMatcher matcher = zone.compileMatcher(settings, layout, exclusions, invalidEntries);
+			ZoneMatcher matcher = zone.compileMatcher(settings, layout, invalidEntries);
 			if (matcher != null) {
 				matchers.put(zone, matcher);
 			}
@@ -110,7 +107,6 @@ public final class ZoneScanner {
 
 	/** Collects the tags named by the config entries, mapped to the entry naming them. */
 	public void collectTags(Map<TagKey<Block>, String> tags) {
-		exclusions.collectTags(tags);
 		for (ZoneMatcher matcher : matchers.values()) {
 			matcher.collectTags(tags);
 		}

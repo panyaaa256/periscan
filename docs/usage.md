@@ -114,10 +114,8 @@ The admin lists the profiles in the `shared_scan` part of the server's `config/p
 | Key | Meaning | Default |
 |---|---|---|
 | `shared_scan.profiles` | The names of the server profiles to scan for everyone. A listed profile is not removed for going unused | `[]` (none) |
-| `shared_scan.blocks` | What "Eater area" highlights there, written as in the settings (see [Writing block lists](#writing-block-lists)) | The default "Highlighted blocks" of "Eater area", without kelp (`minecraft:kelp` and `minecraft:kelp_plant`), as an ocean has it in most columns |
-| `shared_scan.waterlogged` | Whether waterlogged blocks are highlighted too | `true` |
-| `shared_scan.waterlogged_exclude_push_destroy` | Whether waterlogged blocks that a piston push destroys are left out | `true` |
-| `shared_scan.waterlogged_blacklist` | Waterlogged blocks that are not highlighted | `[]` |
+| `shared_scan.blocks` | What "Eater area" highlights there, written as in the settings (see [Writing block lists](#writing-block-lists)) | `["#periscan:unblastable"]`: the default "Highlighted blocks" of "Eater area", without kelp (`minecraft:kelp` and `minecraft:kelp_plant`), as an ocean has it in most columns |
+| `shared_scan.waterlogged` | Whether waterlogged blocks are highlighted too. Those a piston push destroys, such as leaves, coral and dripstone, never are | `true` |
 
 An edit applies within a second, without restarting the server. The server starts scanning the profiles listed since, and scans again from scratch the profiles whose block list or obsidian prediction settings changed. A player looking at a profile scanned again keeps seeing the old scan, and the chat tells them to run `/peri scan reload`. A listed name the server has no profile of is reported in the server log, and the profile is scanned once someone adds it with `/peri add`. Entries of `blocks` that are neither blocks nor tags, and tags the world does not have, are reported in the server log when the scan starts, and in the chat of a player who scans the area. The log also says when the server starts scanning a profile, and how long it took. Reloading the data packs with `/reload` makes the server work the scans out again, as tags may match other blocks.
 
@@ -161,7 +159,7 @@ West  |TT        E E E E         TT|    East
 | One outside the trench | One line on each side of every trench: the line just outside the area, and the line just inside the trench | Sculk sensors, calibrated sculk sensors, lava |
 | Inside the trench | The trenches, except the trench bottom's two layers while "Trench bottom" is on | Blocks pistons cannot push, fences and the like in certain lanes, runs of falling blocks (see the section below) |
 | Trench bottom | The two layers of the trenches just above the bedrock | When turned on, everything except air and liquids |
-| Eater area | The inside, trenches excluded | Obsidian, ender chests, vaults, trial spawners, reinforced deepslate, kelp, waterlogged blocks |
+| Eater area | The inside, trenches excluded | Blocks TNT cannot break (`#periscan:unblastable`: obsidian, ender chests, vaults, trial spawners, reinforced deepslate, …), kelp, waterlogged blocks |
 
 ### Scanned height
 
@@ -195,7 +193,7 @@ The server's admin turns the prediction on and describes the eater in the `obsid
 |---|---|---|
 | `obsidian_prediction.enabled` | Whether the server works out the prediction for the players who turn it on | `false` |
 | `obsidian_prediction.layers_per_pass` | Layers the eater digs each time it passes (1–8) | `2` |
-| `obsidian_prediction.sweeper_y` | The Y of the highest of the layers whose liquids the eater's sweeper clears. Up to 2.3.0 this was `origin_y`, which is still read with a warning in the server's log until you rename it | `63` |
+| `obsidian_prediction.sweeper_y` | The Y of the highest of the layers whose liquids the eater's sweeper clears | `63` |
 | `obsidian_prediction.tnt_y` | The Y of the block the eater's TNT is primed in during its first pass (the Y F3 shows for that block). From `sweeper_y + 75` to `sweeper_y + 80`, that is 74 to 79 blocks above the top of the `sweeper_y` layer: the TNT falls freely and explodes after 80 ticks, about 73.5 blocks lower, so lower TNT lands before it explodes, and the blast of higher TNT reaches none of the layers. Up to 5 blocks lower or higher (`sweeper_y + 70` to `sweeper_y + 85`) is used with a warning in the server's log: lower TNT is taken as exploding where it lands, and higher TNT as breaking no blocks | None (`null` in the template) |
 
 `tnt_y` has no default, as where the TNT is depends on how the eater is built: when you set `enabled` to `true`, set `tnt_y` too. While `enabled` is `true` and `tnt_y` is `null`, missing or out of its range even with those 5 blocks, the server logs what is wrong and scans without the prediction: the scans that ask for it highlight everything else as usual, and the chat shows what is wrong in yellow when the scan starts. Players with the prediction off scan as usual. Other values out of their range are logged and replaced by their default.
@@ -252,8 +250,6 @@ The settings screens need YACL. Without YACL, PeriScan still runs, with the defa
 | Only highlight loaded chunks | Turn on to draw block highlights only in the chunks loaded in your game. The others come back when their chunk loads. The unscanned chunk boxes are still drawn | Off |
 | Highlight unscanned chunks | Shows chunks that have not been scanned yet as boxes | On |
 | Unscanned chunk color | Color of the boxes above | Orange |
-| Exclude push-destroyed blocks from waterlogged check | Blocks that pistons break, such as leaves, coral and dripstone, are not highlighted even when waterlogged | On |
-| Waterlogged blacklist | Blocks never highlighted for being waterlogged | Empty |
 
 ### Zone settings
 
@@ -264,7 +260,7 @@ Each of the four zones has these settings.
 | Scan this zone | Turn off to skip the zone. With every zone off, nothing is scanned |
 | Show this zone | Turn off to hide the zone's highlights. The zone is still scanned |
 | Highlight color | The zone's highlight color. White for every zone by default |
-| Include waterlogged blocks | Also highlights waterlogged blocks, such as stairs with water in them |
+| Include waterlogged blocks | Also highlights waterlogged blocks, such as stairs with water in them. Blocks that pistons break, such as leaves, coral and dripstone, are not highlighted even when waterlogged |
 | Highlighted blocks | The list of blocks to highlight. "Trench bottom" does not have it |
 
 These settings are only in the zones listed.
@@ -273,7 +269,6 @@ These settings are only in the zones listed.
 |---|---|---|
 | Inside the trench | Falling block run threshold | How many falling blocks in a row get highlighted (2–64, default 10) |
 | Inside the trench | State-changing blocks (specific lanes only) | Blocks highlighted only in the 2nd, 5th, 8th, 11th … lane |
-| Eater area | Include trench area | When on, the eater area is the whole area, trenches included (off by default) |
 
 ### Obsidian prediction
 
@@ -298,6 +293,7 @@ Put one of these on each line of a block list:
 | `#periscan:immovable` | Every block pistons cannot push. Bedrock is not included |
 | `#periscan:connecting` | Walls, fences, glass panes, iron bars and other blocks whose shape changes as they connect to their neighbors |
 | `#periscan:redstone_reactive` | Doors, trapdoors, fence gates, copper bulbs, pistons, redstone dust/torches/lamps, dispensers, hoppers and other blocks whose state changes when they receive a redstone signal. Blocks that only send a signal, such as buttons and levers, are not included |
+| `#periscan:unblastable` | Every block no TNT explosion can break, such as obsidian, crying obsidian, ender chests, vaults, trial spawners, reinforced deepslate, anvils and end portal frames. Bedrock is not included. The water of a waterlogged block is not counted: that is what "Include waterlogged blocks" is for |
 
 The lists suggest block IDs and tags as you type. The world's tags are only suggested when you open the settings while in a world. You can still type anything.
 

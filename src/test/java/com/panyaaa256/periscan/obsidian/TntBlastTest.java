@@ -3,6 +3,8 @@ package com.panyaaa256.periscan.obsidian;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TntBlastTest {
 	// The eater the prediction was worked out for primes its TNT 75 blocks above the plane.
@@ -24,6 +26,15 @@ class TntBlastTest {
 		assertEquals(4, TntBlast.deepestLayer(HEIGHT, 0.5F)); // dirt, sand
 		assertEquals(4, TntBlast.deepestLayer(HEIGHT, 0.0F));
 		assertEquals(-1, TntBlast.deepestLayer(HEIGHT, 1200.0F)); // obsidian
+	}
+
+	@Test
+	void someResistanceIsTooMuchForAnyBlast() {
+		assertTrue(TntBlast.canEverBreak(10.0F)); // creaking heart, the strongest vanilla block TNT breaks
+		assertTrue(TntBlast.canEverBreak(17.0F));
+		assertFalse(TntBlast.canEverBreak(17.1F));
+		assertFalse(TntBlast.canEverBreak(50.0F)); // vault, trial spawner
+		assertFalse(TntBlast.canEverBreak(1200.0F)); // obsidian
 	}
 
 	@Test

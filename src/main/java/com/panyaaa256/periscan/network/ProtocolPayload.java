@@ -20,7 +20,7 @@ public record ProtocolPayload(int version) implements CustomPacketPayload {
 	 * Version of the play payloads. Raise it in a release whenever a payload is
 	 * written another way, or one either side relies on is added or removed.
 	 */
-	public static final int VERSION = 1;
+	public static final int VERSION = 2;
 
 	public static final Type<ProtocolPayload> TYPE = new Type<>(PeriScan.id("protocol"));
 

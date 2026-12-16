@@ -23,8 +23,7 @@ import java.util.List;
  * @param obsidianRisk whether the scan asks for the obsidian prediction
  *                     (server scans only; the server has its settings)
  */
-public record ScanSettings(Trenches trenches, int scanMaxY, int scanMinY, BlockZone eater,
-		boolean waterloggedExcludePushDestroy, List<String> waterloggedBlacklist, boolean obsidianRisk) {
+public record ScanSettings(Trenches trenches, int scanMaxY, int scanMinY, BlockZone eater, boolean obsidianRisk) {
 
 	private static final StreamCodec<ByteBuf, List<String>> ENTRIES = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list());
 
@@ -55,10 +54,9 @@ public record ScanSettings(Trenches trenches, int scanMaxY, int scanMinY, BlockZ
 	 * @param bottom           whether the bottom trench zone is scanned
 	 * @param fenceBlocks      trench inner entries only highlighted in the fence lanes
 	 * @param fallingRunLength how many falling blocks in a row the trench inner zone highlights
-	 * @param inEaterArea      whether the eater zone covers the trenches too
 	 */
 	public record Trenches(int northSouthWidth, int eastWestWidth, BlockZone outer, BlockZone inner,
-			boolean bottom, List<String> fenceBlocks, int fallingRunLength, boolean inEaterArea) {
+			boolean bottom, List<String> fenceBlocks, int fallingRunLength) {
 	}
 
 	/**
@@ -67,16 +65,13 @@ public record ScanSettings(Trenches trenches, int scanMaxY, int scanMinY, BlockZ
 	 * a shared scan finds before each player's settings cut it (see
 	 * SharedScan). It is never sent, as a scan request has trenches.
 	 */
-	public static ScanSettings eaterOnly(BlockZone eater, boolean waterloggedExcludePushDestroy,
-			List<String> waterloggedBlacklist) {
-		return new ScanSettings(null, Integer.MAX_VALUE, Integer.MIN_VALUE, eater, waterloggedExcludePushDestroy,
-				waterloggedBlacklist, false);
+	public static ScanSettings eaterOnly(BlockZone eater) {
+		return new ScanSettings(null, Integer.MAX_VALUE, Integer.MIN_VALUE, eater, false);
 	}
 
 	/** These settings with the eater zone replaced. */
 	public ScanSettings withEater(BlockZone eater) {
-		return new ScanSettings(trenches, scanMaxY, scanMinY, eater, waterloggedExcludePushDestroy,
-				waterloggedBlacklist, obsidianRisk);
+		return new ScanSettings(trenches, scanMaxY, scanMinY, eater, obsidianRisk);
 	}
 
 	/** How many falling blocks in a row the trench inner zone highlights; 0 without trenches. */
@@ -84,8 +79,8 @@ public record ScanSettings(Trenches trenches, int scanMaxY, int scanMinY, BlockZ
 		return trenches == null ? 0 : trenches.fallingRunLength();
 	}
 
-	// The fields are in the order PeriScan has always sent them, so older
-	// servers and clients read them: the trenches' are not grouped.
+	// The fields are in the order PeriScan has always sent them: the trenches'
+	// are not grouped.
 	private void write(FriendlyByteBuf buf) {
 		if (trenches == null) {
 			throw new IllegalStateException("A scan without trenches is not sent");
@@ -100,9 +95,6 @@ public record ScanSettings(Trenches trenches, int scanMaxY, int scanMinY, BlockZ
 		eater.write(buf);
 		ENTRIES.encode(buf, trenches.fenceBlocks());
 		buf.writeVarInt(trenches.fallingRunLength());
-		buf.writeBoolean(trenches.inEaterArea());
-		buf.writeBoolean(waterloggedExcludePushDestroy);
-		ENTRIES.encode(buf, waterloggedBlacklist);
 		buf.writeBoolean(obsidianRisk);
 	}
 
@@ -117,10 +109,8 @@ public record ScanSettings(Trenches trenches, int scanMaxY, int scanMinY, BlockZ
 		BlockZone eater = BlockZone.read(buf);
 		List<String> fenceBlocks = readEntries(buf);
 		int fallingRunLength = buf.readVarInt();
-		boolean inEaterArea = buf.readBoolean();
 		return new ScanSettings(new Trenches(northSouthWidth, eastWestWidth, outer, inner, bottom, fenceBlocks,
-				fallingRunLength, inEaterArea), scanMaxY, scanMinY, eater, buf.readBoolean(), readEntries(buf),
-				buf.readBoolean());
+				fallingRunLength), scanMaxY, scanMinY, eater, buf.readBoolean());
 	}
 
 	// Copied, like PeriScanConfig.scanSettings() does, so the lists cannot change.

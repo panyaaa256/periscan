@@ -1,5 +1,6 @@
 package com.panyaaa256.periscan.zone;
 
+import com.panyaaa256.periscan.obsidian.TntBlast;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -58,9 +59,11 @@ public final class ZoneMatcher {
 	public static final String CONNECTING_ENTRY = "#periscan:connecting";
 	// Blocks whose state reacts to redstone signals (bulbs, pistons, trapdoors, ...).
 	public static final String REDSTONE_REACTIVE_ENTRY = "#periscan:redstone_reactive";
+	// Blocks no TNT blast can break (obsidian, ender chests, vaults, ...).
+	public static final String UNBLASTABLE_ENTRY = "#periscan:unblastable";
 	/** All pseudo-tag entries, for suggestions. */
 	public static final List<String> PSEUDO_TAG_ENTRIES =
-			List.of(IMMOVABLE_ENTRY, CONNECTING_ENTRY, REDSTONE_REACTIVE_ENTRY);
+			List.of(IMMOVABLE_ENTRY, CONNECTING_ENTRY, REDSTONE_REACTIVE_ENTRY, UNBLASTABLE_ENTRY);
 
 	/** The entries of {@code entries} that are neither a block id, a tag nor a pseudo-tag. */
 	public static List<String> invalidEntries(List<String> entries) {
@@ -77,6 +80,7 @@ public final class ZoneMatcher {
 		private boolean immovable;
 		private boolean connecting;
 		private boolean redstoneReactive;
+		private boolean unblastable;
 
 		static BlockSet compile(List<String> entries, List<String> invalidEntries) {
 			BlockSet set = new BlockSet();
@@ -91,6 +95,8 @@ public final class ZoneMatcher {
 					set.connecting = true;
 				} else if (entry.equals(REDSTONE_REACTIVE_ENTRY)) {
 					set.redstoneReactive = true;
+				} else if (entry.equals(UNBLASTABLE_ENTRY)) {
+					set.unblastable = true;
 				} else if (entry.startsWith("#")) {
 					Identifier id = Identifier.tryParse(entry.substring(1));
 					if (id == null) {
@@ -126,6 +132,9 @@ public final class ZoneMatcher {
 				return true;
 			}
 			if (redstoneReactive && isRedstoneReactive(state)) {
+				return true;
+			}
+			if (unblastable && isUnblastable(state)) {
 				return true;
 			}
 			if (blocks.contains(state.getBlock())) {
@@ -176,6 +185,23 @@ public final class ZoneMatcher {
 		}
 
 		/**
+		 * No TNT blast can break the block, wherever it explodes: its explosion
+		 * resistance takes all the strength of the strongest ray (see
+		 * TntBlast.canEverBreak). In vanilla that is a resistance of 50 or more
+		 * (vaults and trial spawners; obsidian, ender chests, anvils, ...), while
+		 * every block TNT can break has 10 or less. Only the block's own
+		 * resistance counts: the water of a waterlogged block, which also stops
+		 * the blast, is the waterlogged toggle's. Bedrock is exempt as terrain,
+		 * as for {@link #isImmovable}, and liquids are left out like everywhere.
+		 */
+		private static boolean isUnblastable(BlockState state) {
+			if (state.is(Blocks.BEDROCK) || state.getBlock() instanceof LiquidBlock) {
+				return false;
+			}
+			return !TntBlast.canEverBreak(state.getBlock().getExplosionResistance());
+		}
+
+		/**
 		 * The block's shape connects to horizontal neighbors, so placing a block
 		 * next to it changes its state: fences, glass panes and iron bars
 		 * (CrossCollisionBlock) and walls.
@@ -218,64 +244,28 @@ public final class ZoneMatcher {
 		}
 	}
 
-	/**
-	 * Shared (all zones) exclusions for the waterlogged check: blocks that are
-	 * destroyed when pushed by a piston (automatic, e.g. leaves / coral / pointed
-	 * dripstone) and a manual blacklist. Only waterlogged blocks themselves are
-	 * highlighted; plain water sources are not.
-	 */
-	public static final class WaterloggedExclusions {
-		private final BlockSet blacklist;
-		private final boolean excludePushDestroy;
-
-		private WaterloggedExclusions(BlockSet blacklist, boolean excludePushDestroy) {
-			this.blacklist = blacklist;
-			this.excludePushDestroy = excludePushDestroy;
-		}
-
-		public static WaterloggedExclusions compile(List<String> blacklist, boolean excludePushDestroy, List<String> invalidEntries) {
-			return new WaterloggedExclusions(BlockSet.compile(blacklist, invalidEntries), excludePushDestroy);
-		}
-
-		/** Adds the tags of the blacklist, each with the config entry it came from. */
-		public void collectTags(Map<TagKey<Block>, String> out) {
-			blacklist.collectTags(out);
-		}
-
-		boolean excludes(BlockState state) {
-			if (excludePushDestroy && state.getPistonPushReaction() == PushReaction.POPPED) {
-				return true;
-			}
-			return blacklist.matches(state);
-		}
-	}
-
 	private final BlockSet main;
 	private final BlockSet laneRestricted; // nullable
 	private final LanePredicate lanePredicate;
 	private final boolean includeWaterlogged;
-	private final WaterloggedExclusions waterloggedExclusions;
 	private final boolean everythingButLiquids;
 
 	private ZoneMatcher(BlockSet main, BlockSet laneRestricted, LanePredicate lanePredicate,
-			boolean includeWaterlogged, WaterloggedExclusions waterloggedExclusions) {
-		this(main, laneRestricted, lanePredicate, includeWaterlogged, waterloggedExclusions, false);
+			boolean includeWaterlogged) {
+		this(main, laneRestricted, lanePredicate, includeWaterlogged, false);
 	}
 
 	private ZoneMatcher(BlockSet main, BlockSet laneRestricted, LanePredicate lanePredicate,
-			boolean includeWaterlogged, WaterloggedExclusions waterloggedExclusions, boolean everythingButLiquids) {
+			boolean includeWaterlogged, boolean everythingButLiquids) {
 		this.main = main;
 		this.laneRestricted = laneRestricted;
 		this.lanePredicate = lanePredicate;
 		this.includeWaterlogged = includeWaterlogged;
-		this.waterloggedExclusions = waterloggedExclusions;
 		this.everythingButLiquids = everythingButLiquids;
 	}
 
-	public static ZoneMatcher compile(List<String> entries, boolean includeWaterlogged,
-			WaterloggedExclusions waterloggedExclusions, List<String> invalidEntries) {
-		return new ZoneMatcher(BlockSet.compile(entries, invalidEntries), null, null,
-				includeWaterlogged, waterloggedExclusions);
+	public static ZoneMatcher compile(List<String> entries, boolean includeWaterlogged, List<String> invalidEntries) {
+		return new ZoneMatcher(BlockSet.compile(entries, invalidEntries), null, null, includeWaterlogged);
 	}
 
 	/**
@@ -283,15 +273,14 @@ public final class ZoneMatcher {
 	 * {@code lanePredicate} is true (walls/fences in the trench body).
 	 */
 	public static ZoneMatcher compile(List<String> entries, List<String> laneEntries, LanePredicate lanePredicate,
-			boolean includeWaterlogged, WaterloggedExclusions waterloggedExclusions, List<String> invalidEntries) {
+			boolean includeWaterlogged, List<String> invalidEntries) {
 		return new ZoneMatcher(BlockSet.compile(entries, invalidEntries),
-				BlockSet.compile(laneEntries, invalidEntries), lanePredicate,
-				includeWaterlogged, waterloggedExclusions);
+				BlockSet.compile(laneEntries, invalidEntries), lanePredicate, includeWaterlogged);
 	}
 
 	/** Matcher that highlights every block except air and liquids (trench bottom). */
 	public static ZoneMatcher everythingButLiquids() {
-		return new ZoneMatcher(new BlockSet(), null, null, false, null, true);
+		return new ZoneMatcher(new BlockSet(), null, null, false, true);
 	}
 
 	/**
@@ -316,12 +305,17 @@ public final class ZoneMatcher {
 		if (laneRestricted != null && lanePredicate.test(x, z) && laneRestricted.matches(state)) {
 			return true;
 		}
-		if (includeWaterlogged
-				&& state.hasProperty(BlockStateProperties.WATERLOGGED)
+		return includeWaterlogged && isHighlightedWaterlogged(state);
+	}
+
+	/**
+	 * A waterlogged block the waterlogged toggle highlights: every one but
+	 * those a piston push destroys (leaves, coral, pointed dripstone, ...).
+	 * Plain water sources are not waterlogged blocks.
+	 */
+	private static boolean isHighlightedWaterlogged(BlockState state) {
+		return state.hasProperty(BlockStateProperties.WATERLOGGED)
 				&& state.getValue(BlockStateProperties.WATERLOGGED)
-				&& !waterloggedExclusions.excludes(state)) {
-			return true;
-		}
-		return false;
+				&& state.getPistonPushReaction() != PushReaction.POPPED;
 	}
 }

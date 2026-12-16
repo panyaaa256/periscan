@@ -102,9 +102,8 @@ public class PeriScanConfig {
 	public ScanSettings scanSettings() {
 		ScanSettings.Trenches trenches = new ScanSettings.Trenches(northSouthWidth, eastWestWidth,
 				blockZone(trenchOuter), blockZone(trenchInner), bottomTrench.enabled,
-				List.copyOf(trenchInner.fenceBlocks), trenchInner.fallingRunLength, eater.includeTrench);
-		return new ScanSettings(trenches, scanMaxY, scanMinY, blockZone(eater),
-				waterloggedExcludePushDestroy, List.copyOf(waterloggedBlacklist), obsidianRisk.enabled);
+				List.copyOf(trenchInner.fenceBlocks), trenchInner.fallingRunLength);
+		return new ScanSettings(trenches, scanMaxY, scanMinY, blockZone(eater), obsidianRisk.enabled);
 	}
 
 	private static ScanSettings.BlockZone blockZone(BlockZoneSettings settings) {
@@ -163,6 +162,8 @@ public class PeriScanConfig {
 	public static class BlockZoneSettings extends ZoneSettings {
 		// Entries are block ids ("minecraft:obsidian") or block tags ("#minecraft:walls").
 		public List<String> blocks = new ArrayList<>();
+		// Also highlight waterlogged blocks, but those a piston push destroys
+		// (leaves, coral, pointed dripstone, ...). Plain water sources never are.
 		public boolean waterlogged = false;
 
 		BlockZoneSettings() {
@@ -195,11 +196,8 @@ public class PeriScanConfig {
 		}
 	}
 
+	/** The eater zone: the interior of the region, with the trench strips removed. */
 	public static final class EaterSettings extends BlockZoneSettings {
-		// true: the eater zone covers the whole specified region including the trenches;
-		// false: only the interior with the trench strips removed.
-		public boolean includeTrench = false;
-
 		EaterSettings() {
 			super(ZoneDefaults.EATER_BLOCKS, ZoneDefaults.EATER_WATERLOGGED);
 		}
@@ -240,14 +238,6 @@ public class PeriScanConfig {
 	@SerialEntry
 	public ObsidianRiskSettings obsidianRisk = new ObsidianRiskSettings();
 
-	// Waterlogged-check exclusions, shared by all zones. Only waterlogged blocks are
-	// highlighted (plain water sources never are). Blocks destroyed by a piston push
-	// (leaves, coral, pointed dripstone, ...) can be excluded automatically.
-	@SerialEntry
-	public boolean waterloggedExcludePushDestroy = ZoneDefaults.WATERLOGGED_EXCLUDE_PUSH_DESTROY;
-	@SerialEntry
-	public List<String> waterloggedBlacklist = new ArrayList<>();
-
 	/**
 	 * Brings values edited by hand back into what the settings screen allows:
 	 * numbers are clamped to its ranges, missing values get their defaults and
@@ -262,7 +252,6 @@ public class PeriScanConfig {
 		scanMaxY = fix.clamp(scanMaxY, MIN_SCAN_Y, MAX_SCAN_Y);
 		scanMinY = fix.clamp(scanMinY, MIN_SCAN_Y, MAX_SCAN_Y);
 		pendingChunkColor = fix.orDefault(pendingChunkColor, defaults.pendingChunkColor);
-		waterloggedBlacklist = fix.entries(waterloggedBlacklist, defaults.waterloggedBlacklist);
 
 		trenchOuter = fix.orDefault(trenchOuter, defaults.trenchOuter);
 		trenchInner = fix.orDefault(trenchInner, defaults.trenchInner);

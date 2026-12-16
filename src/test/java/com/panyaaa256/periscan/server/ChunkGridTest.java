@@ -71,4 +71,18 @@ class ChunkGridTest {
 		assertFalse(grid.removeFlag(ChunkPosCompat.chunkKey(5, 5), 4), "outside, no flag is set");
 		assertThrows(IllegalArgumentException.class, () -> grid.addFlag(ChunkPosCompat.chunkKey(5, 5), 4));
 	}
+
+	@Test
+	void aFlagIsRemovedEverywhereAndTheOthersStay() {
+		ChunkGrid grid = new ChunkGrid(-1, -1, 1, 1);
+		grid.set(ChunkPosCompat.chunkKey(-1, -1), 3);
+		grid.set(ChunkPosCompat.chunkKey(0, 1), 2);
+		grid.set(ChunkPosCompat.chunkKey(1, 0), 5);
+
+		grid.removeFlagEverywhere(2);
+
+		assertEquals(1, grid.get(-1, -1));
+		assertEquals(0, grid.get(0, 1));
+		assertEquals(5, grid.get(1, 0));
+	}
 }

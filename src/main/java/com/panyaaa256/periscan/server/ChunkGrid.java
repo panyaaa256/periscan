@@ -85,6 +85,13 @@ final class ChunkGrid {
 		return true;
 	}
 
+	/** Clears the flag of every chunk. */
+	void removeFlagEverywhere(int flag) {
+		for (int i = 0; i < bits.length; i++) {
+			bits[i] &= (byte) ~flag;
+		}
+	}
+
 	/** Calls the action with the key (a ChunkPos long) of each chunk whose bits are the value. */
 	void forEach(int value, LongConsumer action) {
 		for (int i = 0; i < bits.length; i++) {

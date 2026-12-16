@@ -52,7 +52,10 @@ import java.util.function.LongFunction;
  * the session scans the zones of the trenches itself and takes the eater zone
  * and the obsidian prediction from the shared scan, cut to the player's eater
  * area and scanned height. The chunks only the eater zone covers are then
- * not read at all, and a chunk is sent once the shared scan has it.
+ * not read at all, and a chunk is sent once the shared scan has it. Once
+ * every chunk was sent, the player's settings can change without a new scan
+ * when the trenches and the scanned height stay (see change): the session
+ * goes on, and only the eater zone and the prediction are cut again and sent.
  */
 final class ServerScanSession implements ScanWork {
 	// Chunks read at once, so a large region does not flood the chunk loading
@@ -91,30 +94,34 @@ final class ServerScanSession implements ScanWork {
 	private static final int ASKED_AGAIN = 4;
 
 	private final UUID player;
-	private final int scanId;
+	// The scan request the session answers, as numbered by the client; the last
+	// change of settings, if any (see change).
+	private int scanId;
 	private final ResourceKey<Level> dimension;
 	// The zones as the player's settings have them: which chunks the player
 	// gets, and which columns' changes matter.
-	private final ZoneLayout layout;
+	private ZoneLayout layout;
 	// What the session scans itself: every zone, or every zone but the
-	// eater's when it takes that from the shared scan.
+	// eater's when it takes that from the shared scan. A change of settings
+	// keeps it (see canChangeTo).
 	private final ZoneScanner scanner;
 	// The shared scan the eater zone and the prediction come from, or null.
 	private final SharedScan shared;
 	// Whether the player's settings have the eater zone on.
-	private final boolean eaterShown;
+	private boolean eaterShown;
 	// Whether the scan asks for the obsidian prediction where there is one (see asksForObsidianPrediction).
-	private final boolean asksRisk;
-	// Chunks (ChunkPos longs) of the region that have not had their turn yet.
-	private final ChunkQueue queue;
+	private boolean asksRisk;
+	// Chunks (ChunkPos longs) of the region that have not had their turn yet:
+	// after a change of settings, those of the eater zone.
+	private ChunkQueue queue;
 	// The chunks of the region that were not FULL at their turn, being read.
 	private final ChunkReader reads = new ChunkReader();
-	private final LongArrayList ungenerated = new LongArrayList();
-	private final LongArrayList unreadable = new LongArrayList();
-	// What the session knows of each chunk (see SENT), and how many are sent and waiting.
+	private final LongOpenHashSet ungenerated = new LongOpenHashSet();
+	private final LongOpenHashSet unreadable = new LongOpenHashSet();
+	// What the session knows of each chunk (see SENT), and how many are waiting.
 	private final ChunkGrid chunks;
-	private int sentCount;
-	// The highlights in the chunk results of this tick (see HIGHLIGHTS_PER_TICK).
+	// The chunk results and the highlights in them of this tick (see CHUNKS_PER_TICK).
+	private int chunksThisTick;
 	private int highlightsThisTick;
 	// Chunk results not sent yet, to go together in one ChunkResultsPayload (see
 	// flushResults): the chunks without highlights (ChunkPos longs), those with
@@ -123,7 +130,12 @@ final class ServerScanSession implements ScanWork {
 	private final List<ChunkResultsPayload.ChunkHighlights> results = new ArrayList<>();
 	private int pendingHighlights;
 	private int waitingCount;
+	// Whether the player has been told that every chunk of the scan request
+	// (scanId) has had its turn.
 	private boolean finished;
+	// Whether every chunk of the region has had its turn once: the zones the
+	// session scans itself are sent, and stay so through a change of settings.
+	private boolean scanned;
 	// Positions (BlockPos longs) whose block changed this tick, in the region's zone columns
 	// or, with the obsidian prediction, its eater area (see onBlockChanged).
 	private final LongOpenHashSet changedBlocks = new LongOpenHashSet();
@@ -168,7 +180,11 @@ final class ServerScanSession implements ScanWork {
 		this.riskSettings = shared == null && asksRisk && configured instanceof ObsidianPredictionConfig.On on
 				? on : null;
 		this.queue = new ChunkQueue(layout);
-		this.chunks = ChunkGrid.covering(layout.scanBounds());
+		// Every zone of the area, whatever the settings: the "outside the trench"
+		// lines reach one block past the region.
+		ZoneLayout.Rect region = layout.region();
+		this.chunks = ChunkGrid.covering(new ZoneLayout.Rect(region.minX() - 1, region.minZ() - 1,
+				region.maxX() + 1, region.maxZ() + 1));
 	}
 
 	/**
@@ -191,6 +207,69 @@ final class ServerScanSession implements ScanWork {
 	/** Whether the player gets the obsidian prediction: the scan asks for it, and the server works it out. */
 	private boolean predicts() {
 		return shared != null ? asksRisk && shared.risk() != null : riskSettings != null;
+	}
+
+	/** Whether the player's settings have the eater zone on. */
+	boolean eaterShown() {
+		return eaterShown;
+	}
+
+	/**
+	 * Whether the session can go on with the request's settings (see change):
+	 * it takes the eater zone and the prediction from the shared scan the
+	 * server has for the area now, every chunk has had its turn, and the
+	 * request is of the same area, trenches and scanned height. Only the eater
+	 * zone and the prediction may differ.
+	 *
+	 * @param current the shared scan of the request's area, or null
+	 */
+	boolean canChangeTo(ScanStartPayload request, SharedScan current) {
+		return shared != null && shared == current && scanned && request.dimension() == dimension
+				&& request.settings().scansTrenchesLike(scanner.settings())
+				&& ZoneLayout.of(request.cornerA(), request.cornerB(), ZoneLayout.Settings.from(request.settings()))
+						.region().equals(layout.region());
+	}
+
+	/**
+	 * Goes on with the request's settings, for which {@link #canChangeTo}
+	 * holds, and its number. The zones the session scans itself, and their
+	 * runs, are not sent again: the player keeps them. Every chunk of the eater
+	 * zone has its turn again, to be cut from the shared scan, and the
+	 * prediction of every chunk is sent again; ScanFinishedPayload follows.
+	 */
+	void change(ScanStartPayload request) {
+		ScanSettings settings = request.settings();
+		this.scanId = request.scanId();
+		this.eaterShown = settings.eater().enabled();
+		this.asksRisk = asksForObsidianPrediction(request);
+		ZoneLayout.Settings layoutSettings = ZoneLayout.Settings.from(settings);
+		this.layout = ZoneLayout.of(request.cornerA(), request.cornerB(), layoutSettings);
+		// Empty while the eater zone is off.
+		this.queue = new ChunkQueue(ZoneLayout.of(request.cornerA(), request.cornerB(), layoutSettings.eaterOnly()));
+		finished = false;
+		// The chunks a change before this one had yet to cut are in the queue again.
+		chunks.removeFlagEverywhere(WAITING);
+		waitingCount = 0;
+		// Chunks that are no longer the player's, and those cut again, are listed anew.
+		ungenerated.removeIf(key -> !layout.intersectsChunk(ChunkPos.getX(key), ChunkPos.getZ(key)) || cutAgain(key));
+		unreadable.removeIf(key -> !layout.intersectsChunk(ChunkPos.getX(key), ChunkPos.getZ(key)) || cutAgain(key));
+		sharedRiskChanged.clear();
+		if (asksRisk && shared.risk() != null) {
+			sharedRiskChanged.addAll(shared.risk().highlights().chunkKeys());
+		}
+	}
+
+	/**
+	 * Whether a change of settings gives the chunk (a ChunkPos long) its turn
+	 * again: the player gets the shared scan's eater zone in it, and the
+	 * session does not scan it or has sent the zones it scans there. The
+	 * chunks whose zones the session could not scan stay as they were.
+	 */
+	private boolean cutAgain(long chunkKey) {
+		int chunkX = ChunkPos.getX(chunkKey);
+		int chunkZ = ChunkPos.getZ(chunkKey);
+		return needsShared(chunkX, chunkZ)
+				&& ((chunks.get(chunkKey) & SENT) != 0 || !scanner.layout().intersectsChunk(chunkX, chunkZ));
 	}
 
 	/**
@@ -337,7 +416,7 @@ final class ServerScanSession implements ScanWork {
 		if (target == null || level == null) {
 			return 0;
 		}
-		int sentBefore = sentCount;
+		chunksThisTick = 0;
 		highlightsThisTick = 0;
 		int minY = scanner.minY(level);
 		int maxY = scanner.maxY(level);
@@ -353,25 +432,36 @@ final class ServerScanSession implements ScanWork {
 
 		// The chunks the shared scan has had since their turn are back in the
 		// queue, before the others (see sharedChunkDone).
-		while (!queue.isEmpty() && System.nanoTime() < deadline && sentCount - sentBefore < CHUNKS_PER_TICK
+		while (!queue.isEmpty() && System.nanoTime() < deadline && chunksThisTick < CHUNKS_PER_TICK
 				&& highlightsThisTick < HIGHLIGHTS_PER_TICK) {
 			long key = queue.first();
 			int chunkX = ChunkPos.getX(key);
 			int chunkZ = ChunkPos.getZ(key);
 			if (shared != null && needsShared(chunkX, chunkZ)) {
+				// After a change of settings (see change), the chunks whose zones the
+				// session could not scan stay listed as they were.
+				if (scanned && !cutAgain(key)) {
+					queue.dequeue();
+					continue;
+				}
 				SharedScan.ChunkState state = shared.state(key);
 				if (state == SharedScan.ChunkState.PENDING) {
 					queue.dequeue();
 					waitForShared(key);
 					continue;
 				}
-				// Only the eater zone covers it: nothing to read.
-				if (!scanner.layout().intersectsChunk(chunkX, chunkZ)) {
+				// Only the eater zone covers it, or the player has the other zones of
+				// it from before the settings changed: nothing to read.
+				boolean scansItself = scanner.layout().intersectsChunk(chunkX, chunkZ);
+				if (scanned || !scansItself) {
 					queue.dequeue();
-					switch (state) {
-						case SCANNED -> addResult(target, chunkX, chunkZ, new long[Zone.VALUES.length][], minY, maxY);
-						case UNGENERATED -> ungenerated.add(key);
-						default -> unreadable.add(key);
+					if (state == SharedScan.ChunkState.SCANNED) {
+						addResult(target, chunkX, chunkZ, new long[Zone.VALUES.length][], minY, maxY);
+					} else if (scansItself) {
+						// The session found it generated (see sharedHas).
+						askSharedAgain(key, state);
+					} else {
+						(state == SharedScan.ChunkState.UNGENERATED ? ungenerated : unreadable).add(key);
 					}
 					continue;
 				}
@@ -393,22 +483,23 @@ final class ServerScanSession implements ScanWork {
 
 		if (!finished && queue.isEmpty() && reads.isEmpty() && waitingCount == 0) {
 			finished = true;
+			scanned = true;
 			ServerPlayNetworking.send(target, new ScanFinishedPayload(scanId,
 					ungenerated.toLongArray(), unreadable.toLongArray(), predicts()));
 		}
 
 		// A run spans the whole region, so its line is only worked out once the
 		// scan is done: recomputing it each time a chunk along it was scanned
-		// would redo the same lines over and over.
-		if (finished && fallingRuns.hasDirtyLines()) {
+		// would redo the same lines over and over. A change of settings keeps them.
+		if (scanned && fallingRuns.hasDirtyLines()) {
 			fallingRuns.flush(runBlocks, scanner.layout().region(), fallingRunLength, deadline);
 			sendFallingRuns(target);
 		}
 		// Like the runs, the prediction waits for the scan: it reads the same chunks again.
-		if (finished && obsidianRisk(level) != null && risk.step(server, level, deadline)) {
+		if (scanned && obsidianRisk(level) != null && risk.step(server, level, deadline)) {
 			sendObsidianRisk(target, risk.highlights());
 		}
-		return sentCount - sentBefore;
+		return chunksThisTick;
 	}
 
 	/** Whether the player gets the shared scan's eater zone in the chunk. */
@@ -576,16 +667,24 @@ final class ServerScanSession implements ScanWork {
 				return true;
 			}
 			case PENDING -> waitForShared(key);
-			default -> {
-				if (chunks.addFlag(key, ASKED_AGAIN)) {
-					shared.readAgain(key);
-					waitForShared(key);
-				} else {
-					(state == SharedScan.ChunkState.UNGENERATED ? ungenerated : unreadable).add(key);
-				}
-			}
+			default -> askSharedAgain(key, state);
 		}
 		return false;
+	}
+
+	/**
+	 * The shared scan found the chunk (a ChunkPos long) ungenerated or
+	 * unreadable, and the session found it generated: the shared scan is asked
+	 * to read it again, once, and the chunk waits for it. When it still
+	 * cannot, the chunk is listed as the shared scan has it.
+	 */
+	private void askSharedAgain(long key, SharedScan.ChunkState state) {
+		if (chunks.addFlag(key, ASKED_AGAIN)) {
+			shared.readAgain(key);
+			waitForShared(key);
+		} else {
+			(state == SharedScan.ChunkState.UNGENERATED ? ungenerated : unreadable).add(key);
+		}
 	}
 
 	/**
@@ -612,9 +711,8 @@ final class ServerScanSession implements ScanWork {
 			highlightsThisTick += highlights;
 			pendingHighlights += highlights;
 		}
-		if (chunks.addFlag(key, SENT)) {
-			sentCount++;
-		}
+		chunks.addFlag(key, SENT);
+		chunksThisTick++;
 		if (pendingHighlights >= HIGHLIGHTS_PER_PAYLOAD) {
 			flushResults(target);
 		}

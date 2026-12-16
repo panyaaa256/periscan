@@ -3,6 +3,8 @@ package com.panyaaa256.periscan.server;
 import com.panyaaa256.periscan.PeriScan;
 import com.panyaaa256.periscan.compat.ChunkPosCompat;
 import com.panyaaa256.periscan.network.ObsidianRiskErrorPayload;
+import com.panyaaa256.periscan.network.ScanChangePayload;
+import com.panyaaa256.periscan.network.ScanChangedPayload;
 import com.panyaaa256.periscan.network.ScanStartPayload;
 import com.panyaaa256.periscan.network.ScanStopPayload;
 import com.panyaaa256.periscan.server.profile.ServerProfileStore;
@@ -12,10 +14,12 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 
 import java.util.ArrayList;
@@ -31,7 +35,8 @@ import java.util.UUID;
  * player's scan ends when its player stops it, starts another one or leaves;
  * a player coming back starts it again with /peri scan reload. A player's scan
  * of exactly the area of a shared scan takes its eater zone and obsidian
- * prediction from it.
+ * prediction from it, and goes on when the player changes only what it takes
+ * from there (see change).
  */
 public final class ServerScanManager {
 	// Share of the time left until the next tick that scanning may use, shared
@@ -62,6 +67,8 @@ public final class ServerScanManager {
 		ChunkReader.register();
 		ServerPlayNetworking.registerGlobalReceiver(ScanStartPayload.TYPE,
 				(payload, context) -> start(context.server(), context.player(), payload));
+		ServerPlayNetworking.registerGlobalReceiver(ScanChangePayload.TYPE,
+				(payload, context) -> change(context.server(), context.player(), payload.scan()));
 		ServerPlayNetworking.registerGlobalReceiver(ScanStopPayload.TYPE,
 				(payload, context) -> stop(context.server(), context.player()));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> stop(server, handler.getPlayer()));
@@ -87,16 +94,7 @@ public final class ServerScanManager {
 
 	private static void start(MinecraftServer server, ServerPlayer player, ScanStartPayload request) {
 		ObsidianPredictionConfig risk = ServerConfig.obsidianPrediction();
-		if (ServerScanSession.asksForObsidianPrediction(request) && risk instanceof ObsidianPredictionConfig.Invalid invalid) {
-			// The prediction would be for some other eater's TNT, so the scan goes on
-			// without it. A client that does not know this payload tells the player
-			// that the server does not work the prediction out (see ScanFinishedPayload).
-			if (ServerPlayNetworking.canSend(player, ObsidianRiskErrorPayload.TYPE)) {
-				ServerPlayNetworking.send(player, new ObsidianRiskErrorPayload(request.scanId(), invalid.reason()));
-			}
-			PeriScan.LOGGER.debug("PeriScan: {}'s scan asks for the obsidian prediction, which is set wrong, so it goes on without it: {}",
-					player.getName().getString(), invalid.error());
-		}
+		warnOfInvalidPrediction(player, request, risk);
 		// Ended first, so the player is not told to scan again of the shared scan
 		// the old session looked at when the check below makes it again.
 		ServerScanSession replaced = SESSIONS.remove(player.getUUID());
@@ -105,27 +103,101 @@ public final class ServerScanManager {
 		}
 		// A config edited since takes effect before the scan picks its shared scan.
 		SharedScans.reconcile(server);
-		int minChunkX = Math.min(ChunkPosCompat.chunkX(request.cornerA()), ChunkPosCompat.chunkX(request.cornerB()));
-		int minChunkZ = Math.min(ChunkPosCompat.chunkZ(request.cornerA()), ChunkPosCompat.chunkZ(request.cornerB()));
-		int maxChunkX = Math.max(ChunkPosCompat.chunkX(request.cornerA()), ChunkPosCompat.chunkX(request.cornerB()));
-		int maxChunkZ = Math.max(ChunkPosCompat.chunkZ(request.cornerA()), ChunkPosCompat.chunkZ(request.cornerB()));
-		SharedScan shared = SharedScans.find(request.dimension(), minChunkX, minChunkZ, maxChunkX, maxChunkZ);
+		Area area = Area.of(request);
+		SharedScan shared = area.sharedScan();
 		ServerScanSession session = new ServerScanSession(player.getUUID(), request, risk, shared);
 		SESSIONS.put(player.getUUID(), session);
 		if (shared != null) {
 			shared.attach(session);
 			if (request.settings().eater().enabled()) {
-				player.sendSystemMessage(SharedScans.sharedMessage(shared.name()));
-				for (Component warning : shared.warnings()) {
-					player.sendSystemMessage(warning);
-				}
+				tellShared(player, shared);
 			}
 		}
-		// Scanning a server profile's area keeps the profile (see ServerProfile#expired).
-		ServerProfileStore.touchArea(request.dimension().identifier().toString(), minChunkX, minChunkZ, maxChunkX, maxChunkZ);
+		area.touch();
 		PeriScan.LOGGER.debug("PeriScan: {} started a scan of chunks {} to {} in {}{}", player.getName().getString(),
 				request.cornerA(), request.cornerB(), request.dimension(),
 				shared != null ? ", shared with server profile " + shared.name() : "");
+	}
+
+	/**
+	 * The player changed settings of their scan other than the trenches and
+	 * the scanned height (see ScanChangePayload). When the session takes the eater
+	 * zone and the prediction from the shared scan and has sent every chunk,
+	 * it goes on with the new settings and only cuts those again; otherwise the
+	 * scan starts anew. The player is told which before anything of the scan.
+	 *
+	 * <p>The shared scans are not brought in line with the server config
+	 * first, as start does: that would tell the player to scan again of the
+	 * shared scan the session takes its results from when the config changed
+	 * it, just before the scan starts anew. The check every
+	 * SHARED_SCAN_CHECK_TICKS tells them so instead.
+	 */
+	private static void change(MinecraftServer server, ServerPlayer player, ScanStartPayload request) {
+		ServerScanSession session = SESSIONS.get(player.getUUID());
+		Area area = Area.of(request);
+		SharedScan shared = area.sharedScan();
+		boolean kept = session != null && session.canChangeTo(request, shared);
+		ServerPlayNetworking.send(player, new ScanChangedPayload(request.scanId(), kept));
+		if (!kept) {
+			start(server, player, request);
+			return;
+		}
+		warnOfInvalidPrediction(player, request, ServerConfig.obsidianPrediction());
+		boolean eaterWasShown = session.eaterShown();
+		session.change(request);
+		if (request.settings().eater().enabled() && !eaterWasShown) {
+			tellShared(player, shared);
+		}
+		area.touch();
+		PeriScan.LOGGER.debug("PeriScan: {} changed the settings of their scan of server profile {}; only the eater zone is sent again",
+				player.getName().getString(), shared.name());
+	}
+
+	/**
+	 * Tells the player when the scan asks for the obsidian prediction and the
+	 * server config has it set wrong: the prediction would be for some other
+	 * eater's TNT, so the scan goes on without it. A client that does not know
+	 * the payload tells the player that the server does not work the
+	 * prediction out (see ScanFinishedPayload).
+	 */
+	private static void warnOfInvalidPrediction(ServerPlayer player, ScanStartPayload request, ObsidianPredictionConfig risk) {
+		if (ServerScanSession.asksForObsidianPrediction(request) && risk instanceof ObsidianPredictionConfig.Invalid invalid) {
+			if (ServerPlayNetworking.canSend(player, ObsidianRiskErrorPayload.TYPE)) {
+				ServerPlayNetworking.send(player, new ObsidianRiskErrorPayload(request.scanId(), invalid.reason()));
+			}
+			PeriScan.LOGGER.debug("PeriScan: {}'s scan asks for the obsidian prediction, which is set wrong, so it goes on without it: {}",
+					player.getName().getString(), invalid.error());
+		}
+	}
+
+	/** Tells the player that the eater zone of their scan comes from the shared scan, and of its config's problems. */
+	private static void tellShared(ServerPlayer player, SharedScan shared) {
+		player.sendSystemMessage(SharedScans.sharedMessage(shared.name()));
+		for (Component warning : shared.warnings()) {
+			player.sendSystemMessage(warning);
+		}
+	}
+
+	/** The chunks of a scan request's area (chunk coordinates, inclusive) in its dimension. */
+	private record Area(ResourceKey<Level> dimension, int minChunkX, int minChunkZ, int maxChunkX, int maxChunkZ) {
+
+		static Area of(ScanStartPayload request) {
+			return new Area(request.dimension(),
+					Math.min(ChunkPosCompat.chunkX(request.cornerA()), ChunkPosCompat.chunkX(request.cornerB())),
+					Math.min(ChunkPosCompat.chunkZ(request.cornerA()), ChunkPosCompat.chunkZ(request.cornerB())),
+					Math.max(ChunkPosCompat.chunkX(request.cornerA()), ChunkPosCompat.chunkX(request.cornerB())),
+					Math.max(ChunkPosCompat.chunkZ(request.cornerA()), ChunkPosCompat.chunkZ(request.cornerB())));
+		}
+
+		/** The shared scan of exactly this area, or null. */
+		SharedScan sharedScan() {
+			return SharedScans.find(dimension, minChunkX, minChunkZ, maxChunkX, maxChunkZ);
+		}
+
+		/** Keeps the server profiles of this area, as they are scanned (see ServerProfile#expired). */
+		void touch() {
+			ServerProfileStore.touchArea(dimension.identifier().toString(), minChunkX, minChunkZ, maxChunkX, maxChunkZ);
+		}
 	}
 
 	private static void stop(MinecraftServer server, ServerPlayer player) {

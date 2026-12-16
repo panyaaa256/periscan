@@ -9,6 +9,8 @@ import com.panyaaa256.periscan.network.FallingRunsPayload;
 import com.panyaaa256.periscan.network.ObsidianRiskErrorPayload;
 import com.panyaaa256.periscan.network.ObsidianRiskPayload;
 import com.panyaaa256.periscan.network.ObsidianRiskProgressPayload;
+import com.panyaaa256.periscan.network.ScanChangePayload;
+import com.panyaaa256.periscan.network.ScanChangedPayload;
 import com.panyaaa256.periscan.network.ScanFinishedPayload;
 import com.panyaaa256.periscan.network.ScanRefusedPayload;
 import com.panyaaa256.periscan.network.ScanStartPayload;
@@ -52,12 +54,20 @@ public class ScanManager {
 
 	// Ticks between the safety-net revalidations of the highlights (see onTick).
 	private static final int VALIDATE_INTERVAL_TICKS = 20;
+	private static final int ALL_ZONES = (1 << Zone.VALUES.length) - 1;
 
 	// Remote mode: the server has PeriScan and scans the region itself, whether
 	// this client has the chunks loaded or not, and sends the results.
 	private boolean remote;
-	// Number of the last scan request sent to the server; results of older ones are dropped.
+	// Number of the server's scan whose results are taken; results of older ones are dropped.
 	private int scanId;
+	// Number of the last scan request sent to the server. Above scanId while the
+	// server has yet to answer a change of settings (see change): until it does,
+	// the results of the scan before it are taken.
+	private int requestedScanId;
+	// The zones (Zone masks) the server's chunk results carry: every zone, or the
+	// eater zone alone when the server went on with a change of settings.
+	private int resultZones = ALL_ZONES;
 	private ZoneScanner scanner;
 	// The scanner's layout, kept at hand as almost every method needs it.
 	private ZoneLayout layout;
@@ -74,6 +84,9 @@ public class ScanManager {
 	private boolean obsidianRiskError;
 	// When the scan was sent to the server (System.nanoTime()), to tell how long it took.
 	private long remoteStartNanos;
+	// askedObsidianRisk and remoteStartNanos of the last change of settings, until the server answers it.
+	private boolean changeAsksObsidianRisk;
+	private long changeNanos;
 	private final LongOpenHashSet pendingChunks = new LongOpenHashSet();
 	// Positions (BlockPos longs) in the scanned zones whose block changed since the last tick.
 	private final LongOpenHashSet changedBlocks = new LongOpenHashSet();
@@ -94,6 +107,7 @@ public class ScanManager {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
 		ClientPlayNetworking.registerGlobalReceiver(ChunkResultsPayload.TYPE, (payload, context) -> onChunkResults(payload));
 		ClientPlayNetworking.registerGlobalReceiver(ScanFinishedPayload.TYPE, (payload, context) -> onScanFinished(payload));
+		ClientPlayNetworking.registerGlobalReceiver(ScanChangedPayload.TYPE, (payload, context) -> onScanChanged(payload));
 		ClientPlayNetworking.registerGlobalReceiver(ScanRefusedPayload.TYPE, (payload, context) -> onScanRefused(payload));
 		ClientPlayNetworking.registerGlobalReceiver(ObsidianRiskErrorPayload.TYPE, (payload, context) -> onObsidianRiskError(payload));
 		ClientPlayNetworking.registerGlobalReceiver(BlockUpdatesPayload.TYPE, (payload, context) -> onBlockUpdates(payload));
@@ -168,32 +182,22 @@ public class ScanManager {
 		this.cornerA = a;
 		this.cornerB = b;
 		ScanSettings settings = config.scanSettings();
-		List<String> invalidEntries = new ArrayList<>();
-		this.scanner = new ZoneScanner(dim, a, b, settings, invalidEntries);
-		this.layout = scanner.layout();
-
-		List<Component> problems = new ArrayList<>();
-		for (String entry : invalidEntries) {
-			problems.add(Component.translatable("periscan.msg.invalid_entry", entry));
-		}
-		for (String entry : unknownTags()) {
-			problems.add(Component.translatable("periscan.msg.unknown_tag", entry));
-		}
+		List<Component> problems = compile(settings);
 
 		clearScanResults();
-		for (ChunkPos chunk : layout.chunks()) {
-			pendingChunks.add(ChunkPosCompat.chunkKey(chunk));
-		}
+		addPendingChunks(layout);
 
 		// The server scans when it has PeriScan; without it, the client scans.
 		// A server of another version would not read the request (see ServerPeriScan).
 		remote = ServerPeriScan.canSend(ScanStartPayload.TYPE);
 		if (remote) {
 			// The chunks stay pending until their results arrive (onChunkResults).
-			askedObsidianRisk = settings.obsidianRisk() && ObsidianRiskTracker.appliesTo(dim);
+			askedObsidianRisk = asksObsidianRisk(settings);
 			obsidianRiskError = false;
 			remoteStartNanos = System.nanoTime();
-			ClientPlayNetworking.send(new ScanStartPayload(++scanId, dim, a, b, settings));
+			resultZones = ALL_ZONES;
+			scanId = ++requestedScanId;
+			ClientPlayNetworking.send(new ScanStartPayload(scanId, dim, a, b, settings));
 			return problems;
 		}
 
@@ -219,6 +223,34 @@ public class ScanManager {
 	}
 
 	/**
+	 * Makes the scanner of the settings, for the region and dimension of the
+	 * scan. Returns messages about config entries that could not be parsed or
+	 * name tags this world does not have.
+	 */
+	private List<Component> compile(ScanSettings settings) {
+		List<String> invalidEntries = new ArrayList<>();
+		this.scanner = new ZoneScanner(dimension, cornerA, cornerB, settings, invalidEntries);
+		this.layout = scanner.layout();
+		List<Component> problems = new ArrayList<>();
+		for (String entry : invalidEntries) {
+			problems.add(Component.translatable("periscan.msg.invalid_entry", entry));
+		}
+		for (String entry : unknownTags()) {
+			problems.add(Component.translatable("periscan.msg.unknown_tag", entry));
+		}
+		return problems;
+	}
+
+	private boolean asksObsidianRisk(ScanSettings settings) {
+		return settings.obsidianRisk() && ObsidianRiskTracker.appliesTo(dimension);
+	}
+
+	/** Marks the chunks of the layout pending, until their results arrive. */
+	private void addPendingChunks(ZoneLayout chunks) {
+		chunks.forEachChunk(pendingChunks::add);
+	}
+
+	/**
 	 * Config entries naming tags the world does not have (usually a typo, e.g.
 	 * "#minecraft:wall" for "#minecraft:walls"): such tags match nothing.
 	 */
@@ -241,6 +273,9 @@ public class ScanManager {
 	 * region, when the settings the scan depends on changed. Colors and what
 	 * is shown are read as the highlights are drawn, so changing only those
 	 * keeps the scan and what it found, the server's obsidian prediction too.
+	 * When the trenches and the scanned height stay, the server is asked to go
+	 * on with the scan (see change): it then only sends the eater zone and the
+	 * prediction again, cut from its shared scan of the area.
 	 */
 	public List<Component> rescan() {
 		if (!isActive()) {
@@ -255,10 +290,59 @@ public class ScanManager {
 			}
 			return List.of();
 		}
-		if (PeriScanConfig.get().scanSettings().equals(scanner.settings())) {
+		ScanSettings settings = PeriScanConfig.get().scanSettings();
+		if (settings.equals(scanner.settings())) {
 			return List.of();
 		}
+		if (remote && settings.scansTrenchesLike(scanner.settings()) && ServerPeriScan.canSend(ScanChangePayload.TYPE)) {
+			return change(settings);
+		}
 		return activate(dimension, cornerA, cornerB);
+	}
+
+	/**
+	 * Asks the server to go on with the settings, which differ from the scan's
+	 * in the eater zone and the obsidian prediction alone (remote mode). The
+	 * highlights stay as they are until the server answers (onScanChanged):
+	 * when it took the change, the trench zones and the falling-block runs are
+	 * kept, and the eater zone and the prediction come again; otherwise every
+	 * chunk does, as after activate.
+	 */
+	private List<Component> change(ScanSettings settings) {
+		List<Component> problems = compile(settings);
+		changeAsksObsidianRisk = asksObsidianRisk(settings);
+		changeNanos = System.nanoTime();
+		ClientPlayNetworking.send(new ScanChangePayload(
+				new ScanStartPayload(++requestedScanId, dimension, cornerA, cornerB, settings)));
+		return problems;
+	}
+
+	/**
+	 * The server's answer to a change of settings (remote mode). The results
+	 * of the scan before it were taken until now; the scan's own follow.
+	 * An answer to a change made before the last one is taken as well, so the
+	 * results numbered with it are: the server sends them before the next answer.
+	 */
+	private void onScanChanged(ScanChangedPayload changed) {
+		if (!remote || changed.scanId() <= scanId || changed.scanId() > requestedScanId) {
+			return; // a change of a scan replaced since
+		}
+		scanId = changed.scanId();
+		askedObsidianRisk = changeAsksObsidianRisk;
+		obsidianRiskError = false;
+		remoteStartNanos = changeNanos;
+		obsidianRisk.clear();
+		pendingChunks.clear();
+		if (changed.kept()) {
+			resultZones = Zone.EATER.mask();
+			highlights.get(Zone.EATER).clear();
+			addPendingChunks(ZoneLayout.of(cornerA, cornerB,
+					ZoneLayout.Settings.from(scanner.settings()).eaterOnly()));
+		} else {
+			resultZones = ALL_ZONES;
+			clearScanResults();
+			addPendingChunks(layout);
+		}
 	}
 
 	public void deactivate() {
@@ -359,16 +443,21 @@ public class ScanManager {
 			return; // results of a scan stopped or replaced since
 		}
 		// The falling-block runs of the chunks come separately (onFallingRuns).
+		// After a change of settings the server kept, the other zones are as they were.
 		for (long key : results.emptyChunks()) {
 			pendingChunks.remove(key);
 			for (Zone zone : Zone.VALUES) {
-				highlights.get(zone).removeChunk(ChunkPos.getX(key), ChunkPos.getZ(key));
+				if ((resultZones & zone.mask()) != 0) {
+					highlights.get(zone).removeChunk(ChunkPos.getX(key), ChunkPos.getZ(key));
+				}
 			}
 		}
 		for (ChunkResultsPayload.ChunkHighlights chunk : results.chunks()) {
 			pendingChunks.remove(ChunkPosCompat.chunkKey(chunk.chunkX(), chunk.chunkZ()));
 			for (Zone zone : Zone.VALUES) {
-				replaceChunk(highlights.get(zone), chunk.chunkX(), chunk.chunkZ(), chunk.positions()[zone.ordinal()]);
+				if ((resultZones & zone.mask()) != 0) {
+					replaceChunk(highlights.get(zone), chunk.chunkX(), chunk.chunkZ(), chunk.positions()[zone.ordinal()]);
+				}
 			}
 		}
 	}

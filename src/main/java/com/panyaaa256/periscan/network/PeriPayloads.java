@@ -33,6 +33,9 @@ public final class PeriPayloads {
 		PayloadTypeRegistry.clientboundConfiguration().register(ProtocolPayload.TYPE, ProtocolPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().registerLarge(ScanStartPayload.TYPE, ScanStartPayload.CODEC, MAX_SCAN_START_SIZE);
 		PayloadTypeRegistry.serverboundPlay().register(ScanStopPayload.TYPE, ScanStopPayload.CODEC);
+		// The same as a scan request.
+		PayloadTypeRegistry.serverboundPlay().registerLarge(ScanChangePayload.TYPE, ScanChangePayload.CODEC, MAX_SCAN_START_SIZE);
+		PayloadTypeRegistry.clientboundPlay().register(ScanChangedPayload.TYPE, ScanChangedPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().registerLarge(ChunkResultsPayload.TYPE, ChunkResultsPayload.CODEC, MAX_CHUNK_RESULTS_SIZE);
 		// Lists chunks by the thousand when a large region is mostly ungenerated.
 		PayloadTypeRegistry.clientboundPlay().registerLarge(ScanFinishedPayload.TYPE, ScanFinishedPayload.CODEC, MAX_SCAN_FINISHED_SIZE);

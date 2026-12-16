@@ -6,6 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The config values a scan depends on. The client builds it from its config
@@ -72,6 +73,17 @@ public record ScanSettings(Trenches trenches, int scanMaxY, int scanMinY, BlockZ
 	/** These settings with the eater zone replaced. */
 	public ScanSettings withEater(BlockZone eater) {
 		return new ScanSettings(trenches, scanMaxY, scanMinY, eater, obsidianRisk);
+	}
+
+	/**
+	 * Whether a scan with these settings finds the same as one with the other
+	 * in the trench zones and their falling-block runs: the same trenches and
+	 * the same scanned height. The eater zone and the obsidian prediction may
+	 * differ.
+	 */
+	public boolean scansTrenchesLike(ScanSettings other) {
+		return Objects.equals(trenches, other.trenches) && scanMaxY == other.scanMaxY
+				&& scanMinY == other.scanMinY;
 	}
 
 	/** How many falling blocks in a row the trench inner zone highlights; 0 without trenches. */

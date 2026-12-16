@@ -94,6 +94,8 @@ final class ServerScanSession implements ScanWork {
 	private final LongArrayList unreadable = new LongArrayList();
 	// Chunks that had their turn before the shared scan had them, waiting for it.
 	private final LongOpenHashSet waiting = new LongOpenHashSet();
+	// Chunks the shared scan was asked to read again, as the session found them generated (see scan).
+	private final LongOpenHashSet askedAgain = new LongOpenHashSet();
 	private boolean finished;
 	// Chunks whose highlights the player has (ChunkResultPayload sent).
 	private final LongOpenHashSet scanned = new LongOpenHashSet();
@@ -497,9 +499,12 @@ final class ServerScanSession implements ScanWork {
 		return positions == null ? new long[0] : positions.toLongArray();
 	}
 
-	/** Scans the zones of the chunk the session scans itself, and sends the chunk. */
+	/** Scans the zones of the chunk the session scans itself, and sends the chunk once the shared scan has it too. */
 	private void scan(ServerPlayer target, int chunkX, int chunkZ, LevelChunkSection[] sections, int minSectionY,
 			int minY, int maxY) {
+		if (shared != null && needsShared(chunkX, chunkZ) && !sharedHas(chunkX, chunkZ)) {
+			return;
+		}
 		LongArrayList[] found = new LongArrayList[Zone.VALUES.length];
 		for (int i = 0; i < found.length; i++) {
 			found[i] = new LongArrayList();
@@ -517,6 +522,34 @@ final class ServerScanSession implements ScanWork {
 			runBlocks.storeChunk(chunkX, chunkZ, sections, minSectionY);
 			scanner.markFallingRuns(fallingRuns, chunkX, chunkZ, minY, maxY, runBlocks);
 		}
+	}
+
+	/**
+	 * Whether the shared scan has scanned the chunk, which the session found
+	 * generated. When the shared scan found it ungenerated or unreadable (it
+	 * was generated since, for example), the shared scan is asked to read it
+	 * again, once, and the chunk waits for it; when it still cannot, the chunk
+	 * is counted as the shared scan has it. Either way it is not sent without
+	 * its eater zone.
+	 */
+	private boolean sharedHas(int chunkX, int chunkZ) {
+		long key = ChunkPosCompat.chunkKey(new ChunkPos(chunkX, chunkZ));
+		SharedScan.ChunkState state = shared.state(key);
+		switch (state) {
+			case SCANNED -> {
+				return true;
+			}
+			case PENDING -> waiting.add(key);
+			default -> {
+				if (askedAgain.add(key)) {
+					shared.readAgain(key);
+					waiting.add(key);
+				} else {
+					(state == SharedScan.ChunkState.UNGENERATED ? ungenerated : unreadable).add(key);
+				}
+			}
+		}
+		return false;
 	}
 
 	/**

@@ -202,6 +202,17 @@ final class SharedScan implements ScanWork {
 		chunks.clear();
 	}
 
+	/**
+	 * Reads the chunk again, before the others, when the scan found it
+	 * ungenerated or unreadable: a session found it generated since.
+	 */
+	void readAgain(long chunkKey) {
+		if (ungenerated.remove(chunkKey) || unreadable.remove(chunkKey)) {
+			queue.enqueueFirst(chunkKey);
+			retried.add(chunkKey);
+		}
+	}
+
 	void detach(ServerScanSession session) {
 		sessions.remove(session);
 	}

@@ -1,5 +1,6 @@
 package com.panyaaa256.periscan.zone;
 
+import com.panyaaa256.periscan.obsidian.TntBlast;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -58,9 +59,11 @@ public final class ZoneMatcher {
 	public static final String CONNECTING_ENTRY = "#periscan:connecting";
 	// Blocks whose state reacts to redstone signals (bulbs, pistons, trapdoors, ...).
 	public static final String REDSTONE_REACTIVE_ENTRY = "#periscan:redstone_reactive";
+	// Blocks no TNT blast can break (obsidian, ender chests, vaults, ...).
+	public static final String BLAST_PROOF_ENTRY = "#periscan:blast_proof";
 	/** All pseudo-tag entries, for suggestions. */
 	public static final List<String> PSEUDO_TAG_ENTRIES =
-			List.of(IMMOVABLE_ENTRY, CONNECTING_ENTRY, REDSTONE_REACTIVE_ENTRY);
+			List.of(IMMOVABLE_ENTRY, CONNECTING_ENTRY, REDSTONE_REACTIVE_ENTRY, BLAST_PROOF_ENTRY);
 
 	/** The entries of {@code entries} that are neither a block id, a tag nor a pseudo-tag. */
 	public static List<String> invalidEntries(List<String> entries) {
@@ -77,6 +80,7 @@ public final class ZoneMatcher {
 		private boolean immovable;
 		private boolean connecting;
 		private boolean redstoneReactive;
+		private boolean blastProof;
 
 		static BlockSet compile(List<String> entries, List<String> invalidEntries) {
 			BlockSet set = new BlockSet();
@@ -91,6 +95,8 @@ public final class ZoneMatcher {
 					set.connecting = true;
 				} else if (entry.equals(REDSTONE_REACTIVE_ENTRY)) {
 					set.redstoneReactive = true;
+				} else if (entry.equals(BLAST_PROOF_ENTRY)) {
+					set.blastProof = true;
 				} else if (entry.startsWith("#")) {
 					Identifier id = Identifier.tryParse(entry.substring(1));
 					if (id == null) {
@@ -126,6 +132,9 @@ public final class ZoneMatcher {
 				return true;
 			}
 			if (redstoneReactive && isRedstoneReactive(state)) {
+				return true;
+			}
+			if (blastProof && isBlastProof(state)) {
 				return true;
 			}
 			if (blocks.contains(state.getBlock())) {
@@ -173,6 +182,23 @@ public final class ZoneMatcher {
 				case POPPED, PUSH -> false;
 				default -> state.hasBlockEntity();
 			};
+		}
+
+		/**
+		 * No TNT blast can break the block, wherever it explodes: its explosion
+		 * resistance takes all the strength of the strongest ray (see
+		 * TntBlast.canEverBreak). In vanilla that is a resistance of 50 or more
+		 * (vaults and trial spawners; obsidian, ender chests, anvils, ...), while
+		 * every block TNT can break has 10 or less. Only the block's own
+		 * resistance counts: the water of a waterlogged block, which also stops
+		 * the blast, is the waterlogged toggle's. Bedrock is exempt as terrain,
+		 * as for {@link #isImmovable}, and liquids are left out like everywhere.
+		 */
+		private static boolean isBlastProof(BlockState state) {
+			if (state.is(Blocks.BEDROCK) || state.getBlock() instanceof LiquidBlock) {
+				return false;
+			}
+			return !TntBlast.canEverBreak(state.getBlock().getExplosionResistance());
 		}
 
 		/**

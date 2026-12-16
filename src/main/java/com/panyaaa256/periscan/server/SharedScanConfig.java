@@ -18,7 +18,7 @@ import java.util.function.Consumer;
  * <pre>
  * "shared_scan": {
  *   "profiles": [],
- *   "blocks": ["minecraft:obsidian", ...],
+ *   "blocks": ["#periscan:blast_proof"],
  *   "waterlogged": true
  * }
  * </pre>

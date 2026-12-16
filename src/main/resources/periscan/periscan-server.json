@@ -15,11 +15,7 @@
 	"shared_scan": {
 		"profiles": [],
 		"blocks": [
-			"minecraft:obsidian",
-			"minecraft:ender_chest",
-			"minecraft:vault",
-			"minecraft:trial_spawner",
-			"minecraft:reinforced_deepslate"
+			"#periscan:blast_proof"
 		],
 		"waterlogged": true
 	}

@@ -7,13 +7,9 @@ import java.util.List;
  * the server config's shared scans (see ServerConfig).
  */
 public final class ZoneDefaults {
-	/** The blocks the eater zone highlights: those the world eater's blast does not break, and kelp. */
+	/** The blocks the eater zone highlights: those no TNT blast breaks, and kelp. */
 	public static final List<String> EATER_BLOCKS = List.of(
-			"minecraft:obsidian",
-			"minecraft:ender_chest",
-			"minecraft:vault",
-			"minecraft:trial_spawner",
-			"minecraft:reinforced_deepslate",
+			"#periscan:blast_proof",
 			"minecraft:kelp",
 			"minecraft:kelp_plant");
 

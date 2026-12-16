@@ -258,8 +258,7 @@ class ServerConfigTest {
 		SharedScanConfig config = parse("{}", warnings).sharedScan();
 		assertEquals(SharedScanConfig.DEFAULT, config);
 		assertEquals(List.of(), config.profiles());
-		assertEquals(List.of("minecraft:obsidian", "minecraft:ender_chest", "minecraft:vault", "minecraft:trial_spawner",
-				"minecraft:reinforced_deepslate"), config.blocks(), "the players' default eater zone's blocks, but kelp");
+		assertEquals(List.of("#periscan:blast_proof"), config.blocks(), "the players' default eater zone's blocks, but kelp");
 		assertTrue(config.waterlogged());
 		assertTrue(warnings.isEmpty());
 	}

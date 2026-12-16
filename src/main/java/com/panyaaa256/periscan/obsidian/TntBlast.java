@@ -65,7 +65,7 @@ public final class TntBlast {
 	 * @param resistance the block's explosion resistance
 	 */
 	public static int deepestLayer(double height, float resistance) {
-		float blockLoss = (resistance + 0.3F) * 0.3F;
+		float blockLoss = blockLoss(resistance);
 		int deepest = -1;
 		for (int layer = 0; layer <= MAX_LAYER; layer++) {
 			// Layer n spans the heights [-n - 1, -n). The first step inside it is the
@@ -81,5 +81,21 @@ public final class TntBlast {
 			deepest = layer;
 		}
 		return deepest;
+	}
+
+	/**
+	 * Whether any TNT blast can break a block of the given explosion
+	 * resistance: whether the strongest ray, where it starts (in the block the
+	 * TNT explodes in, before any step), has strength left once the block has
+	 * taken its share. Rays start weaker than {@link #MAX_RAY_STRENGTH}, so a
+	 * block taking all of it is never broken.
+	 */
+	public static boolean canEverBreak(float resistance) {
+		return MAX_RAY_STRENGTH - blockLoss(resistance) > 0;
+	}
+
+	/** Strength a ray loses to a block of the given explosion resistance at each step inside it. */
+	private static float blockLoss(float resistance) {
+		return (resistance + 0.3F) * 0.3F;
 	}
 }

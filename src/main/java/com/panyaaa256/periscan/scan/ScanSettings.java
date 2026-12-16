@@ -79,11 +79,8 @@ public record ScanSettings(Trenches trenches, int scanMaxY, int scanMinY, BlockZ
 		return trenches == null ? 0 : trenches.fallingRunLength();
 	}
 
-	// The fields are in the order PeriScan has always sent them, so older
-	// servers and clients read them: the trenches' are not grouped. Three
-	// settings that are now fixed are still sent, with the values they are
-	// fixed at (the eater zone leaves the trenches out; waterlogged blocks a
-	// piston push destroys are left out, and no others), and ignored when read.
+	// The fields are in the order PeriScan has always sent them: the trenches'
+	// are not grouped.
 	private void write(FriendlyByteBuf buf) {
 		if (trenches == null) {
 			throw new IllegalStateException("A scan without trenches is not sent");
@@ -98,9 +95,6 @@ public record ScanSettings(Trenches trenches, int scanMaxY, int scanMinY, BlockZ
 		eater.write(buf);
 		ENTRIES.encode(buf, trenches.fenceBlocks());
 		buf.writeVarInt(trenches.fallingRunLength());
-		buf.writeBoolean(false); // whether the eater zone covers the trenches too
-		buf.writeBoolean(true); // whether waterlogged blocks a piston push destroys are left out
-		ENTRIES.encode(buf, List.of()); // other waterlogged blocks left out
 		buf.writeBoolean(obsidianRisk);
 	}
 
@@ -115,10 +109,6 @@ public record ScanSettings(Trenches trenches, int scanMaxY, int scanMinY, BlockZ
 		BlockZone eater = BlockZone.read(buf);
 		List<String> fenceBlocks = readEntries(buf);
 		int fallingRunLength = buf.readVarInt();
-		// The fixed settings, as an older client may send them otherwise.
-		buf.readBoolean();
-		buf.readBoolean();
-		readEntries(buf);
 		return new ScanSettings(new Trenches(northSouthWidth, eastWestWidth, outer, inner, bottom, fenceBlocks,
 				fallingRunLength), scanMaxY, scanMinY, eater, buf.readBoolean());
 	}

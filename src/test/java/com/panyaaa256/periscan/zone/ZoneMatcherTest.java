@@ -119,6 +119,30 @@ class ZoneMatcherTest {
 		}
 
 		@Test
+		void blastProofIsWhatNoTntBreaks() {
+			ZoneMatcher matcher = matcher("#periscan:blast_proof");
+			// The players' eater zone highlighted these by name before the tag.
+			assertTrue(matches(matcher, Blocks.OBSIDIAN));
+			assertTrue(matches(matcher, Blocks.ENDER_CHEST));
+			assertTrue(matches(matcher, Blocks.VAULT));
+			assertTrue(matches(matcher, Blocks.TRIAL_SPAWNER));
+			assertTrue(matches(matcher, Blocks.REINFORCED_DEEPSLATE));
+			assertTrue(matches(matcher, Blocks.CRYING_OBSIDIAN));
+			assertTrue(matches(matcher, Blocks.ANVIL));
+			assertTrue(matches(matcher, Blocks.END_PORTAL_FRAME));
+			assertFalse(matches(matcher, Blocks.BEDROCK), "terrain, not an obstruction");
+			assertFalse(matches(matcher, Blocks.WATER), "liquids are never highlighted");
+			assertFalse(matches(matcher, Blocks.LAVA), "liquids are never highlighted");
+			// The strongest blocks TNT still breaks.
+			assertFalse(matches(matcher, Blocks.CREAKING_HEART));
+			assertFalse(matches(matcher, Blocks.END_STONE));
+			assertFalse(matches(matcher, Blocks.STONE));
+			assertFalse(matches(matcher, Blocks.CHEST), "immovable, but TNT breaks it");
+			// The water of a waterlogged block is the waterlogged toggle's.
+			assertFalse(matcher.matches(waterlogged(Blocks.OAK_STAIRS), 0, 0));
+		}
+
+		@Test
 		void connectingCoversFencesPanesBarsAndWalls() {
 			ZoneMatcher matcher = matcher("#periscan:connecting");
 			assertTrue(matches(matcher, Blocks.OAK_FENCE));

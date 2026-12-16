@@ -21,8 +21,6 @@
 			"minecraft:trial_spawner",
 			"minecraft:reinforced_deepslate"
 		],
-		"waterlogged": true,
-		"waterlogged_exclude_push_destroy": true,
-		"waterlogged_blacklist": []
+		"waterlogged": true
 	}
 }

@@ -21,8 +21,7 @@ import java.util.List;
  * at the edge farther from the world origin (the outer side of a real perimeter).
  *
  * Each zone can be disabled in the config; disabled zones contribute no rects.
- * The eater zone either covers the whole specified region (trenches included) or
- * only the interior with the trench strips removed, per config. Without
+ * The eater zone covers the interior with the trench strips removed. Without
  * trenches (a shared scan's layout), it covers the whole region.
  */
 public final class ZoneLayout {
@@ -58,7 +57,7 @@ public final class ZoneLayout {
 			ScanSettings.Trenches trenches = settings.trenches();
 			return new Settings(trenches == null ? null : new Trenches(trenches.northSouthWidth(),
 					trenches.eastWestWidth(), trenches.outer().enabled(), trenches.inner().enabled(),
-					trenches.bottom(), trenches.inEaterArea()), settings.eater().enabled());
+					trenches.bottom()), settings.eater().enabled());
 		}
 	}
 
@@ -67,10 +66,8 @@ public final class ZoneLayout {
 	 *
 	 * @param northSouthWidth trench thickness along Z
 	 * @param eastWestWidth   trench thickness along X
-	 * @param inEaterArea     whether the eater area covers the trenches too
 	 */
-	public record Trenches(int northSouthWidth, int eastWestWidth, boolean outer, boolean inner, boolean bottom,
-			boolean inEaterArea) {
+	public record Trenches(int northSouthWidth, int eastWestWidth, boolean outer, boolean inner, boolean bottom) {
 	}
 
 	/**
@@ -183,9 +180,9 @@ public final class ZoneLayout {
 			}
 		}
 
-		// The interior with the trenches removed (regardless of whether the trench
-		// zones themselves are enabled), or the whole region.
-		layout.eaterArea = trenches.inEaterArea() ? new Rect(minX, minZ, maxX, maxZ) : new Rect(
+		// The interior with the trenches removed, whether or not the trench zones
+		// themselves are enabled.
+		layout.eaterArea = new Rect(
 				stripXMin ? minX + ew : minX, stripZMin ? minZ + ns : minZ,
 				stripXMax ? maxX - ew : maxX, stripZMax ? maxZ - ns : maxZ);
 		if (settings.eater()) {

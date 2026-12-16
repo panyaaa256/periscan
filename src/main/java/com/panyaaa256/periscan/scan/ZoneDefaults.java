@@ -20,9 +20,6 @@ public final class ZoneDefaults {
 	/** Whether the eater zone highlights waterlogged blocks. */
 	public static final boolean EATER_WATERLOGGED = true;
 
-	/** Whether waterlogged blocks a piston push destroys are left out of every zone. */
-	public static final boolean WATERLOGGED_EXCLUDE_PUSH_DESTROY = true;
-
 	private ZoneDefaults() {
 	}
 }

@@ -58,14 +58,12 @@ class PeriScanConfigTest {
 		PeriScanConfig config = new PeriScanConfig();
 		config.northSouthWidth = 5;
 		config.bottomTrench.enabled = true;
-		config.eater.includeTrench = true;
 		config.trenchInner.fallingRunLength = 7;
 		config.scanMinY = 30;
 
 		ScanSettings settings = config.scanSettings();
 		assertEquals(5, settings.trenches().northSouthWidth());
 		assertTrue(settings.trenches().bottom());
-		assertTrue(settings.trenches().inEaterArea());
 		assertEquals(7, settings.trenches().fallingRunLength());
 		assertEquals(30, settings.scanMinY());
 		assertEquals(config.eater.blocks, settings.eater().blocks());
@@ -101,9 +99,9 @@ class PeriScanConfigTest {
 	@Test
 	void nullEntriesAreDroppedFromBlockLists() {
 		PeriScanConfig config = new PeriScanConfig();
-		config.waterloggedBlacklist = new ArrayList<>(Arrays.asList("minecraft:oak_stairs", null));
+		config.eater.blocks = new ArrayList<>(Arrays.asList("minecraft:oak_stairs", null));
 
 		assertTrue(config.sanitize());
-		assertEquals(List.of("minecraft:oak_stairs"), config.waterloggedBlacklist);
+		assertEquals(List.of("minecraft:oak_stairs"), config.eater.blocks);
 	}
 }

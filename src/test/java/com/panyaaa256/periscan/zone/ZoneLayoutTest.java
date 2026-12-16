@@ -31,7 +31,7 @@ class ZoneLayoutTest {
 	}
 
 	private static ZoneLayout.Settings allEnabled(int ns, int ew) {
-		return new ZoneLayout.Settings(new ZoneLayout.Trenches(ns, ew, true, true, true, false), true);
+		return new ZoneLayout.Settings(new ZoneLayout.Trenches(ns, ew, true, true, true), true);
 	}
 
 	private static ZoneLayout layout(int cx1, int cz1, int cx2, int cz2, ZoneLayout.Settings settings) {
@@ -113,7 +113,7 @@ class ZoneLayoutTest {
 
 		@Test
 		void noStripsWhenTrenchInnerDisabled() {
-			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, true, false, true, false), true));
+			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, true, false, true), true));
 			assertTrue(layout.trenchStrips().isEmpty());
 		}
 	}
@@ -158,16 +158,8 @@ class ZoneLayoutTest {
 		}
 
 		@Test
-		void eaterIncludeTrenchCoversWholeRegion() {
-			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, true, true, true, true), true));
-			assertTrue(has(layout, 0, 0, Zone.EATER));
-			assertTrue(has(layout, 47, 47, Zone.EATER));
-			assertFalse(has(layout, -1, 20, Zone.EATER));
-		}
-
-		@Test
 		void eaterExcludesTrenchesEvenWhenTrenchZonesAreDisabled() {
-			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, false, false, false), true));
+			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, false, false), true));
 			assertEquals(0, layout.zoneMask(0, 0));
 			assertEquals(0, layout.zoneMask(20, 11));
 			assertEquals(mask(Zone.EATER), layout.zoneMask(20, 12));
@@ -175,11 +167,9 @@ class ZoneLayoutTest {
 
 		@Test
 		void theEaterAreaIsKnownWhileTheEaterZoneIsDisabled() {
-			ZoneLayout off = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, true, true, true, false), false));
+			ZoneLayout off = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, true, true, true), false));
 			assertEquals(new ZoneLayout.Rect(EW, NS, 47 - EW, 47 - NS), off.eaterArea());
 			assertFalse(has(off, 20, 20, Zone.EATER));
-			ZoneLayout whole = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, true, true, true, true), false));
-			assertEquals(new ZoneLayout.Rect(0, 0, 47, 47), whole.eaterArea());
 		}
 
 		@Test
@@ -194,7 +184,7 @@ class ZoneLayoutTest {
 
 		@Test
 		void disabledZonesAreAbsent() {
-			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, true, false, false), true));
+			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, true, false), true));
 			for (int x = -2; x <= 49; x++) {
 				for (int z = -2; z <= 49; z++) {
 					assertFalse(has(layout, x, z, Zone.TRENCH_OUTER));
@@ -259,7 +249,7 @@ class ZoneLayoutTest {
 
 		@Test
 		void disabledTrenchInnerNeverMatters() {
-			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, true, false, true, false), true));
+			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, true, false, true), true));
 			assertFalse(layout.fenceLaneMatters(20, 1));
 		}
 
@@ -329,13 +319,13 @@ class ZoneLayoutTest {
 
 		@Test
 		void withoutOuterLinesOnlyRegionChunks() {
-			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, true, true, false), true));
+			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, true, true), true));
 			assertEquals(9, layout.chunks().size());
 		}
 
 		@Test
 		void allZonesDisabledMeansNothingToScan() {
-			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, false, false, false), false));
+			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, false, false), false));
 			assertFalse(layout.scanBounds().valid());
 			assertTrue(layout.chunks().isEmpty());
 			assertFalse(layout.intersectsChunk(new ChunkPos(0, 0)));
@@ -357,7 +347,7 @@ class ZoneLayoutTest {
 
 		@Test
 		void staysInsideTheRegionWithoutTrenchOuter() {
-			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, true, true, false), true));
+			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, true, true), true));
 			assertTrue(layout.containsColumn(0, 0));
 			assertFalse(layout.containsColumn(-1, 20));
 			assertFalse(layout.containsColumn(20, 48));
@@ -365,7 +355,7 @@ class ZoneLayoutTest {
 
 		@Test
 		void isEmptyWhenNoZoneIsEnabled() {
-			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, false, false, false), false));
+			ZoneLayout layout = large(new ZoneLayout.Settings(new ZoneLayout.Trenches(NS, EW, false, false, false), false));
 			assertFalse(layout.containsColumn(0, 0));
 			assertFalse(layout.containsColumn(20, 20));
 		}

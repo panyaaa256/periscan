@@ -41,10 +41,10 @@ class ScanStartPayloadTest {
 				new ScanSettings.Trenches(12, 3,
 						new BlockZone(true, List.of("minecraft:lava"), false),
 						new BlockZone(false, List.of("#periscan:immovable", "minecraft:obsidian"), true),
-						true, List.of("#minecraft:walls"), 10, false),
+						true, List.of("#minecraft:walls"), 10),
 				-40, -50,
 				new BlockZone(true, List.of(), true),
-				true, List.of("minecraft:oak_stairs"), true);
+				true);
 		ScanStartPayload payload = new ScanStartPayload(7, Level.NETHER, new ChunkPos(-3, 7), new ChunkPos(12, -40), settings);
 
 		assertEquals(payload, roundTrip(payload));
@@ -57,8 +57,8 @@ class ScanStartPayloadTest {
 		// Fabric API (registerLarge) and is not tested here.
 		List<String> entries = Collections.nCopies(2000, "minecraft:polished_blackstone_brick_stairs");
 		BlockZone zone = new BlockZone(true, entries, false);
-		ScanSettings settings = new ScanSettings(new ScanSettings.Trenches(12, 3, zone, zone, false, entries, 10, false),
-				128, -2032, zone, true, entries, false);
+		ScanSettings settings = new ScanSettings(new ScanSettings.Trenches(12, 3, zone, zone, false, entries, 10),
+				128, -2032, zone, false);
 		ScanStartPayload payload = new ScanStartPayload(1, Level.OVERWORLD, new ChunkPos(0, 0), new ChunkPos(31, 31), settings);
 
 		assertEquals(payload, roundTrip(payload));
@@ -71,10 +71,10 @@ class ScanStartPayloadTest {
 				new ScanSettings.Trenches(12, 3,
 						new BlockZone(true, List.of("minecraft:lava"), false),
 						new BlockZone(false, List.of(), true),
-						true, List.of("#minecraft:walls"), 10, false),
+						true, List.of("#minecraft:walls"), 10),
 				-40, -50,
 				new BlockZone(true, List.of("minecraft:obsidian"), true),
-				true, List.of("minecraft:oak_stairs"), false);
+				false);
 		FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 		ScanSettings.STREAM_CODEC.encode(buf, settings);
 
@@ -88,17 +88,54 @@ class ScanStartPayloadTest {
 		assertZone(buf, true, List.of("minecraft:obsidian"), true);
 		assertEquals(List.of("#minecraft:walls"), readEntries(buf), "fence blocks");
 		assertEquals(10, buf.readVarInt(), "falling run length");
+		// Fixed now, but still sent with the values they are fixed at.
 		assertEquals(false, buf.readBoolean(), "eater includes the trenches");
 		assertEquals(true, buf.readBoolean(), "waterlogged: exclude what a push destroys");
-		assertEquals(List.of("minecraft:oak_stairs"), readEntries(buf), "waterlogged blacklist");
+		assertEquals(List.of(), readEntries(buf), "waterlogged blacklist");
 		assertEquals(false, buf.readBoolean(), "obsidian risk");
 		assertEquals(0, buf.readableBytes(), "bytes left");
 	}
 
 	@Test
+	void theFixedSettingsOfAnOlderClientAreIgnored() {
+		// PeriScan 2.6.0 sends values for settings that are fixed now.
+		FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+		buf.writeVarInt(12);
+		buf.writeVarInt(3);
+		buf.writeVarInt(-40);
+		buf.writeVarInt(-50);
+		writeZone(buf, true, List.of("minecraft:lava"), false);
+		writeZone(buf, false, List.of(), true);
+		buf.writeBoolean(true);
+		writeZone(buf, true, List.of("minecraft:obsidian"), true);
+		writeEntries(buf, List.of("#minecraft:walls"));
+		buf.writeVarInt(10);
+		buf.writeBoolean(true); // eater includes the trenches
+		buf.writeBoolean(false); // waterlogged: keep what a push destroys
+		writeEntries(buf, List.of("minecraft:oak_stairs")); // waterlogged blacklist
+		buf.writeBoolean(true);
+
+		ScanSettings expected = new ScanSettings(
+				new ScanSettings.Trenches(12, 3,
+						new BlockZone(true, List.of("minecraft:lava"), false),
+						new BlockZone(false, List.of(), true),
+						true, List.of("#minecraft:walls"), 10),
+				-40, -50,
+				new BlockZone(true, List.of("minecraft:obsidian"), true),
+				true);
+		assertEquals(expected, ScanSettings.STREAM_CODEC.decode(buf));
+		assertEquals(0, buf.readableBytes(), "bytes left");
+	}
+
+	private static void writeZone(FriendlyByteBuf buf, boolean enabled, List<String> blocks, boolean waterlogged) {
+		buf.writeBoolean(enabled);
+		writeEntries(buf, blocks);
+		buf.writeBoolean(waterlogged);
+	}
+
+	@Test
 	void aScanWithoutTrenchesIsNotSent() {
-		ScanSettings eaterOnly = ScanSettings.eaterOnly(new BlockZone(true, List.of("minecraft:obsidian"), true),
-				true, List.of());
+		ScanSettings eaterOnly = ScanSettings.eaterOnly(new BlockZone(true, List.of("minecraft:obsidian"), true));
 		FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 		assertThrows(IllegalStateException.class, () -> ScanSettings.STREAM_CODEC.encode(buf, eaterOnly));
 	}
@@ -107,6 +144,13 @@ class ScanStartPayloadTest {
 		assertEquals(enabled, buf.readBoolean(), "zone enabled");
 		assertEquals(blocks, readEntries(buf), "zone blocks");
 		assertEquals(waterlogged, buf.readBoolean(), "zone waterlogged");
+	}
+
+	private static void writeEntries(FriendlyByteBuf buf, List<String> entries) {
+		buf.writeVarInt(entries.size());
+		for (String entry : entries) {
+			buf.writeUtf(entry);
+		}
 	}
 
 	private static List<String> readEntries(FriendlyByteBuf buf) {

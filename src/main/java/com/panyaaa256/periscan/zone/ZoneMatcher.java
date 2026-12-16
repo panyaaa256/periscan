@@ -218,64 +218,28 @@ public final class ZoneMatcher {
 		}
 	}
 
-	/**
-	 * Shared (all zones) exclusions for the waterlogged check: blocks that are
-	 * destroyed when pushed by a piston (automatic, e.g. leaves / coral / pointed
-	 * dripstone) and a manual blacklist. Only waterlogged blocks themselves are
-	 * highlighted; plain water sources are not.
-	 */
-	public static final class WaterloggedExclusions {
-		private final BlockSet blacklist;
-		private final boolean excludePushDestroy;
-
-		private WaterloggedExclusions(BlockSet blacklist, boolean excludePushDestroy) {
-			this.blacklist = blacklist;
-			this.excludePushDestroy = excludePushDestroy;
-		}
-
-		public static WaterloggedExclusions compile(List<String> blacklist, boolean excludePushDestroy, List<String> invalidEntries) {
-			return new WaterloggedExclusions(BlockSet.compile(blacklist, invalidEntries), excludePushDestroy);
-		}
-
-		/** Adds the tags of the blacklist, each with the config entry it came from. */
-		public void collectTags(Map<TagKey<Block>, String> out) {
-			blacklist.collectTags(out);
-		}
-
-		boolean excludes(BlockState state) {
-			if (excludePushDestroy && state.getPistonPushReaction() == PushReaction.POPPED) {
-				return true;
-			}
-			return blacklist.matches(state);
-		}
-	}
-
 	private final BlockSet main;
 	private final BlockSet laneRestricted; // nullable
 	private final LanePredicate lanePredicate;
 	private final boolean includeWaterlogged;
-	private final WaterloggedExclusions waterloggedExclusions;
 	private final boolean everythingButLiquids;
 
 	private ZoneMatcher(BlockSet main, BlockSet laneRestricted, LanePredicate lanePredicate,
-			boolean includeWaterlogged, WaterloggedExclusions waterloggedExclusions) {
-		this(main, laneRestricted, lanePredicate, includeWaterlogged, waterloggedExclusions, false);
+			boolean includeWaterlogged) {
+		this(main, laneRestricted, lanePredicate, includeWaterlogged, false);
 	}
 
 	private ZoneMatcher(BlockSet main, BlockSet laneRestricted, LanePredicate lanePredicate,
-			boolean includeWaterlogged, WaterloggedExclusions waterloggedExclusions, boolean everythingButLiquids) {
+			boolean includeWaterlogged, boolean everythingButLiquids) {
 		this.main = main;
 		this.laneRestricted = laneRestricted;
 		this.lanePredicate = lanePredicate;
 		this.includeWaterlogged = includeWaterlogged;
-		this.waterloggedExclusions = waterloggedExclusions;
 		this.everythingButLiquids = everythingButLiquids;
 	}
 
-	public static ZoneMatcher compile(List<String> entries, boolean includeWaterlogged,
-			WaterloggedExclusions waterloggedExclusions, List<String> invalidEntries) {
-		return new ZoneMatcher(BlockSet.compile(entries, invalidEntries), null, null,
-				includeWaterlogged, waterloggedExclusions);
+	public static ZoneMatcher compile(List<String> entries, boolean includeWaterlogged, List<String> invalidEntries) {
+		return new ZoneMatcher(BlockSet.compile(entries, invalidEntries), null, null, includeWaterlogged);
 	}
 
 	/**
@@ -283,15 +247,14 @@ public final class ZoneMatcher {
 	 * {@code lanePredicate} is true (walls/fences in the trench body).
 	 */
 	public static ZoneMatcher compile(List<String> entries, List<String> laneEntries, LanePredicate lanePredicate,
-			boolean includeWaterlogged, WaterloggedExclusions waterloggedExclusions, List<String> invalidEntries) {
+			boolean includeWaterlogged, List<String> invalidEntries) {
 		return new ZoneMatcher(BlockSet.compile(entries, invalidEntries),
-				BlockSet.compile(laneEntries, invalidEntries), lanePredicate,
-				includeWaterlogged, waterloggedExclusions);
+				BlockSet.compile(laneEntries, invalidEntries), lanePredicate, includeWaterlogged);
 	}
 
 	/** Matcher that highlights every block except air and liquids (trench bottom). */
 	public static ZoneMatcher everythingButLiquids() {
-		return new ZoneMatcher(new BlockSet(), null, null, false, null, true);
+		return new ZoneMatcher(new BlockSet(), null, null, false, true);
 	}
 
 	/**
@@ -316,12 +279,17 @@ public final class ZoneMatcher {
 		if (laneRestricted != null && lanePredicate.test(x, z) && laneRestricted.matches(state)) {
 			return true;
 		}
-		if (includeWaterlogged
-				&& state.hasProperty(BlockStateProperties.WATERLOGGED)
+		return includeWaterlogged && isHighlightedWaterlogged(state);
+	}
+
+	/**
+	 * A waterlogged block the waterlogged toggle highlights: every one but
+	 * those a piston push destroys (leaves, coral, pointed dripstone, ...).
+	 * Plain water sources are not waterlogged blocks.
+	 */
+	private static boolean isHighlightedWaterlogged(BlockState state) {
+		return state.hasProperty(BlockStateProperties.WATERLOGGED)
 				&& state.getValue(BlockStateProperties.WATERLOGGED)
-				&& !waterloggedExclusions.excludes(state)) {
-			return true;
-		}
-		return false;
+				&& state.getPistonPushReaction() != PushReaction.POPPED;
 	}
 }

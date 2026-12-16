@@ -46,10 +46,10 @@ class SharedScanTest {
 				new ScanSettings.Trenches(12, 3,
 						new BlockZone(true, List.of("minecraft:lava"), false),
 						new BlockZone(true, List.of("#periscan:immovable"), false),
-						false, List.of(), 10, false),
+						false, List.of(), 10),
 				128, -40,
 				new BlockZone(true, List.of("minecraft:dirt"), false),
-				true, List.of(), false);
+				false);
 		return ZoneLayout.of(MIN, MAX, ZoneLayout.Settings.from(settings));
 	}
 

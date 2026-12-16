@@ -253,24 +253,6 @@ class ServerConfigTest {
 	}
 
 	@Test
-	void theOldNameOfSweeperYIsReadWithAWarning() {
-		List<String> warnings = new ArrayList<>();
-		assertEquals(new ObsidianPredictionConfig.On(2, -10, 67), prediction("""
-				{"obsidian_prediction": {"enabled": true, "origin_y": -10, "tnt_y": 67}}""", warnings));
-		assertEquals(List.of("obsidian_prediction.origin_y is now called sweeper_y; read as sweeper_y, rename it"),
-				warnings);
-	}
-
-	@Test
-	void theOldNameOfSweeperYIsIgnoredBesideTheNewOne() {
-		List<String> warnings = new ArrayList<>();
-		assertEquals(new ObsidianPredictionConfig.On(2, -10, 67), prediction("""
-				{"obsidian_prediction": {"enabled": true, "sweeper_y": -10, "origin_y": 63, "tnt_y": 67}}""",
-				warnings));
-		assertEquals(List.of("obsidian_prediction: unknown key \"origin_y\"; ignored"), warnings);
-	}
-
-	@Test
 	void noProfileIsSharedByDefault() {
 		List<String> warnings = new ArrayList<>();
 		SharedScanConfig config = parse("{}", warnings).sharedScan();
@@ -287,11 +269,10 @@ class ServerConfigTest {
 		List<String> warnings = new ArrayList<>();
 		SharedScanConfig config = parse("""
 				{"shared_scan": {"profiles": ["peri1", "peri.2", "peri1"],
-				"blocks": [" minecraft:obsidian ", "#minecraft:logs", ""], "waterlogged": false,
-				"waterlogged_exclude_push_destroy": false, "waterlogged_blacklist": ["minecraft:seagrass"]}}""",
+				"blocks": [" minecraft:obsidian ", "#minecraft:logs", ""], "waterlogged": false}}""",
 				warnings).sharedScan();
 		assertEquals(new SharedScanConfig(List.of("peri1", "peri.2"), List.of("minecraft:obsidian", "#minecraft:logs"),
-				false, false, List.of("minecraft:seagrass")), config, "repeats and empty entries are dropped");
+				false), config, "repeats and empty entries are dropped");
 		assertTrue(warnings.isEmpty(), warnings::toString);
 	}
 

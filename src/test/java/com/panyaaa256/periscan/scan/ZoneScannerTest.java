@@ -36,23 +36,22 @@ class ZoneScannerTest {
 	}
 
 	private static ZoneScanner scanner(boolean bottomTrench) {
-		return scanner(bottomTrench, false, MIN_Y);
+		return scanner(bottomTrench, MIN_Y);
 	}
 
-	private static ZoneScanner scanner(boolean bottomTrench, boolean eaterIncludeTrench, int scanMinY) {
-		return scanner(Level.OVERWORLD, bottomTrench, eaterIncludeTrench, scanMinY);
+	private static ZoneScanner scanner(boolean bottomTrench, int scanMinY) {
+		return scanner(Level.OVERWORLD, bottomTrench, scanMinY);
 	}
 
-	private static ZoneScanner scanner(ResourceKey<Level> dimension, boolean bottomTrench, boolean eaterIncludeTrench,
-			int scanMinY) {
+	private static ZoneScanner scanner(ResourceKey<Level> dimension, boolean bottomTrench, int scanMinY) {
 		ScanSettings settings = new ScanSettings(
 				new ScanSettings.Trenches(12, 3,
 						new BlockZone(true, List.of("minecraft:lava"), false),
 						new BlockZone(true, List.of("#periscan:immovable"), false),
-						bottomTrench, List.of(), 10, eaterIncludeTrench),
+						bottomTrench, List.of(), 10),
 				128, scanMinY,
 				new BlockZone(true, List.of("minecraft:obsidian"), false),
-				true, List.of(), false);
+				false);
 		List<String> invalid = new ArrayList<>();
 		ZoneScanner scanner = new ZoneScanner(dimension, new ChunkPos(0, 0), new ChunkPos(2, 2), settings, invalid);
 		assertEquals(List.of(), invalid);
@@ -99,14 +98,14 @@ class ZoneScannerTest {
 
 	@Test
 	void theMinimumYRaisesTheScanAboveTheFloor() {
-		assertEquals(MIN_Y, scanner(false, false, -2032).minY(MIN_Y));
-		assertEquals(0, scanner(false, false, 0).minY(MIN_Y));
+		assertEquals(MIN_Y, scanner(false, -2032).minY(MIN_Y));
+		assertEquals(0, scanner(false, 0).minY(MIN_Y));
 	}
 
 	@Test
 	void theTrenchBottomStaysAtItsLayersWhateverTheMinimumY() {
 		for (int scanMinY : new int[] {-2032, 0}) {
-			ZoneScanner scanner = scanner(true, false, scanMinY);
+			ZoneScanner scanner = scanner(true, scanMinY);
 			assertEquals(Map.of(Zone.BOTTOM_TRENCH, BlockPos.asLong(24, -58, 5)),
 					zonesOf(scanner, 24, -58, 5, Blocks.OBSIDIAN.defaultBlockState()));
 			assertEquals(Map.of(Zone.TRENCH_INNER, BlockPos.asLong(24, -60, 5)),
@@ -118,7 +117,7 @@ class ZoneScannerTest {
 
 	@Test
 	void theNetherTrenchBottomIsJustAboveItsBedrock() {
-		ZoneScanner scanner = scanner(Level.NETHER, true, false, -2032);
+		ZoneScanner scanner = scanner(Level.NETHER, true, -2032);
 		assertEquals(Map.of(Zone.BOTTOM_TRENCH, BlockPos.asLong(24, 5, 5)),
 				zonesOf(scanner, 24, 5, 5, Blocks.OBSIDIAN.defaultBlockState()));
 		assertEquals(Map.of(Zone.BOTTOM_TRENCH, BlockPos.asLong(24, 6, 5)),
@@ -131,7 +130,7 @@ class ZoneScannerTest {
 
 	@Test
 	void aDimensionWithoutAKnownFloorHasNoTrenchBottom() {
-		ZoneScanner scanner = scanner(Level.END, true, false, -2032);
+		ZoneScanner scanner = scanner(Level.END, true, -2032);
 		assertFalse(scanner.inBottomTrench(-59));
 		assertFalse(scanner.inBottomTrench(0));
 		assertEquals(Map.of(Zone.TRENCH_INNER, BlockPos.asLong(24, 0, 5)),

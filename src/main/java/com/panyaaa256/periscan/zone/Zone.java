@@ -33,8 +33,7 @@ public enum Zone {
 	 * a trench zone of settings without trenches. Unparsable config entries
 	 * are appended to invalidEntries.
 	 */
-	public ZoneMatcher compileMatcher(ScanSettings settings, ZoneLayout layout,
-			ZoneMatcher.WaterloggedExclusions exclusions, List<String> invalidEntries) {
+	public ZoneMatcher compileMatcher(ScanSettings settings, ZoneLayout layout, List<String> invalidEntries) {
 		ScanSettings.Trenches trenches = settings.trenches();
 		if (this != EATER && trenches == null) {
 			return null;
@@ -43,14 +42,13 @@ public enum Zone {
 			case BOTTOM_TRENCH -> ZoneMatcher.everythingButLiquids();
 			// Walls/fences only matter in specific trench columns (index % 3 == 2 from the edge).
 			case TRENCH_INNER -> ZoneMatcher.compile(trenches.inner().blocks(), trenches.fenceBlocks(),
-					layout::fenceLaneMatters, trenches.inner().waterlogged(), exclusions, invalidEntries);
-			case TRENCH_OUTER -> compile(trenches.outer(), exclusions, invalidEntries);
-			case EATER -> compile(settings.eater(), exclusions, invalidEntries);
+					layout::fenceLaneMatters, trenches.inner().waterlogged(), invalidEntries);
+			case TRENCH_OUTER -> compile(trenches.outer(), invalidEntries);
+			case EATER -> compile(settings.eater(), invalidEntries);
 		};
 	}
 
-	private static ZoneMatcher compile(ScanSettings.BlockZone zone,
-			ZoneMatcher.WaterloggedExclusions exclusions, List<String> invalidEntries) {
-		return ZoneMatcher.compile(zone.blocks(), zone.waterlogged(), exclusions, invalidEntries);
+	private static ZoneMatcher compile(ScanSettings.BlockZone zone, List<String> invalidEntries) {
+		return ZoneMatcher.compile(zone.blocks(), zone.waterlogged(), invalidEntries);
 	}
 }

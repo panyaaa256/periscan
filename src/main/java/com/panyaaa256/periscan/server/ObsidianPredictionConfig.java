@@ -44,8 +44,6 @@ public sealed interface ObsidianPredictionConfig {
 	// Heights this far past either end are taken with a warning, not left invalid:
 	// an eater built a little off still gets a prediction.
 	int TNT_HEIGHT_LEEWAY = 5;
-	// What sweeper_y was called up to 2.3.0: a config written then is still read.
-	String OLD_SWEEPER_Y = "origin_y";
 
 	/** The prediction is off. */
 	record Off() implements ObsidianPredictionConfig {
@@ -90,15 +88,10 @@ public sealed interface ObsidianPredictionConfig {
 	 */
 	static ObsidianPredictionConfig parse(JsonObject root, Consumer<String> warn) {
 		JsonObject object = ConfigJson.object(root, KEY, warn);
-		// The old name is read only in place of the new one; beside it, it is an unknown key.
-		String sweeperKey = object.has(OLD_SWEEPER_Y) && !object.has("sweeper_y") ? OLD_SWEEPER_Y : "sweeper_y";
-		ConfigJson.warnUnknownKeys(object, Set.of("enabled", "layers_per_pass", sweeperKey, "tnt_y"), KEY, warn);
-		if (sweeperKey.equals(OLD_SWEEPER_Y)) {
-			warn.accept(KEY + "." + OLD_SWEEPER_Y + " is now called sweeper_y; read as sweeper_y, rename it");
-		}
+		ConfigJson.warnUnknownKeys(object, Set.of("enabled", "layers_per_pass", "sweeper_y", "tnt_y"), KEY, warn);
 		boolean enabled = ConfigJson.bool(object, "enabled", false, KEY, warn);
 		int layersPerPass = ConfigJson.integer(object, "layers_per_pass", 2, 1, MAX_LAYERS_PER_PASS, KEY, warn);
-		int sweeperY = ConfigJson.integer(object, sweeperKey, 63, MIN_Y, MAX_Y, KEY, warn);
+		int sweeperY = ConfigJson.integer(object, "sweeper_y", 63, MIN_Y, MAX_Y, KEY, warn);
 		// The TNT's range follows the sweeper's layer, which keeps it within what a dimension can be.
 		int top = sweeperY + 1;
 		int lowest = MIN_TNT_HEIGHT - TNT_HEIGHT_LEEWAY;

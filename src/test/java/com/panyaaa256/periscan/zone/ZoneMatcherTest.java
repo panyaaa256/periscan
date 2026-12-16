@@ -27,9 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Fabric docs describe: https://docs.fabricmc.net/develop/automatic-testing
  */
 class ZoneMatcherTest {
-	private static final ZoneMatcher.WaterloggedExclusions NO_EXCLUSIONS =
-			ZoneMatcher.WaterloggedExclusions.compile(List.of(), false, new ArrayList<>());
-
 	@BeforeAll
 	static void bootstrap() {
 		SharedConstants.tryDetectVersion();
@@ -38,7 +35,7 @@ class ZoneMatcherTest {
 
 	private static ZoneMatcher matcher(String... entries) {
 		List<String> invalid = new ArrayList<>();
-		ZoneMatcher matcher = ZoneMatcher.compile(List.of(entries), false, NO_EXCLUSIONS, invalid);
+		ZoneMatcher matcher = ZoneMatcher.compile(List.of(entries), false, invalid);
 		assertEquals(List.of(), invalid);
 		return matcher;
 	}
@@ -70,7 +67,7 @@ class ZoneMatcherTest {
 		void invalidEntriesAreCollectedAsWritten() {
 			List<String> invalid = new ArrayList<>();
 			ZoneMatcher.compile(List.of("minecraft:not_a_block", "Bad Id!", "#bad tag!", "minecraft:obsidian"),
-					false, NO_EXCLUSIONS, invalid);
+					false, invalid);
 			assertEquals(List.of("minecraft:not_a_block", "Bad Id!", "#bad tag!"), invalid);
 		}
 
@@ -164,7 +161,7 @@ class ZoneMatcherTest {
 		void laneEntriesOnlyMatchWhereThePredicateAllows() {
 			List<String> invalid = new ArrayList<>();
 			ZoneMatcher matcher = ZoneMatcher.compile(List.of("minecraft:obsidian"), List.of("#periscan:connecting"),
-					(x, z) -> x == 1, false, NO_EXCLUSIONS, invalid);
+					(x, z) -> x == 1, false, invalid);
 			BlockState fence = Blocks.OAK_FENCE.defaultBlockState();
 			assertTrue(matcher.matches(fence, 1, 0));
 			assertFalse(matcher.matches(fence, 2, 0));
@@ -178,7 +175,7 @@ class ZoneMatcherTest {
 		@Test
 		void onlyWaterloggedBlocksMatchWhenEnabled() {
 			List<String> invalid = new ArrayList<>();
-			ZoneMatcher matcher = ZoneMatcher.compile(List.of(), true, NO_EXCLUSIONS, invalid);
+			ZoneMatcher matcher = ZoneMatcher.compile(List.of(), true, invalid);
 			assertTrue(matcher.matches(waterlogged(Blocks.OAK_STAIRS), 0, 0));
 			assertFalse(matches(matcher, Blocks.OAK_STAIRS));
 			assertFalse(matches(matcher, Blocks.WATER), "plain water is never highlighted");
@@ -191,34 +188,19 @@ class ZoneMatcherTest {
 		}
 
 		@Test
-		void pushDestroyedBlocksCanBeExcluded() {
+		void pushDestroyedBlocksAreLeftOut() {
 			List<String> invalid = new ArrayList<>();
-			BlockState leaves = waterlogged(Blocks.OAK_LEAVES);
-			ZoneMatcher excluding = ZoneMatcher.compile(List.of(), true,
-					ZoneMatcher.WaterloggedExclusions.compile(List.of(), true, invalid), invalid);
-			ZoneMatcher keeping = ZoneMatcher.compile(List.of(), true,
-					ZoneMatcher.WaterloggedExclusions.compile(List.of(), false, invalid), invalid);
-			assertFalse(excluding.matches(leaves, 0, 0));
-			assertTrue(keeping.matches(leaves, 0, 0));
+			ZoneMatcher matcher = ZoneMatcher.compile(List.of(), true, invalid);
+			assertFalse(matcher.matches(waterlogged(Blocks.OAK_LEAVES), 0, 0));
 			// Stairs are not destroyed by pistons, so they stay.
-			assertTrue(excluding.matches(waterlogged(Blocks.OAK_STAIRS), 0, 0));
-		}
-
-		@Test
-		void blacklistExcludesListedBlocks() {
-			List<String> invalid = new ArrayList<>();
-			ZoneMatcher matcher = ZoneMatcher.compile(List.of(), true,
-					ZoneMatcher.WaterloggedExclusions.compile(List.of("minecraft:oak_stairs"), false, invalid), invalid);
-			assertFalse(matcher.matches(waterlogged(Blocks.OAK_STAIRS), 0, 0));
-			assertTrue(matcher.matches(waterlogged(Blocks.OAK_SLAB), 0, 0));
-		}
-
-		@Test
-		void listedBlocksMatchEvenIfBlacklistedForWaterlogging() {
-			List<String> invalid = new ArrayList<>();
-			ZoneMatcher matcher = ZoneMatcher.compile(List.of("minecraft:oak_stairs"), true,
-					ZoneMatcher.WaterloggedExclusions.compile(List.of("minecraft:oak_stairs"), false, invalid), invalid);
 			assertTrue(matcher.matches(waterlogged(Blocks.OAK_STAIRS), 0, 0));
+		}
+
+		@Test
+		void listedPushDestroyedBlocksStillMatch() {
+			List<String> invalid = new ArrayList<>();
+			ZoneMatcher matcher = ZoneMatcher.compile(List.of("minecraft:oak_leaves"), true, invalid);
+			assertTrue(matcher.matches(waterlogged(Blocks.OAK_LEAVES), 0, 0));
 		}
 	}
 

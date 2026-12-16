@@ -1,6 +1,7 @@
 package com.panyaaa256.periscan.network;
 
 import com.panyaaa256.periscan.PeriScan;
+import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -17,7 +18,7 @@ import java.util.List;
  */
 public record ObsidianRiskPayload(int scanId, List<ChunkLava> chunks) implements CustomPacketPayload {
 
-	/** The lava sources at risk (BlockPos longs) of one chunk. */
+	/** The lava sources at risk (BlockPos longs, all in the chunk) of one chunk; read back sorted. */
 	public record ChunkLava(int chunkX, int chunkZ, long[] positions) {
 	}
 
@@ -30,18 +31,24 @@ public record ObsidianRiskPayload(int scanId, List<ChunkLava> chunks) implements
 		buf.writeVarInt(scanId);
 		buf.writeVarInt(chunks.size());
 		for (ChunkLava chunk : chunks) {
-			buf.writeInt(chunk.chunkX());
-			buf.writeInt(chunk.chunkZ());
-			buf.writeLongArray(chunk.positions());
+			CompactCodec.writeSigned(buf, chunk.chunkX());
+			CompactCodec.writeSigned(buf, chunk.chunkZ());
+			CompactCodec.writePositions(buf, chunk.chunkX(), chunk.chunkZ(), chunk.positions());
 		}
 	}
 
 	private static ObsidianRiskPayload read(FriendlyByteBuf buf) {
 		int scanId = buf.readVarInt();
 		int count = buf.readVarInt();
+		// Each chunk takes 3 bytes at least.
+		if (count < 0 || count > buf.readableBytes() / 3) {
+			throw new DecoderException(count + " chunks in " + buf.readableBytes() + " bytes");
+		}
 		List<ChunkLava> chunks = new ArrayList<>(count);
 		for (int i = 0; i < count; i++) {
-			chunks.add(new ChunkLava(buf.readInt(), buf.readInt(), buf.readLongArray()));
+			int chunkX = CompactCodec.readSigned(buf);
+			int chunkZ = CompactCodec.readSigned(buf);
+			chunks.add(new ChunkLava(chunkX, chunkZ, CompactCodec.readPositions(buf, chunkX, chunkZ)));
 		}
 		return new ObsidianRiskPayload(scanId, chunks);
 	}

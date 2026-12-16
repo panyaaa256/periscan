@@ -7,20 +7,23 @@ public final class PeriPayloads {
 	// Upper bound of a scan request, which carries the client's block lists. The
 	// payload is split into vanilla-sized packets, so long lists still fit.
 	private static final int MAX_SCAN_START_SIZE = 1 << 20;
-	// Upper bound of one chunk's highlights. A zone whose list matches the
-	// common blocks can highlight most of a chunk: 16x16 columns times the scan
-	// height (up to about 2000 layers) times 8 bytes, for more than one zone.
-	private static final int MAX_CHUNK_RESULT_SIZE = 16 << 20;
-	// Every chunk of the largest region (512 x 512) listed once, 8 bytes each, with room to spare.
+	// Upper bound of the chunk results of one payload: the server sends a few
+	// thousand highlights in one, but one chunk can hold many more. A zone whose
+	// list matches the common blocks can highlight most of a chunk: 16x16 columns
+	// times the scan height (up to about 4000 layers) times a byte or so, for
+	// more than one zone.
+	private static final int MAX_CHUNK_RESULTS_SIZE = 16 << 20;
+	// Every chunk of the largest region (512 x 512) listed once, a few bytes for
+	// each run of them along Z: much less when they are side by side.
 	private static final int MAX_SCAN_FINISHED_SIZE = 4 << 20;
 	// Changed blocks of one tick, 9 bytes each.
 	private static final int MAX_BLOCK_UPDATES_SIZE = 16 << 20;
-	// Run highlights of the chunks changed in one tick, 8 bytes each.
+	// Run highlights of the chunks changed in one tick, 3 bytes each at most.
 	private static final int MAX_FALLING_RUNS_SIZE = 16 << 20;
 	// Every profile of a server, a few hundred bytes each at most.
 	private static final int MAX_PROFILE_SYNC_RESPONSE_SIZE = 4 << 20;
-	// Lava at risk in the chunks of one area of the prediction, 8 bytes each: a
-	// lava lake can fill whole chunks.
+	// Lava at risk in the chunks of one area of the prediction, 3 bytes each at
+	// most: a lava lake can fill whole chunks.
 	private static final int MAX_OBSIDIAN_RISK_SIZE = 16 << 20;
 
 	private PeriPayloads() {
@@ -30,7 +33,7 @@ public final class PeriPayloads {
 		PayloadTypeRegistry.clientboundConfiguration().register(ProtocolPayload.TYPE, ProtocolPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().registerLarge(ScanStartPayload.TYPE, ScanStartPayload.CODEC, MAX_SCAN_START_SIZE);
 		PayloadTypeRegistry.serverboundPlay().register(ScanStopPayload.TYPE, ScanStopPayload.CODEC);
-		PayloadTypeRegistry.clientboundPlay().registerLarge(ChunkResultPayload.TYPE, ChunkResultPayload.CODEC, MAX_CHUNK_RESULT_SIZE);
+		PayloadTypeRegistry.clientboundPlay().registerLarge(ChunkResultsPayload.TYPE, ChunkResultsPayload.CODEC, MAX_CHUNK_RESULTS_SIZE);
 		// Lists chunks by the thousand when a large region is mostly ungenerated.
 		PayloadTypeRegistry.clientboundPlay().registerLarge(ScanFinishedPayload.TYPE, ScanFinishedPayload.CODEC, MAX_SCAN_FINISHED_SIZE);
 		// A world eater or a large explosion changes thousands of blocks in one tick.

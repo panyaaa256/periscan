@@ -1,6 +1,7 @@
 package com.panyaaa256.periscan.network;
 
 import com.panyaaa256.periscan.PeriScan;
+import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -16,7 +17,7 @@ import java.util.List;
  */
 public record FallingRunsPayload(int scanId, List<ChunkRuns> chunks) implements CustomPacketPayload {
 
-	/** The highlighted blocks (BlockPos longs) of one chunk, by run direction. */
+	/** The highlighted blocks (BlockPos longs, all in the chunk) of one chunk, by run direction; read back sorted. */
 	public record ChunkRuns(int chunkX, int chunkZ, long[] alongX, long[] alongZ) {
 	}
 
@@ -29,19 +30,26 @@ public record FallingRunsPayload(int scanId, List<ChunkRuns> chunks) implements 
 		buf.writeVarInt(scanId);
 		buf.writeVarInt(chunks.size());
 		for (ChunkRuns chunk : chunks) {
-			buf.writeInt(chunk.chunkX());
-			buf.writeInt(chunk.chunkZ());
-			buf.writeLongArray(chunk.alongX());
-			buf.writeLongArray(chunk.alongZ());
+			CompactCodec.writeSigned(buf, chunk.chunkX());
+			CompactCodec.writeSigned(buf, chunk.chunkZ());
+			CompactCodec.writePositions(buf, chunk.chunkX(), chunk.chunkZ(), chunk.alongX());
+			CompactCodec.writePositions(buf, chunk.chunkX(), chunk.chunkZ(), chunk.alongZ());
 		}
 	}
 
 	private static FallingRunsPayload read(FriendlyByteBuf buf) {
 		int scanId = buf.readVarInt();
 		int count = buf.readVarInt();
+		// Each chunk takes 4 bytes at least.
+		if (count < 0 || count > buf.readableBytes() / 4) {
+			throw new DecoderException(count + " chunks in " + buf.readableBytes() + " bytes");
+		}
 		List<ChunkRuns> chunks = new ArrayList<>(count);
 		for (int i = 0; i < count; i++) {
-			chunks.add(new ChunkRuns(buf.readInt(), buf.readInt(), buf.readLongArray(), buf.readLongArray()));
+			int chunkX = CompactCodec.readSigned(buf);
+			int chunkZ = CompactCodec.readSigned(buf);
+			chunks.add(new ChunkRuns(chunkX, chunkZ, CompactCodec.readPositions(buf, chunkX, chunkZ),
+					CompactCodec.readPositions(buf, chunkX, chunkZ)));
 		}
 		return new FallingRunsPayload(scanId, chunks);
 	}

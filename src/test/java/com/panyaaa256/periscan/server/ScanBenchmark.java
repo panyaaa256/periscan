@@ -1,5 +1,7 @@
 package com.panyaaa256.periscan.server;
 
+import com.panyaaa256.periscan.compat.ChunkPosCompat;
+import com.panyaaa256.periscan.network.ChunkResultsPayload;
 import com.panyaaa256.periscan.obsidian.FluidClasses;
 import com.panyaaa256.periscan.obsidian.ObsidianRiskSolver;
 import com.panyaaa256.periscan.obsidian.TntBlast;
@@ -9,8 +11,12 @@ import com.panyaaa256.periscan.scan.ScanSettings;
 import com.panyaaa256.periscan.scan.ScanSettings.BlockZone;
 import com.panyaaa256.periscan.scan.ZoneDefaults;
 import com.panyaaa256.periscan.scan.ZoneScanner;
+import com.panyaaa256.periscan.zone.Zone;
 import com.panyaaa256.periscan.zone.ZoneLayout;
+import io.netty.buffer.Unpooled;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import net.minecraft.SharedConstants;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -111,6 +117,81 @@ class ScanBenchmark {
 			}
 			return sum[1];
 		}, () -> "found " + sum[0]);
+	}
+
+	/**
+	 * The bytes of the chunk results a player gets for the region, as
+	 * ChunkResultsPayloads of up to 4096 chunks (a tick's worth), against one
+	 * payload a chunk with 8 bytes a highlight, as before protocol version 3.
+	 * Counts the payload and its identifier, not the frame around it.
+	 */
+	@Test
+	void resultBytes() {
+		for (boolean eater : new boolean[] {true, false}) {
+			ZoneScanner scanner = scanner(playerSettings(eater));
+			long before = 0;
+			long after = 0;
+			long highlights = 0;
+			LongArrayList empty = new LongArrayList();
+			List<ChunkResultsPayload.ChunkHighlights> results = new ArrayList<>();
+			// The region 8 times over: the chunks of a 64 x 64 region.
+			for (int copy = 0; copy < 64; copy++) {
+				for (int chunkX = 0; chunkX < SIDE; chunkX++) {
+					for (int chunkZ = 0; chunkZ < SIDE; chunkZ++) {
+						LongArrayList[] found = new LongArrayList[Zone.VALUES.length];
+						for (int zone = 0; zone < found.length; zone++) {
+							found[zone] = new LongArrayList();
+						}
+						scanner.scanChunk(chunkX, chunkZ, chunks[chunkX * SIDE + chunkZ], MIN_SECTION_Y, FLOOR_Y, MAX_Y,
+								(zone, pos) -> found[zone.ordinal()].add(pos));
+						// The packet id, "periscan:chunk_result", the scan id and the chunk's coordinates.
+						before += 1 + 22 + 1 + 8;
+						long[][] positions = new long[found.length][];
+						int count = 0;
+						for (int zone = 0; zone < found.length; zone++) {
+							positions[zone] = found[zone].toLongArray();
+							before += varIntSize(positions[zone].length) + 8L * positions[zone].length;
+							count += positions[zone].length;
+						}
+						highlights += count;
+						// Each copy of the region its own place: 8 regions side by side along X.
+						int x = chunkX + copy % 8 * SIDE;
+						int z = chunkZ + copy / 8 * SIDE;
+						if (count == 0) {
+							empty.add(ChunkPosCompat.chunkKey(x, z));
+						} else {
+							results.add(new ChunkResultsPayload.ChunkHighlights(chunkX, chunkZ, positions));
+						}
+						if (empty.size() + results.size() == 4096) {
+							after += encodedSize(new ChunkResultsPayload(1, empty.toLongArray(), List.copyOf(results)));
+							empty.clear();
+							results.clear();
+						}
+					}
+				}
+			}
+			if (!empty.isEmpty() || !results.isEmpty()) {
+				after += encodedSize(new ChunkResultsPayload(1, empty.toLongArray(), List.copyOf(results)));
+			}
+			System.out.printf(Locale.ROOT, "BENCH result bytes, %s: %d before, %d after (%d highlights, %d chunks)%n",
+					eater ? "every zone" : "trenches only", before, after, highlights, 64 * SIDE * SIDE);
+		}
+	}
+
+	private static int varIntSize(int value) {
+		int size = 1;
+		while ((value & -128) != 0) {
+			value >>>= 7;
+			size++;
+		}
+		return size;
+	}
+
+	/** The bytes of the payload with its identifier ("periscan:chunk_results") and the packet id. */
+	private static long encodedSize(ChunkResultsPayload payload) {
+		FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+		ChunkResultsPayload.CODEC.encode(buf, payload);
+		return 1 + 23 + buf.readableBytes();
 	}
 
 	@Test

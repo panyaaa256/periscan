@@ -73,7 +73,7 @@ class FallingRunTrackerTest {
 	/** Marks the default X line dirty and recomputes it. */
 	private static void recompute(FallingRunTracker tracker, FakeWorld world, ZoneLayout.Rect region, int threshold) {
 		tracker.markChunk(List.of(new ZoneLayout.TrenchStrip(new ZoneLayout.Rect(region.minX(), Z, region.maxX(), Z), true)),
-				0, 0, Y, Y, (x, y, z) -> RunBlock.SKIPS);
+				0, 0, Y, Y, (x, y, z) -> RunBlock.SKIPS, false);
 		tracker.flush(world, region, threshold);
 	}
 
@@ -157,7 +157,7 @@ class FallingRunTrackerTest {
 			}
 			FallingRunTracker tracker = new FallingRunTracker();
 			tracker.markChunk(List.of(new ZoneLayout.TrenchStrip(new ZoneLayout.Rect(Z, 0, Z, 15), false)),
-					0, 0, Y, Y, world);
+					0, 0, Y, Y, world, false);
 			tracker.flush(world, ONE_CHUNK, 3);
 			assertTrue(tracker.alongX().isEmpty());
 			assertEquals(3, tracker.alongZ().size());
@@ -264,7 +264,7 @@ class FallingRunTrackerTest {
 				world.set(x, Y, 1, RunBlock.BREAKS);
 			}
 			FallingRunTracker tracker = new FallingRunTracker();
-			tracker.markChunk(strips, 0, 0, Y, Y, world);
+			tracker.markChunk(strips, 0, 0, Y, Y, world, false);
 			assertTrue(tracker.isLineDirty(true, 0, Y));
 			assertFalse(tracker.isLineDirty(true, 1, Y), "a fully breaking line cannot change");
 			assertTrue(tracker.isLineDirty(true, 2, Y));
@@ -281,9 +281,42 @@ class FallingRunTrackerTest {
 				world.set(x, Y, 1, RunBlock.BREAKS);
 			}
 			FallingRunTracker tracker = new FallingRunTracker();
-			tracker.markChunk(strips, 1, 0, Y, Y, world);
+			tracker.markChunk(strips, 1, 0, Y, Y, world, false);
 			assertFalse(tracker.isLineDirty(true, 1, Y));
 			assertTrue(tracker.isLineDirty(true, 0, Y));
+		}
+
+		@Test
+		void countsOnlyMarksTheLinesWithACountingBlock() {
+			FakeWorld world = new FakeWorld();
+			world.set(5, Y, 0, RunBlock.COUNTS);
+			for (int x = 0; x <= 15; x++) {
+				world.set(x, Y, 1, RunBlock.BREAKS);
+			}
+			FallingRunTracker tracker = new FallingRunTracker();
+			tracker.markChunk(strips, 0, 0, Y, Y, world, true);
+			assertTrue(tracker.isLineDirty(true, 0, Y));
+			assertFalse(tracker.isLineDirty(true, 1, Y));
+			assertFalse(tracker.isLineDirty(true, 2, Y), "skipped blocks alone are left out");
+		}
+
+		@Test
+		void countsOnlyFindsRunsAcrossSkippedChunksOnceAllAreMarked() {
+			// A run from chunk 0 through a skipped stretch to chunk 2: chunk 1
+			// marks nothing, yet the flush after all three finds the whole run.
+			FakeWorld world = new FakeWorld();
+			world.set(14, Y, Z, RunBlock.COUNTS);
+			world.set(15, Y, Z, RunBlock.COUNTS);
+			world.set(32, Y, Z, RunBlock.COUNTS);
+			world.set(33, Y, Z, RunBlock.BREAKS);
+			world.set(13, Y, Z, RunBlock.BREAKS);
+			List<ZoneLayout.TrenchStrip> line = List.of(new ZoneLayout.TrenchStrip(new ZoneLayout.Rect(0, Z, 47, Z), true));
+			FallingRunTracker tracker = new FallingRunTracker();
+			for (int chunkX = 0; chunkX < 3; chunkX++) {
+				tracker.markChunk(line, chunkX, 0, Y, Y, world, true);
+			}
+			tracker.flush(world, new ZoneLayout.Rect(0, 0, 47, 15), 3);
+			assertEquals(Set.of(14, 15, 32), highlightedX(tracker));
 		}
 	}
 

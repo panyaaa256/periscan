@@ -2,6 +2,7 @@ package com.panyaaa256.periscan.scan;
 
 import com.panyaaa256.periscan.obsidian.FluidClasses;
 import com.panyaaa256.periscan.obsidian.ObsidianRiskSolver;
+import com.panyaaa256.periscan.obsidian.TestFluidClasses;
 import com.panyaaa256.periscan.obsidian.TntBlast;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -9,10 +10,14 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.Random;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -61,6 +66,58 @@ class ObsidianRiskTrackerTest {
 
 	private static int index(ObsidianRiskTracker tracker, int x, int y, int z) {
 		return ((y - tracker.minY()) << 8) | (z << 4) | x;
+	}
+
+	@Test
+	void extractKeepsTheClassOfEachBlock() {
+		// Layers -55 (in the section from -64) to 70 (in the section from 64).
+		FluidClasses classes = TestFluidClasses.of(TntBlast.explosionHeight(75),
+				state -> state.isAir() || state.is(Blocks.SHORT_GRASS));
+		ObsidianRiskTracker tracker = new ObsidianRiskTracker(0, 0, 15, 15, classes,
+				new ObsidianRiskSolver.Settings(2, 70, -50, 4), -64, 319);
+		assertEquals(-55, tracker.minY());
+		assertEquals(70, tracker.maxY());
+
+		BlockState[] mixed = {Blocks.STONE.defaultBlockState(), Blocks.WATER.defaultBlockState(),
+				Blocks.LAVA.defaultBlockState(), Blocks.AIR.defaultBlockState(), Blocks.SHORT_GRASS.defaultBlockState(),
+				Blocks.OBSIDIAN.defaultBlockState(), Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, 3)};
+		Random random = new Random(11);
+		LevelChunkSection[] sections = new LevelChunkSection[9];
+		for (int i : new int[] {0, 6, 7, 8}) {
+			sections[i] = TestSections.empty();
+			for (int n = 0; n < 2000; n++) {
+				sections[i].setBlockState(random.nextInt(16), random.nextInt(16), random.nextInt(16),
+						mixed[random.nextInt(mixed.length)], false);
+			}
+		}
+		sections[1] = TestSections.global();
+		sections[2] = filled(Blocks.STONE.defaultBlockState());
+		sections[3] = filled(Blocks.WATER.defaultBlockState());
+		sections[4] = TestSections.empty();
+
+		byte[] data = tracker.extract(sections, -4);
+		assertEquals((70 + 55 + 1) * 256, data.length);
+		for (int y = -55; y <= 70; y++) {
+			LevelChunkSection section = sections[(y >> 4) + 4];
+			for (int z = 0; z < 16; z++) {
+				for (int x = 0; x < 16; x++) {
+					byte expected = section == null ? FluidClasses.OPEN : classes.of(section.getBlockState(x, y & 15, z));
+					assertEquals(expected, data[index(tracker, x, y, z)], x + " " + y + " " + z);
+				}
+			}
+		}
+	}
+
+	private static LevelChunkSection filled(BlockState state) {
+		LevelChunkSection section = TestSections.empty();
+		for (int y = 0; y < 16; y++) {
+			for (int z = 0; z < 16; z++) {
+				for (int x = 0; x < 16; x++) {
+					section.setBlockState(x, y, z, state, false);
+				}
+			}
+		}
+		return section;
 	}
 
 	@Test

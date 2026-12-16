@@ -1,10 +1,12 @@
 package com.panyaaa256.periscan.zone;
 
+import com.panyaaa256.periscan.compat.ChunkPosCompat;
 import com.panyaaa256.periscan.scan.ScanSettings;
 import net.minecraft.world.level.ChunkPos;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.LongConsumer;
 
 /**
  * Computes the zone rectangles (in block coordinates, XZ plane, bounds inclusive)
@@ -293,8 +295,13 @@ public final class ZoneLayout {
 
 	/** Whether any enabled zone rect intersects the given chunk. */
 	public boolean intersectsChunk(ChunkPos pos) {
-		int minBX = pos.getMinBlockX();
-		int minBZ = pos.getMinBlockZ();
+		return intersectsChunk(ChunkPosCompat.chunkX(pos), ChunkPosCompat.chunkZ(pos));
+	}
+
+	/** Whether any enabled zone rect intersects the chunk at the chunk coordinates. */
+	public boolean intersectsChunk(int chunkX, int chunkZ) {
+		int minBX = chunkX << 4;
+		int minBZ = chunkZ << 4;
 		if (!scanBounds.valid() || !scanBounds.intersectsChunk(minBX, minBZ)) {
 			return false;
 		}
@@ -306,11 +313,20 @@ public final class ZoneLayout {
 		return false;
 	}
 
-	/** All chunk positions that intersect some enabled zone rect. */
+	/** All chunk positions that intersect some enabled zone rect, X by X, then Z by Z. */
 	public List<ChunkPos> chunks() {
 		List<ChunkPos> result = new ArrayList<>();
+		forEachChunk(key -> result.add(new ChunkPos(ChunkPos.getX(key), ChunkPos.getZ(key))));
+		return result;
+	}
+
+	/**
+	 * Calls the action with the key (see {@link ChunkPosCompat#chunkKey(int, int)})
+	 * of each chunk of {@link #chunks()}, in the same order, without making the list.
+	 */
+	public void forEachChunk(LongConsumer action) {
 		if (!scanBounds.valid()) {
-			return result;
+			return;
 		}
 		int minCX = scanBounds.minX >> 4;
 		int maxCX = scanBounds.maxX >> 4;
@@ -318,12 +334,10 @@ public final class ZoneLayout {
 		int maxCZ = scanBounds.maxZ >> 4;
 		for (int cx = minCX; cx <= maxCX; cx++) {
 			for (int cz = minCZ; cz <= maxCZ; cz++) {
-				ChunkPos pos = new ChunkPos(cx, cz);
-				if (intersectsChunk(pos)) {
-					result.add(pos);
+				if (intersectsChunk(cx, cz)) {
+					action.accept(ChunkPosCompat.chunkKey(cx, cz));
 				}
 			}
 		}
-		return result;
 	}
 }

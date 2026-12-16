@@ -6,8 +6,6 @@ import com.panyaaa256.periscan.persist.PeriProfile;
 import com.panyaaa256.periscan.scan.ScanSettings;
 import com.panyaaa256.periscan.scan.ZoneScanner;
 import com.panyaaa256.periscan.zone.ZoneLayout;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongCollection;
 import it.unimi.dsi.fastutil.longs.LongIterator;
@@ -61,7 +59,21 @@ final class SharedScan implements ScanWork {
 		SCANNED,
 		UNGENERATED,
 		/** The server could not load it from the save. */
-		UNREADABLE
+		UNREADABLE;
+
+		private static final ChunkState[] VALUES = values();
+	}
+
+	// The bits of a chunk in states: its ChunkState's ordinal, and whether it is
+	// read again after it was found ungenerated or unreadable (see attach). The
+	// ordinal takes the bits of STATE: at most 4 states (checked below).
+	private static final int STATE = 3;
+	private static final int RETRIED = 4;
+
+	static {
+		if (ChunkState.VALUES.length > STATE + 1) {
+			throw new IllegalStateException(ChunkState.VALUES.length + " chunk states do not fit the bits of STATE");
+		}
 	}
 
 	private final String name;
@@ -75,16 +87,16 @@ final class SharedScan implements ScanWork {
 	private final int maxY;
 
 	// Chunks (ChunkPos longs) of the profile that have not had their turn yet.
-	private final LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
+	private final ChunkQueue queue;
 	// The chunks of the profile that were not FULL at their turn, being read.
 	private final ChunkReader reads = new ChunkReader();
-	private final LongOpenHashSet scanned = new LongOpenHashSet();
-	private final LongOpenHashSet ungenerated = new LongOpenHashSet();
-	private final LongOpenHashSet unreadable = new LongOpenHashSet();
-	// Chunks read again after they were found ungenerated or unreadable (see attach).
-	private final LongOpenHashSet retried = new LongOpenHashSet();
-	// The blocks of the server's list (BlockPos longs) in each scanned chunk that has some.
-	private final Long2ObjectOpenHashMap<LongOpenHashSet> found = new Long2ObjectOpenHashMap<>();
+	// What the scan knows of each chunk (see STATE and RETRIED), and how many are in each state.
+	private final ChunkGrid states;
+	private final int[] stateCounts = new int[ChunkState.VALUES.length];
+	// The blocks of the server's list in the scanned chunks, as last scanned.
+	private final FoundBlocks found;
+	// For scan: the blocks of the server's list in the chunk being scanned (BlockPos longs).
+	private final LongArrayList inChunk = new LongArrayList();
 	// Positions (BlockPos longs) of the profile's columns whose block changed this tick.
 	private final LongOpenHashSet changedBlocks = new LongOpenHashSet();
 	// Null without a prediction.
@@ -113,12 +125,13 @@ final class SharedScan implements ScanWork {
 		this.region = scanner.layout().region();
 		this.minY = scanner.minY(level);
 		this.maxY = scanner.maxY(level);
+		this.found = new FoundBlocks(minY);
 		// The eater area is the whole profile (see SharedScanConfig.scanSettings).
 		this.risk = prediction == null ? null
 				: ObsidianRiskWork.of(prediction, scanner.layout().eaterArea(), minY, level);
-		for (ChunkPos chunk : scanner.layout().chunks()) {
-			queue.enqueue(ChunkPosCompat.chunkKey(chunk));
-		}
+		this.queue = new ChunkQueue(scanner.layout());
+		this.states = ChunkGrid.covering(scanner.layout().scanBounds());
+		scanner.layout().forEachChunk(key -> stateCounts[ChunkState.PENDING.ordinal()]++);
 	}
 
 	/** The name of the server profile. */
@@ -159,7 +172,28 @@ final class SharedScan implements ScanWork {
 
 	/** The number of chunks of the profile. */
 	int chunkCount() {
-		return scanned.size() + ungenerated.size() + unreadable.size() + reads.size() + queue.size();
+		int count = 0;
+		for (int stateCount : stateCounts) {
+			count += stateCount;
+		}
+		return count;
+	}
+
+	private int count(ChunkState state) {
+		return stateCounts[state.ordinal()];
+	}
+
+	/** Moves the chunk to the state, and tells the sessions when it has had its turn. */
+	private void setState(long chunkKey, ChunkState state, boolean retried) {
+		ChunkState was = state(chunkKey);
+		stateCounts[was.ordinal()]--;
+		stateCounts[state.ordinal()]++;
+		states.set(chunkKey, state.ordinal() | (retried ? RETRIED : 0));
+		if (state != ChunkState.PENDING) {
+			for (ServerScanSession session : sessions) {
+				session.sharedChunkDone(chunkKey);
+			}
+		}
 	}
 
 	/** Whether the scan is of exactly this area (chunk coordinates, inclusive). */
@@ -188,18 +222,21 @@ final class SharedScan implements ScanWork {
 				session.sharedRiskChanged(it.nextLong());
 			}
 		}
-		retry(ungenerated);
-		retry(unreadable);
+		retry(ChunkState.UNGENERATED);
+		retry(ChunkState.UNREADABLE);
 	}
 
-	private void retry(LongOpenHashSet chunks) {
-		LongIterator it = chunks.iterator();
-		while (it.hasNext()) {
-			long key = it.nextLong();
-			queue.enqueue(key);
-			retried.add(key);
+	private void retry(ChunkState state) {
+		if (count(state) == 0) {
+			return;
 		}
-		chunks.clear();
+		LongArrayList chunks = new LongArrayList(count(state));
+		states.forEach(state.ordinal(), chunks::add);
+		for (int i = 0; i < chunks.size(); i++) {
+			long key = chunks.getLong(i);
+			setState(key, ChunkState.PENDING, true);
+			queue.enqueue(key);
+		}
 	}
 
 	/**
@@ -207,9 +244,10 @@ final class SharedScan implements ScanWork {
 	 * ungenerated or unreadable: a session found it generated since.
 	 */
 	void readAgain(long chunkKey) {
-		if (ungenerated.remove(chunkKey) || unreadable.remove(chunkKey)) {
+		ChunkState state = state(chunkKey);
+		if (state == ChunkState.UNGENERATED || state == ChunkState.UNREADABLE) {
+			setState(chunkKey, ChunkState.PENDING, true);
 			queue.enqueueFirst(chunkKey);
-			retried.add(chunkKey);
 		}
 	}
 
@@ -227,25 +265,23 @@ final class SharedScan implements ScanWork {
 		return !sessions.isEmpty();
 	}
 
+	/** What the scan knows of the chunk (a ChunkPos long); PENDING outside the profile. */
 	ChunkState state(long chunkKey) {
-		if (scanned.contains(chunkKey)) {
-			return ChunkState.SCANNED;
-		}
-		if (ungenerated.contains(chunkKey)) {
-			return ChunkState.UNGENERATED;
-		}
-		return unreadable.contains(chunkKey) ? ChunkState.UNREADABLE : ChunkState.PENDING;
+		return ChunkState.VALUES[states.get(chunkKey) & STATE];
 	}
 
-	/** The blocks of the server's list in the scanned chunk (ChunkPos long), or null for none. Do not modify. */
-	LongOpenHashSet found(long chunkKey) {
-		return found.get(chunkKey);
+	/**
+	 * The blocks of the server's list in the scanned chunk (a ChunkPos long),
+	 * in the columns of the area and the layers from minY to maxY (inclusive):
+	 * what a player whose settings have that area and those layers sees of them.
+	 */
+	long[] found(long chunkKey, ZoneLayout.Rect area, int minY, int maxY) {
+		return found.cut(chunkKey, area, minY, maxY);
 	}
 
 	/** Whether the block (a BlockPos long) is of the server's list, as last scanned. */
 	boolean foundAt(long pos) {
-		LongOpenHashSet inChunk = found.get(chunkKeyOf(pos));
-		return inChunk != null && inChunk.contains(pos);
+		return found.contains(pos);
 	}
 
 	/** The obsidian prediction, or null when the scan does not work one out. */
@@ -316,7 +352,6 @@ final class SharedScan implements ScanWork {
 			return;
 		}
 		long tick = server.getTickCount();
-		boolean[] matches = {false};
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		LongIterator it = changedBlocks.iterator();
 		while (it.hasNext()) {
@@ -331,19 +366,10 @@ final class SharedScan implements ScanWork {
 				risk.onBlockChanged(pos.getX(), pos.getY(), pos.getZ(), state, tick);
 			}
 			long chunkKey = chunkKeyOf(key);
-			if (pos.getY() < minY || pos.getY() > maxY || !scanned.contains(chunkKey)) {
+			if (pos.getY() < minY || pos.getY() > maxY || state(chunkKey) != ChunkState.SCANNED) {
 				continue;
 			}
-			matches[0] = false;
-			scanner.scanBlock(pos.getX(), pos.getY(), pos.getZ(), state, (zone, ignored) -> matches[0] = true);
-			if (matches[0]) {
-				found.computeIfAbsent(chunkKey, k -> new LongOpenHashSet()).add(key);
-			} else {
-				LongOpenHashSet inChunk = found.get(chunkKey);
-				if (inChunk != null && inChunk.remove(key) && inChunk.isEmpty()) {
-					found.remove(chunkKey);
-				}
-			}
+			found.update(key, scanner.zonesOf(pos.getX(), pos.getY(), pos.getZ(), state) != 0);
 		}
 		changedBlocks.clear();
 	}
@@ -380,32 +406,26 @@ final class SharedScan implements ScanWork {
 		if (level == null) {
 			return 0;
 		}
-		int scannedBefore = scanned.size();
+		int scannedBefore = count(ChunkState.SCANNED);
 		long tick = server.getTickCount();
 		reads.poll(level, deadline, (chunkX, chunkZ, state, chunk) -> {
-			long key = ChunkPosCompat.chunkKey(new ChunkPos(chunkX, chunkZ));
+			long key = ChunkPosCompat.chunkKey(chunkX, chunkZ);
 			switch (state) {
 				case GENERATED -> scan(chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), tick);
-				case UNGENERATED -> {
-					retried.remove(key);
-					ungenerated.add(key);
-				}
-				case UNREADABLE -> {
-					retried.remove(key);
-					unreadable.add(key);
-				}
+				case UNGENERATED -> setState(key, ChunkState.UNGENERATED, false);
+				case UNREADABLE -> setState(key, ChunkState.UNREADABLE, false);
 			}
 		});
 		while (!queue.isEmpty() && System.nanoTime() < deadline) {
-			long key = queue.firstLong();
+			long key = queue.first();
 			int chunkX = ChunkPos.getX(key);
 			int chunkZ = ChunkPos.getZ(key);
 			LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
 			if (chunk != null) {
-				queue.dequeueLong();
+				queue.dequeue();
 				scan(chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), tick);
 			} else if (reads.size() < MAX_READS_IN_FLIGHT) {
-				queue.dequeueLong();
+				queue.dequeue();
 				reads.read(level, chunkX, chunkZ);
 			} else {
 				break;
@@ -417,28 +437,24 @@ final class SharedScan implements ScanWork {
 			reported = true;
 			PeriScan.LOGGER.info("PeriScan: scanned server profile {} for everyone in {} s: {} chunks, {} not generated, {} unreadable",
 					name, String.format(Locale.ROOT, "%.1f", (System.nanoTime() - startNanos) / 1e9),
-					scanned.size(), ungenerated.size(), unreadable.size());
+					count(ChunkState.SCANNED), count(ChunkState.UNGENERATED), count(ChunkState.UNREADABLE));
 		}
 		// The prediction waits for the scan, as a player's does: it reads the same chunks again.
 		if (scannedAll && risk != null) {
 			risk.step(server, level, deadline);
 		}
-		return scanned.size() - scannedBefore;
+		return count(ChunkState.SCANNED) - scannedBefore;
 	}
 
 	private void scan(int chunkX, int chunkZ, LevelChunkSection[] sections, int minSectionY, long tick) {
-		long key = ChunkPosCompat.chunkKey(new ChunkPos(chunkX, chunkZ));
-		LongOpenHashSet inChunk = new LongOpenHashSet();
+		long key = ChunkPosCompat.chunkKey(chunkX, chunkZ);
+		inChunk.clear();
 		scanner.scanChunk(chunkX, chunkZ, sections, minSectionY, minY, maxY, (zone, pos) -> inChunk.add(pos));
-		if (inChunk.isEmpty()) {
-			found.remove(key);
-		} else {
-			inChunk.trim();
-			found.put(key, inChunk);
-		}
-		scanned.add(key);
+		found.putChunk(chunkX, chunkZ, inChunk);
+		boolean retried = (states.get(key) & RETRIED) != 0;
+		setState(key, ChunkState.SCANNED, false);
 		// A chunk generated since it was found ungenerated: the prediction around it read it without blocks.
-		if (retried.remove(key) && risk != null) {
+		if (retried && risk != null) {
 			risk.tracker().chunkChanged(chunkX, chunkZ, tick);
 		}
 	}
@@ -449,6 +465,6 @@ final class SharedScan implements ScanWork {
 	}
 
 	private static long chunkKeyOf(long pos) {
-		return ChunkPosCompat.chunkKey(new ChunkPos(BlockPos.getX(pos) >> 4, BlockPos.getZ(pos) >> 4));
+		return ChunkPosCompat.chunkKey(BlockPos.getX(pos) >> 4, BlockPos.getZ(pos) >> 4);
 	}
 }

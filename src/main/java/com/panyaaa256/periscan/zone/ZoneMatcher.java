@@ -295,17 +295,34 @@ public final class ZoneMatcher {
 		}
 	}
 
+	/** Whether the matcher highlights the block at the column. */
 	public boolean matches(BlockState state, int x, int z) {
+		return matchesAnywhere(state) || matchesInLane(state) && lanePredicate.test(x, z);
+	}
+
+	/**
+	 * Whether the matcher highlights the state in every column. Like
+	 * {@link #matchesInLane}, it depends on the state alone, so a scan can
+	 * work it out once for each state (see ZoneScanner).
+	 */
+	public boolean matchesAnywhere(BlockState state) {
 		if (everythingButLiquids) {
 			return !state.isAir() && !(state.getBlock() instanceof LiquidBlock);
 		}
-		if (main.matches(state)) {
-			return true;
-		}
-		if (laneRestricted != null && lanePredicate.test(x, z) && laneRestricted.matches(state)) {
-			return true;
-		}
-		return includeWaterlogged && isHighlightedWaterlogged(state);
+		return main.matches(state) || includeWaterlogged && isHighlightedWaterlogged(state);
+	}
+
+	/**
+	 * Whether the matcher highlights the state in the columns its lane
+	 * predicate accepts (see {@link #laneMatters}): those of the lane entries.
+	 */
+	public boolean matchesInLane(BlockState state) {
+		return laneRestricted != null && laneRestricted.matches(state);
+	}
+
+	/** Whether the lane entries are highlighted in the column. */
+	public boolean laneMatters(int x, int z) {
+		return lanePredicate != null && lanePredicate.test(x, z);
 	}
 
 	/**

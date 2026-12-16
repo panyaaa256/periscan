@@ -7,7 +7,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Server to client: every chunk of the region has had its turn. Every chunk
- * not listed here has been sent as a ChunkResultPayload.
+ * not listed here has been sent in a ChunkResultsPayload. The lists are
+ * written as sets (see {@link CompactCodec}), and read back sorted.
  *
  * @param scanId      the scan request (ScanStartPayload) this belongs to
  * @param ungenerated chunks (ChunkPos longs) not generated yet (or only partly), so not scanned
@@ -24,13 +25,16 @@ public record ScanFinishedPayload(int scanId, long[] ungenerated, long[] unreada
 
 	private void write(FriendlyByteBuf buf) {
 		buf.writeVarInt(scanId);
-		buf.writeLongArray(ungenerated);
-		buf.writeLongArray(unreadable);
+		CompactCodec.writeChunks(buf, ungenerated);
+		CompactCodec.writeChunks(buf, unreadable);
 		buf.writeBoolean(obsidianRisk);
 	}
 
 	private static ScanFinishedPayload read(FriendlyByteBuf buf) {
-		return new ScanFinishedPayload(buf.readVarInt(), buf.readLongArray(), buf.readLongArray(), buf.readBoolean());
+		int scanId = buf.readVarInt();
+		long[] ungenerated = CompactCodec.readChunks(buf);
+		long[] unreadable = CompactCodec.readChunks(buf);
+		return new ScanFinishedPayload(scanId, ungenerated, unreadable, buf.readBoolean());
 	}
 
 	@Override

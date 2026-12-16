@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntConsumer;
 
@@ -37,6 +38,11 @@ import java.util.function.IntConsumer;
  * <p>A block change marks the areas around it to be worked out again, once
  * the changes there have settled for a while: a running eater changes blocks
  * all the time.
+ *
+ * <p>Use a tracker on one thread at a time, but {@link #extract}: it changes
+ * nothing in the tracker, so chunks may be classed on any thread. It reads
+ * their sections through palettes kept for each thread (where the scanners
+ * keep one each, as they are used on one thread).
  */
 public final class ObsidianRiskTracker {
 	/** Side of an area, in chunks. */
@@ -46,6 +52,10 @@ public final class ObsidianRiskTracker {
 	// ...or until it has waited this long since its first change.
 	private static final long MAX_WAIT_TICKS = 600;
 	private static final byte[] NO_DATA = new byte[0];
+	// For extract, which may run on any thread (see the class comment): the
+	// section being read, and the class of each state of its palette.
+	private static final ThreadLocal<SectionPalette> PALETTE = ThreadLocal.withInitial(SectionPalette::new);
+	private static final ThreadLocal<byte[]> PALETTE_CLASSES = ThreadLocal.withInitial(() -> new byte[SectionPalette.MAX_SIZE]);
 
 	// The eater area, in blocks (inclusive).
 	private final int minX;
@@ -256,16 +266,34 @@ public final class ObsidianRiskTracker {
 	 */
 	public byte[] extract(LevelChunkSection[] sections, int minSectionY) {
 		byte[] data = new byte[(maxY - minY + 1) << 8];
-		for (int y = minY; y <= maxY; y++) {
-			int index = (y >> 4) - minSectionY;
+		SectionPalette palette = PALETTE.get();
+		byte[] paletteClasses = PALETTE_CLASSES.get();
+		for (int sectionY = minY >> 4; sectionY <= maxY >> 4; sectionY++) {
+			int index = sectionY - minSectionY;
 			LevelChunkSection section = index >= 0 && index < sections.length ? sections[index] : null;
 			if (section == null || section.hasOnlyAir()) {
 				continue; // OPEN is 0
 			}
-			int base = (y - minY) << 8;
-			for (int z = 0; z < 16; z++) {
-				for (int x = 0; x < 16; x++) {
-					data[base | (z << 4) | x] = classes.of(section.getBlockState(x, y & 15, z));
+			// The section's layers between minY and maxY.
+			int fromY = Math.max(minY, sectionY << 4);
+			int toY = Math.min(maxY, (sectionY << 4) + 15);
+			int size = palette.read(section);
+			boolean uniform = true;
+			for (int i = 0; i < size; i++) {
+				paletteClasses[i] = classes.of(palette.state(i));
+				uniform &= paletteClasses[i] == paletteClasses[0];
+			}
+			if (uniform) {
+				Arrays.fill(data, (fromY - minY) << 8, (toY - minY + 1) << 8, paletteClasses[0]);
+				continue;
+			}
+			// A layer of the section and of the data are both indexed (z << 4) | x.
+			int[] indices = palette.unpackIndices();
+			for (int y = fromY; y <= toY; y++) {
+				int base = (y - minY) << 8;
+				int layer = (y & 15) << 8;
+				for (int i = 0; i < 256; i++) {
+					data[base | i] = paletteClasses[indices[layer | i]];
 				}
 			}
 		}

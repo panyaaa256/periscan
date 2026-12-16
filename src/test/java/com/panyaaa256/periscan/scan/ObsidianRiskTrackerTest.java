@@ -2,6 +2,7 @@ package com.panyaaa256.periscan.scan;
 
 import com.panyaaa256.periscan.obsidian.FluidClasses;
 import com.panyaaa256.periscan.obsidian.ObsidianRiskSolver;
+import com.panyaaa256.periscan.obsidian.TestFluidClasses;
 import com.panyaaa256.periscan.obsidian.TntBlast;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -70,7 +71,7 @@ class ObsidianRiskTrackerTest {
 	@Test
 	void extractKeepsTheClassOfEachBlock() {
 		// Layers -55 (in the section from -64) to 70 (in the section from 64).
-		FluidClasses classes = new FluidClasses(TntBlast.explosionHeight(75),
+		FluidClasses classes = TestFluidClasses.of(TntBlast.explosionHeight(75),
 				state -> state.isAir() || state.is(Blocks.SHORT_GRASS));
 		ObsidianRiskTracker tracker = new ObsidianRiskTracker(0, 0, 15, 15, classes,
 				new ObsidianRiskSolver.Settings(2, 70, -50, 4), -64, 319);

@@ -1,5 +1,6 @@
 package com.panyaaa256.periscan.server;
 
+import com.panyaaa256.periscan.compat.ChunkPosCompat;
 import com.panyaaa256.periscan.scan.FallingRunTracker.BlockView;
 import com.panyaaa256.periscan.scan.FallingRunTracker.RunBlock;
 import com.panyaaa256.periscan.scan.SectionPalette;
@@ -27,6 +28,7 @@ import java.util.List;
 final class RunBlockCache implements BlockView {
 	private static final RunBlock[] RUN_BLOCKS = RunBlock.values();
 	private static final int BITS = 2;
+	private static final int MASK = (1 << BITS) - 1;
 	private static final int PER_WORD = Long.SIZE / BITS;
 	// The section of each run block alone, shared by every section of it. Large
 	// enough for the box of a whole chunk; never changed: update copies one
@@ -49,9 +51,26 @@ final class RunBlockCache implements BlockView {
 	 * A stored chunk: the box of columns kept (in chunk coordinates, minX to
 	 * minX + width - 1 and so on) and the packed run blocks of its sections,
 	 * lowest first, each layer by layer, row by row (Z), block by block (X).
-	 * kinds has a bit for each run block (by ordinal) a section may hold.
+	 * kinds has a bit for each run block (by ordinal) a section may hold. The
+	 * arrays are filled in by storeChunk and changed by update.
 	 */
-	private record Chunk(int minX, int minZ, int width, int depth, long[][] sections, byte[] kinds) {
+	private static final class Chunk {
+		final int minX;
+		final int minZ;
+		final int width;
+		final int depth;
+		final long[][] sections;
+		final byte[] kinds;
+
+		Chunk(int minX, int minZ, int width, int depth, int sectionCount) {
+			this.minX = minX;
+			this.minZ = minZ;
+			this.width = width;
+			this.depth = depth;
+			this.sections = new long[sectionCount][];
+			this.kinds = new byte[sectionCount];
+		}
+
 		boolean keeps(int localX, int localZ) {
 			return localX >= minX && localX < minX + width && localZ >= minZ && localZ < minZ + depth;
 		}
@@ -71,9 +90,9 @@ final class RunBlockCache implements BlockView {
 	// The sections kept for each chunk: those holding a layer from minY to maxY.
 	private final int minSectionY;
 	private final int sectionCount;
-	// Chunk key (as in chunkKey below) to the chunk's kept blocks.
+	// Chunk key (a ChunkPos long) to the chunk's kept blocks.
 	private final Long2ObjectOpenHashMap<Chunk> chunks = new Long2ObjectOpenHashMap<>();
-	// The chunk at() looked up last: a recomputed line walks it block by block.
+	// The chunk looked up last (see chunk): a recomputed line walks it block by block.
 	private long lastKey = Long.MIN_VALUE;
 	private Chunk lastChunk;
 	// For storeChunk: the section being read and the run block of each state of its palette.
@@ -92,21 +111,23 @@ final class RunBlockCache implements BlockView {
 
 	/**
 	 * Remembers the run blocks of a scanned chunk, given as its sections (lowest
-	 * first, starting at section minSectionY; a null section is air). A chunk
-	 * outside the areas is not stored.
+	 * first, starting at section chunkMinSectionY; a null section is air). A
+	 * chunk outside the areas is not stored.
 	 */
-	void storeChunk(int chunkX, int chunkZ, LevelChunkSection[] sections, int minSectionY) {
+	void storeChunk(int chunkX, int chunkZ, LevelChunkSection[] sections, int chunkMinSectionY) {
+		long key = ChunkPosCompat.chunkKey(chunkX, chunkZ);
 		Chunk chunk = box(chunkX, chunkZ);
 		lastKey = Long.MIN_VALUE;
 		if (chunk == null) {
-			chunks.remove(chunkKey(chunkX, chunkZ));
+			chunks.remove(key);
 			return;
 		}
 		for (int i = 0; i < sectionCount; i++) {
-			int index = this.minSectionY + i - minSectionY;
+			// The chunk's section at the i-th section kept here.
+			int index = minSectionY + i - chunkMinSectionY;
 			chunk.sections[i] = pack(chunk, i, index >= 0 && index < sections.length ? sections[index] : null);
 		}
-		chunks.put(chunkKey(chunkX, chunkZ), chunk);
+		chunks.put(key, chunk);
 	}
 
 	/** The box of the chunk's columns in the areas, with no sections yet; null if there are none. */
@@ -128,8 +149,7 @@ final class RunBlockCache implements BlockView {
 		if (maxX < minX) {
 			return null;
 		}
-		return new Chunk(minX, minZ, maxX - minX + 1, maxZ - minZ + 1, new long[sectionCount][],
-				new byte[sectionCount]);
+		return new Chunk(minX, minZ, maxX - minX + 1, maxZ - minZ + 1, sectionCount);
 	}
 
 	/**
@@ -142,27 +162,23 @@ final class RunBlockCache implements BlockView {
 			return UNIFORM[RunBlock.SKIPS.ordinal()];
 		}
 		int size = palette.read(section);
-		int[] indices = null;
-		if (size >= 0) {
-			boolean uniform = true;
-			for (int entry = 0; entry < size; entry++) {
-				paletteBlocks[entry] = (byte) RunBlock.of(palette.state(entry)).ordinal();
-				uniform &= paletteBlocks[entry] == paletteBlocks[0];
-			}
-			if (uniform) {
-				chunk.kinds[i] = (byte) (1 << paletteBlocks[0]);
-				return UNIFORM[paletteBlocks[0]];
-			}
-			indices = palette.indices();
+		boolean uniform = true;
+		for (int entry = 0; entry < size; entry++) {
+			paletteBlocks[entry] = (byte) RunBlock.of(palette.state(entry)).ordinal();
+			uniform &= paletteBlocks[entry] == paletteBlocks[0];
 		}
+		if (uniform) {
+			chunk.kinds[i] = (byte) (1 << paletteBlocks[0]);
+			return UNIFORM[paletteBlocks[0]];
+		}
+		int[] indices = palette.unpackIndices();
 		long[] packed = new long[chunk.words()];
 		int kinds = 0;
 		int index = 0;
 		for (int y = 0; y < 16; y++) {
 			for (int z = chunk.minZ; z < chunk.minZ + chunk.depth; z++) {
 				for (int x = chunk.minX; x < chunk.minX + chunk.width; x++) {
-					int block = indices != null ? paletteBlocks[indices[SectionPalette.index(x, y, z)]]
-							: RunBlock.of(section.getBlockState(x, y, z)).ordinal();
+					int block = paletteBlocks[indices[SectionPalette.index(x, y, z)]];
 					packed[index / PER_WORD] |= (long) block << (index % PER_WORD * BITS);
 					kinds |= 1 << block;
 					index++;
@@ -176,7 +192,7 @@ final class RunBlockCache implements BlockView {
 
 	/** Updates a changed block of a stored chunk; other positions are ignored. */
 	void update(int x, int y, int z, BlockState state) {
-		Chunk chunk = chunks.get(chunkKey(x >> 4, z >> 4));
+		Chunk chunk = chunk(x, z);
 		if (chunk == null || y < minY || y > maxY || !chunk.keeps(x & 15, z & 15)) {
 			return;
 		}
@@ -203,12 +219,7 @@ final class RunBlockCache implements BlockView {
 	 */
 	@Override
 	public RunBlock at(int x, int y, int z) {
-		long key = chunkKey(x >> 4, z >> 4);
-		if (key != lastKey) {
-			lastKey = key;
-			lastChunk = chunks.get(key);
-		}
-		Chunk chunk = lastChunk;
+		Chunk chunk = chunk(x, z);
 		if (chunk == null || y < minY || y > maxY || !chunk.keeps(x & 15, z & 15)) {
 			return null;
 		}
@@ -218,23 +229,29 @@ final class RunBlockCache implements BlockView {
 	/** Whether the section may hold the run block: false for a stored section without one. */
 	@Override
 	public boolean mayHave(int x, int y, int z, RunBlock block) {
-		Chunk chunk = chunks.get(chunkKey(x >> 4, z >> 4));
+		Chunk chunk = chunk(x, z);
 		if (chunk == null || y < minY || y > maxY) {
 			return true;
 		}
 		return (chunk.kinds[(y >> 4) - minSectionY] & (1 << block.ordinal())) != 0;
 	}
 
+	/** The stored chunk holding the block column, or null; the one looked up last is kept at hand. */
+	private Chunk chunk(int x, int z) {
+		long key = ChunkPosCompat.chunkKey(x >> 4, z >> 4);
+		if (key != lastKey) {
+			lastKey = key;
+			lastChunk = chunks.get(key);
+		}
+		return lastChunk;
+	}
+
 	private static int get(long[] packed, int index) {
-		return (int) (packed[index / PER_WORD] >>> (index % PER_WORD * BITS)) & 3;
+		return (int) (packed[index / PER_WORD] >>> (index % PER_WORD * BITS)) & MASK;
 	}
 
 	private static void set(long[] packed, int index, int block) {
 		int shift = index % PER_WORD * BITS;
-		packed[index / PER_WORD] = packed[index / PER_WORD] & ~(3L << shift) | ((long) block << shift);
-	}
-
-	private static long chunkKey(int chunkX, int chunkZ) {
-		return ((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL);
+		packed[index / PER_WORD] = packed[index / PER_WORD] & ~((long) MASK << shift) | ((long) block << shift);
 	}
 }

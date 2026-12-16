@@ -12,9 +12,10 @@ import java.util.Arrays;
 
 /**
  * The blocks a scan found, from minY up, by chunk: each chunk's as a sorted
- * int array of positions packed as (y - minY) << 8 | localX << 4 | localZ,
- * 4 bytes a block where a set of BlockPos longs took 16 to 32. Sorted by
- * layer first, so the layers a player sees are found by binary search.
+ * int array of positions packed as (y - minY) << 8 | localZ << 4 | localX
+ * (the order of SectionPalette#index), 4 bytes a block where a set of
+ * BlockPos longs took 16 to 32. Sorted by layer first, so the layers a player
+ * sees are found by binary search.
  */
 final class FoundBlocks {
 	private static final long[] NONE = new long[0];
@@ -99,8 +100,8 @@ final class FoundBlocks {
 		LongArrayList kept = new LongArrayList(end - start);
 		for (int i = start; i < end; i++) {
 			int packed = inChunk[i];
-			int x = originX | (packed >> 4 & 15);
-			int z = originZ | (packed & 15);
+			int x = originX | (packed & 15);
+			int z = originZ | (packed >> 4 & 15);
 			if (area.contains(x, z)) {
 				kept.add(BlockPos.asLong(x, (packed >>> 8) + this.minY, z));
 			}
@@ -109,7 +110,7 @@ final class FoundBlocks {
 	}
 
 	private int pack(int x, int y, int z) {
-		return (y - minY) << 8 | (x & 15) << 4 | (z & 15);
+		return (y - minY) << 8 | (z & 15) << 4 | (x & 15);
 	}
 
 	/** The index of the first value not below the given one. */

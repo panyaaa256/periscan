@@ -4,11 +4,13 @@ import com.panyaaa256.periscan.compat.ChunkPosCompat;
 import com.panyaaa256.periscan.network.ChunkResultsPayload;
 import com.panyaaa256.periscan.obsidian.FluidClasses;
 import com.panyaaa256.periscan.obsidian.ObsidianRiskSolver;
+import com.panyaaa256.periscan.obsidian.TestFluidClasses;
 import com.panyaaa256.periscan.obsidian.TntBlast;
 import com.panyaaa256.periscan.scan.FallingRunTracker;
 import com.panyaaa256.periscan.scan.ObsidianRiskTracker;
 import com.panyaaa256.periscan.scan.ScanSettings;
 import com.panyaaa256.periscan.scan.ScanSettings.BlockZone;
+import com.panyaaa256.periscan.scan.TestSections;
 import com.panyaaa256.periscan.scan.ZoneDefaults;
 import com.panyaaa256.periscan.scan.ZoneScanner;
 import com.panyaaa256.periscan.zone.Zone;
@@ -20,22 +22,21 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.level.chunk.PalettedContainer;
-import net.minecraft.world.level.chunk.Strategy;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import java.lang.ref.Reference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 /**
  * Times the server's scan work on generated terrain: run with PERISCAN_BENCH=1
@@ -293,12 +294,12 @@ class ScanBenchmark {
 	 * as they are not bound in tests (see FluidClassesTest).
 	 */
 	private static FluidClasses tagFreeClasses() {
-		return new FluidClasses(TntBlast.explosionHeight(75),
+		return TestFluidClasses.of(TntBlast.explosionHeight(75),
 				state -> state.isAir() || state.is(Blocks.SEAGRASS) || state.is(Blocks.SHORT_GRASS));
 	}
 
 	/** Times the work over ROUNDS rounds after WARMUP, and prints the median per chunk. */
-	private static void time(String name, LongSupplier work, java.util.function.Supplier<String> note) {
+	private static void time(String name, LongSupplier work, Supplier<String> note) {
 		long checksum = 0;
 		for (int i = 0; i < WARMUP; i++) {
 			checksum = work.getAsLong();
@@ -318,15 +319,14 @@ class ScanBenchmark {
 	}
 
 	/** The heap the object made by the supplier holds, roughly. */
-	private static long retained(java.util.function.Supplier<Object> make) {
+	private static long retained(Supplier<Object> make) {
 		gc();
 		long before = usedHeap();
 		Object kept = make.get();
 		gc();
 		long after = usedHeap();
-		if (kept.hashCode() == 42) {
-			System.out.print("");
-		}
+		// Held until the heap was measured.
+		Reference.reachabilityFence(kept);
 		return after - before;
 	}
 
@@ -370,11 +370,7 @@ class ScanBenchmark {
 	private static LevelChunkSection[] generate(int chunkX, int chunkZ) {
 		Random random = new Random(chunkX * 341873128712L + chunkZ * 132897987541L);
 		boolean ocean = ((chunkX + chunkZ) & 1) == 0;
-		LevelChunkSection[] sections = new LevelChunkSection[SECTIONS];
-		for (int i = 0; i < SECTIONS; i++) {
-			sections[i] = new LevelChunkSection(new PalettedContainer<>(Blocks.AIR.defaultBlockState(),
-					Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY)), null);
-		}
+		LevelChunkSection[] sections = TestSections.chunk(SECTIONS);
 		for (int x = 0; x < 16; x++) {
 			for (int z = 0; z < 16; z++) {
 				int kelpTop = ocean && random.nextInt(8) == 0 ? 46 + random.nextInt(14) : Integer.MIN_VALUE;

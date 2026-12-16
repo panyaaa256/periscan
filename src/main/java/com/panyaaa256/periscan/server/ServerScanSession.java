@@ -224,9 +224,7 @@ final class ServerScanSession implements ScanWork {
 	 * for that, the chunk has its turn again, before the others.
 	 */
 	void sharedChunkDone(long chunkKey) {
-		int bits = chunks.get(chunkKey);
-		if ((bits & WAITING) != 0) {
-			chunks.set(chunkKey, bits & ~WAITING);
+		if (chunks.removeFlag(chunkKey, WAITING)) {
 			waitingCount--;
 			queue.enqueueFirst(chunkKey);
 		}
@@ -234,9 +232,7 @@ final class ServerScanSession implements ScanWork {
 
 	/** Marks the chunk (a ChunkPos long) as waiting for the shared scan. */
 	private void waitForShared(long chunkKey) {
-		int bits = chunks.get(chunkKey);
-		if ((bits & WAITING) == 0) {
-			chunks.set(chunkKey, bits | WAITING);
+		if (chunks.addFlag(chunkKey, WAITING)) {
 			waitingCount++;
 		}
 	}
@@ -574,9 +570,7 @@ final class ServerScanSession implements ScanWork {
 			}
 			case PENDING -> waitForShared(key);
 			default -> {
-				int bits = chunks.get(key);
-				if ((bits & ASKED_AGAIN) == 0) {
-					chunks.set(key, bits | ASKED_AGAIN);
+				if (chunks.addFlag(key, ASKED_AGAIN)) {
 					shared.readAgain(key);
 					waitForShared(key);
 				} else {
@@ -611,9 +605,7 @@ final class ServerScanSession implements ScanWork {
 			highlightsSent += highlights;
 			resultHighlights += highlights;
 		}
-		int bits = chunks.get(key);
-		if ((bits & SENT) == 0) {
-			chunks.set(key, bits | SENT);
+		if (chunks.addFlag(key, SENT)) {
 			sentCount++;
 		}
 		if (resultHighlights >= HIGHLIGHTS_PER_PAYLOAD) {

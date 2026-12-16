@@ -4,7 +4,6 @@ Server admins can now keep the area of chosen server profiles scanned for everyo
 - Add `shared_scan` to `config/periscan-server.json`. `profiles` lists the server profiles whose whole area the server scans at every height when it starts, and keeps up to date as blocks change, including the obsidian prediction. Each player scanning the same area gets "Eater area" and the prediction from that scan, cut to their own trench widths, scanned height and which zones are enabled; only the chunks around the trenches are scanned for them. `blocks` and `waterlogged` set what "Eater area" highlights there (by default the blocks of the settings' "Eater area" but kelp); the chat says when a scan uses the server's list
 - Keep the profiles listed in `shared_scan.profiles` from being removed for going unused
 - Work the shared scans out again after a `/reload` of data packs, as tags may match other blocks. Report entries of the server's list that are neither blocks nor tags, and tags the world does not have, in the server log and in the chat of a player who scans the area
-
 - Add the special tag `#periscan:unblastable`: every block no TNT explosion can break, such as obsidian, crying obsidian, ender chests, vaults, trial spawners, reinforced deepslate, anvils and end portal frames
 
 ### Changed

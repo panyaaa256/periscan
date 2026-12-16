@@ -21,8 +21,9 @@ import java.util.function.Consumer;
 
 /**
  * The server's settings, {@code config/periscan-server.json}: the permissions
- * and expiry of the profiles (see {@link ProfileSettings}) and the obsidian
- * prediction (see {@link ObsidianPredictionConfig}). Written by the
+ * and expiry of the profiles (see {@link ProfileSettings}), the obsidian
+ * prediction (see {@link ObsidianPredictionConfig}) and the shared scans (see
+ * {@link SharedScanConfig}). Written by the
  * server's admin; PeriScan only creates it from a template when it is
  * missing. It reads the file when the server starts and when an addon asks
  * (see {@link com.panyaaa256.periscan.api.PeriScanServer#reloadConfig}), and
@@ -33,10 +34,12 @@ import java.util.function.Consumer;
 public final class ServerConfig {
 	private static final String TEMPLATE = "/periscan/periscan-server.json";
 
-	private static final Set<String> ROOT_KEYS = Set.of("permissions", "profiles", ObsidianPredictionConfig.KEY);
+	private static final Set<String> ROOT_KEYS = Set.of("permissions", "profiles", ObsidianPredictionConfig.KEY,
+			SharedScanConfig.KEY);
 
 	private static ProfileSettings profiles = ProfileSettings.DEFAULT;
 	private static ObsidianPredictionConfig obsidianPrediction = ObsidianPredictionConfig.OFF;
+	private static SharedScanConfig sharedScan = SharedScanConfig.DEFAULT;
 	// The file as it was when last read, readable or not; null before the first load.
 	private static FileStamp loaded;
 
@@ -59,13 +62,20 @@ public final class ServerConfig {
 		return obsidianPrediction;
 	}
 
+	/** The shared scans (which profiles the server keeps scanned, and for which blocks), read again first if the file changed. */
+	public static SharedScanConfig sharedScan() {
+		refresh(file());
+		return sharedScan;
+	}
+
 	/** The settings of a config file. */
-	record Settings(ProfileSettings profiles, ObsidianPredictionConfig obsidianPrediction) {
+	record Settings(ProfileSettings profiles, ObsidianPredictionConfig obsidianPrediction,
+			SharedScanConfig sharedScan) {
 	}
 
 	/** The settings in use, as last read, without reading the file again. */
 	static Settings current() {
-		return new Settings(profiles, obsidianPrediction);
+		return new Settings(profiles, obsidianPrediction, sharedScan);
 	}
 
 	/**
@@ -75,7 +85,8 @@ public final class ServerConfig {
 	 */
 	static Settings parse(JsonObject root, Consumer<String> warn) {
 		ConfigJson.warnUnknownKeys(root, ROOT_KEYS, null, warn);
-		return new Settings(ProfileSettings.parse(root, warn), ObsidianPredictionConfig.parse(root, warn));
+		return new Settings(ProfileSettings.parse(root, warn), ObsidianPredictionConfig.parse(root, warn),
+				SharedScanConfig.parse(root, warn));
 	}
 
 	/** The outcome of a load: whether the file was read, and what was skipped in it. */
@@ -139,6 +150,7 @@ public final class ServerConfig {
 		Settings settings = parse(root, warnings::add);
 		profiles = settings.profiles();
 		obsidianPrediction = settings.obsidianPrediction();
+		sharedScan = settings.sharedScan();
 		for (String warning : warnings) {
 			PeriScan.LOGGER.warn("PeriScan: {}: {}", file.getFileName(), warning);
 		}

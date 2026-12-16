@@ -48,6 +48,13 @@ public record ScanSettings(int northSouthWidth, int eastWestWidth, int scanMaxY,
 		}
 	}
 
+	/** These settings with the eater zone replaced. */
+	public ScanSettings withEater(BlockZone eater) {
+		return new ScanSettings(northSouthWidth, eastWestWidth, scanMaxY, scanMinY, trenchOuter, trenchInner,
+				bottomTrench, eater, fenceBlocks, fallingRunLength, eaterIncludeTrench,
+				waterloggedExcludePushDestroy, waterloggedBlacklist, obsidianRisk);
+	}
+
 	private void write(FriendlyByteBuf buf) {
 		buf.writeVarInt(northSouthWidth);
 		buf.writeVarInt(eastWestWidth);

@@ -11,5 +11,18 @@
 		"layers_per_pass": 2,
 		"sweeper_y": 63,
 		"tnt_y": null
+	},
+	"shared_scan": {
+		"profiles": [],
+		"blocks": [
+			"minecraft:obsidian",
+			"minecraft:ender_chest",
+			"minecraft:vault",
+			"minecraft:trial_spawner",
+			"minecraft:reinforced_deepslate"
+		],
+		"waterlogged": true,
+		"waterlogged_exclude_push_destroy": true,
+		"waterlogged_blacklist": []
 	}
 }

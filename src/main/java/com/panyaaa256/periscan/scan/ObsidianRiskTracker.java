@@ -173,6 +173,26 @@ public final class ObsidianRiskTracker {
 			}
 			data[index] = cls;
 		}
+		markAround(chunkX, chunkZ, tick);
+	}
+
+	/**
+	 * Takes in a chunk whose blocks may all have changed, such as a chunk that
+	 * was not generated when it was read: its kept classes are dropped, so the
+	 * chunk is read again, and the areas its water could reach are marked to
+	 * be worked out again. Chunks outside the eater area change nothing.
+	 */
+	public void chunkChanged(int chunkX, int chunkZ, long tick) {
+		if (chunkX < minChunkX() || chunkX > maxChunkX() || chunkZ < minChunkZ() || chunkZ > maxChunkZ()) {
+			return;
+		}
+		// The area being worked out keeps the classes it took (see work).
+		chunks.remove(chunkKey(chunkX, chunkZ));
+		markAround(chunkX, chunkZ, tick);
+	}
+
+	/** Marks the areas whose water could reach the chunk to be worked out again. */
+	private void markAround(int chunkX, int chunkZ, long tick) {
 		int fromX = Math.floorDiv(Math.max(chunkX - marginChunks(), minChunkX()) - minChunkX(), AREA_CHUNKS);
 		int toX = Math.floorDiv(Math.min(chunkX + marginChunks(), maxChunkX()) - minChunkX(), AREA_CHUNKS);
 		int fromZ = Math.floorDiv(Math.max(chunkZ - marginChunks(), minChunkZ()) - minChunkZ(), AREA_CHUNKS);

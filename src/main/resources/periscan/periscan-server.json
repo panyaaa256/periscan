@@ -19,9 +19,7 @@
 			"minecraft:ender_chest",
 			"minecraft:vault",
 			"minecraft:trial_spawner",
-			"minecraft:reinforced_deepslate",
-			"minecraft:kelp",
-			"minecraft:kelp_plant"
+			"minecraft:reinforced_deepslate"
 		],
 		"waterlogged": true,
 		"waterlogged_exclude_push_destroy": true,

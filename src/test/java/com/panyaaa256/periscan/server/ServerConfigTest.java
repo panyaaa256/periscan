@@ -4,7 +4,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.panyaaa256.periscan.network.TranslatableMessage;
 import com.panyaaa256.periscan.obsidian.TntBlast;
-import com.panyaaa256.periscan.scan.ZoneDefaults;
 import com.panyaaa256.periscan.server.profile.ProfileSettings;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -277,7 +276,8 @@ class ServerConfigTest {
 		SharedScanConfig config = parse("{}", warnings).sharedScan();
 		assertEquals(SharedScanConfig.DEFAULT, config);
 		assertEquals(List.of(), config.profiles());
-		assertEquals(ZoneDefaults.EATER_BLOCKS, config.blocks(), "the eater zone's blocks, as the players' settings have them");
+		assertEquals(List.of("minecraft:obsidian", "minecraft:ender_chest", "minecraft:vault", "minecraft:trial_spawner",
+				"minecraft:reinforced_deepslate"), config.blocks(), "the players' default eater zone's blocks, but kelp");
 		assertTrue(config.waterlogged());
 		assertTrue(warnings.isEmpty());
 	}

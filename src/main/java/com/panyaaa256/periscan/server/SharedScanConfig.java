@@ -39,7 +39,15 @@ import java.util.function.Consumer;
 public record SharedScanConfig(List<String> profiles, List<String> blocks, boolean waterlogged,
 		boolean waterloggedExcludePushDestroy, List<String> waterloggedBlacklist) {
 	public static final String KEY = "shared_scan";
-	public static final SharedScanConfig DEFAULT = new SharedScanConfig(List.of(), ZoneDefaults.EATER_BLOCKS,
+	/**
+	 * The blocks of the players' default eater zone but kelp: an ocean has
+	 * kelp in most of its columns, and a shared scan keeps every block it
+	 * finds for as long as the server runs.
+	 */
+	private static final List<String> DEFAULT_BLOCKS = ZoneDefaults.EATER_BLOCKS.stream()
+			.filter(block -> !block.equals("minecraft:kelp") && !block.equals("minecraft:kelp_plant"))
+			.toList();
+	public static final SharedScanConfig DEFAULT = new SharedScanConfig(List.of(), DEFAULT_BLOCKS,
 			ZoneDefaults.EATER_WATERLOGGED, ZoneDefaults.WATERLOGGED_EXCLUDE_PUSH_DESTROY, List.of());
 	private static final Set<String> KEYS = Set.of("profiles", "blocks", "waterlogged",
 			"waterlogged_exclude_push_destroy", "waterlogged_blacklist");

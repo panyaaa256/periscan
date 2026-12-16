@@ -4,7 +4,7 @@ import com.panyaaa256.periscan.compat.ChunkPosCompat;
 import com.panyaaa256.periscan.compat.VersionCompat;
 import com.panyaaa256.periscan.config.PeriScanConfig;
 import com.panyaaa256.periscan.network.BlockUpdatesPayload;
-import com.panyaaa256.periscan.network.ChunkResultPayload;
+import com.panyaaa256.periscan.network.ChunkResultsPayload;
 import com.panyaaa256.periscan.network.FallingRunsPayload;
 import com.panyaaa256.periscan.network.ObsidianRiskErrorPayload;
 import com.panyaaa256.periscan.network.ObsidianRiskPayload;
@@ -92,7 +92,7 @@ public class ScanManager {
 		ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
 		// The server ends the scan itself when the player leaves.
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clear());
-		ClientPlayNetworking.registerGlobalReceiver(ChunkResultPayload.TYPE, (payload, context) -> onChunkResult(payload));
+		ClientPlayNetworking.registerGlobalReceiver(ChunkResultsPayload.TYPE, (payload, context) -> onChunkResults(payload));
 		ClientPlayNetworking.registerGlobalReceiver(ScanFinishedPayload.TYPE, (payload, context) -> onScanFinished(payload));
 		ClientPlayNetworking.registerGlobalReceiver(ScanRefusedPayload.TYPE, (payload, context) -> onScanRefused(payload));
 		ClientPlayNetworking.registerGlobalReceiver(ObsidianRiskErrorPayload.TYPE, (payload, context) -> onObsidianRiskError(payload));
@@ -189,7 +189,7 @@ public class ScanManager {
 		// A server of another version would not read the request (see ServerPeriScan).
 		remote = ServerPeriScan.canSend(ScanStartPayload.TYPE);
 		if (remote) {
-			// The chunks stay pending until their results arrive (onChunkResult).
+			// The chunks stay pending until their results arrive (onChunkResults).
 			askedObsidianRisk = settings.obsidianRisk() && ObsidianRiskTracker.appliesTo(dim);
 			obsidianRiskError = false;
 			remoteStartNanos = System.nanoTime();
@@ -291,7 +291,7 @@ public class ScanManager {
 	}
 
 	private void onChunkLoad(ClientLevel level, LevelChunk chunk) {
-		// In remote mode the server scans the chunks (onChunkResult).
+		// In remote mode the server scans the chunks (onChunkResults).
 		if (remote || layout == null || level.dimension() != dimension || !layout.intersectsChunk(chunk.getPos())) {
 			return;
 		}
@@ -353,15 +353,23 @@ public class ScanManager {
 		scanner.scanBlock(pos.getX(), pos.getY(), pos.getZ(), level.getBlockState(pos), addHighlight);
 	}
 
-	/** A chunk the server scanned (remote mode): its highlights replace what the chunk had. */
-	private void onChunkResult(ChunkResultPayload result) {
-		if (!remote || result.scanId() != scanId) {
-			return; // a result of a scan stopped or replaced since
+	/** Chunks the server scanned (remote mode): their highlights replace what the chunks had. */
+	private void onChunkResults(ChunkResultsPayload results) {
+		if (!remote || results.scanId() != scanId) {
+			return; // results of a scan stopped or replaced since
 		}
-		pendingChunks.remove(ChunkPosCompat.chunkKey(new ChunkPos(result.chunkX(), result.chunkZ())));
-		// The falling-block runs of the chunk come separately (onFallingRuns).
-		for (Zone zone : Zone.VALUES) {
-			replaceChunk(highlights.get(zone), result.chunkX(), result.chunkZ(), result.positions()[zone.ordinal()]);
+		// The falling-block runs of the chunks come separately (onFallingRuns).
+		for (long key : results.emptyChunks()) {
+			pendingChunks.remove(key);
+			for (Zone zone : Zone.VALUES) {
+				highlights.get(zone).removeChunk(ChunkPos.getX(key), ChunkPos.getZ(key));
+			}
+		}
+		for (ChunkResultsPayload.ChunkHighlights chunk : results.chunks()) {
+			pendingChunks.remove(ChunkPosCompat.chunkKey(chunk.chunkX(), chunk.chunkZ()));
+			for (Zone zone : Zone.VALUES) {
+				replaceChunk(highlights.get(zone), chunk.chunkX(), chunk.chunkZ(), chunk.positions()[zone.ordinal()]);
+			}
 		}
 	}
 

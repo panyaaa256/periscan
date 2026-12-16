@@ -20,6 +20,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /** The region is 3x3 chunks at the origin (blocks 0..47), as in ZoneScannerTest. */
 class SharedScanTest {
@@ -41,11 +42,14 @@ class SharedScanTest {
 
 	/** A player's settings: the default trench widths (12 along Z, 3 along X), the eater zone without the trenches. */
 	private static ZoneLayout playerLayout() {
-		ScanSettings settings = new ScanSettings(12, 3, 128, -40,
-				new BlockZone(true, List.of("minecraft:lava"), false),
-				new BlockZone(true, List.of("#periscan:immovable"), false),
-				false, new BlockZone(true, List.of("minecraft:dirt"), false),
-				List.of(), 10, false, true, List.of(), false);
+		ScanSettings settings = new ScanSettings(
+				new ScanSettings.Trenches(12, 3,
+						new BlockZone(true, List.of("minecraft:lava"), false),
+						new BlockZone(true, List.of("#periscan:immovable"), false),
+						false, List.of(), 10, false),
+				128, -40,
+				new BlockZone(true, List.of("minecraft:dirt"), false),
+				true, List.of(), false);
 		return ZoneLayout.of(MIN, MAX, ZoneLayout.Settings.from(settings));
 	}
 
@@ -58,7 +62,12 @@ class SharedScanTest {
 	@Test
 	void theSharedScanFindsTheEaterBlocksInEveryColumnOfTheProfile() {
 		ZoneScanner scanner = sharedScanner();
-		assertEquals(scanner.layout().region(), scanner.layout().eaterArea(), "the trenches are not known");
+		assertNull(scanner.settings().trenches(), "the trenches are not known");
+		assertEquals(scanner.layout().region(), scanner.layout().eaterArea());
+		assertEquals(List.of(), scanner.layout().trenchStrips());
+		for (Zone zone : List.of(Zone.TRENCH_OUTER, Zone.TRENCH_INNER, Zone.BOTTOM_TRENCH)) {
+			assertNull(scanner.matcher(zone), zone + " has no matcher");
+		}
 		// A trench column of the players' default widths, and one of the eater area.
 		assertEquals(List.of(Zone.EATER), zonesOf(scanner, 24, 0, 5));
 		assertEquals(List.of(Zone.EATER), zonesOf(scanner, 24, 0, 24));
@@ -73,7 +82,7 @@ class SharedScanTest {
 	void theSharedScanCoversEveryLayer() {
 		ZoneScanner scanner = sharedScanner();
 		assertEquals(-59, scanner.minY(-59), "down to the floor");
-		assertEquals(ObsidianPredictionConfig.MAX_Y, scanner.settings().scanMaxY(), "up to the top of any dimension");
+		assertEquals(Integer.MAX_VALUE, scanner.settings().scanMaxY(), "up to the top of any dimension");
 	}
 
 	@Test

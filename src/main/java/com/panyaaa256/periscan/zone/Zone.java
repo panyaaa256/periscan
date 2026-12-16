@@ -29,17 +29,22 @@ public enum Zone {
 	}
 
 	/**
-	 * Compiles this zone's matcher from the scan settings. Unparsable config
-	 * entries are appended to invalidEntries.
+	 * Compiles this zone's matcher from the scan settings, or returns null for
+	 * a trench zone of settings without trenches. Unparsable config entries
+	 * are appended to invalidEntries.
 	 */
 	public ZoneMatcher compileMatcher(ScanSettings settings, ZoneLayout layout,
 			ZoneMatcher.WaterloggedExclusions exclusions, List<String> invalidEntries) {
+		ScanSettings.Trenches trenches = settings.trenches();
+		if (this != EATER && trenches == null) {
+			return null;
+		}
 		return switch (this) {
 			case BOTTOM_TRENCH -> ZoneMatcher.everythingButLiquids();
 			// Walls/fences only matter in specific trench columns (index % 3 == 2 from the edge).
-			case TRENCH_INNER -> ZoneMatcher.compile(settings.trenchInner().blocks(), settings.fenceBlocks(),
-					layout::fenceLaneMatters, settings.trenchInner().waterlogged(), exclusions, invalidEntries);
-			case TRENCH_OUTER -> compile(settings.trenchOuter(), exclusions, invalidEntries);
+			case TRENCH_INNER -> ZoneMatcher.compile(trenches.inner().blocks(), trenches.fenceBlocks(),
+					layout::fenceLaneMatters, trenches.inner().waterlogged(), exclusions, invalidEntries);
+			case TRENCH_OUTER -> compile(trenches.outer(), exclusions, invalidEntries);
 			case EATER -> compile(settings.eater(), exclusions, invalidEntries);
 		};
 	}

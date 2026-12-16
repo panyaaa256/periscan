@@ -51,8 +51,6 @@ public record SharedScanConfig(List<String> profiles, List<String> blocks, boole
 			ZoneDefaults.EATER_WATERLOGGED, ZoneDefaults.WATERLOGGED_EXCLUDE_PUSH_DESTROY, List.of());
 	private static final Set<String> KEYS = Set.of("profiles", "blocks", "waterlogged",
 			"waterlogged_exclude_push_destroy", "waterlogged_blacklist");
-	// Not used: the eater zone of a shared scan covers the whole region, trenches included.
-	private static final int TRENCH_WIDTH = 3;
 
 	/**
 	 * Reads the shared scans' part of the config's root object.
@@ -84,9 +82,7 @@ public record SharedScanConfig(List<String> profiles, List<String> blocks, boole
 	 * session cuts out what the player's own settings show.
 	 */
 	public ScanSettings scanSettings() {
-		ScanSettings.BlockZone off = new ScanSettings.BlockZone(false, List.of(), false);
-		return new ScanSettings(TRENCH_WIDTH, TRENCH_WIDTH, ObsidianPredictionConfig.MAX_Y, ObsidianPredictionConfig.MIN_Y,
-				off, off, false, new ScanSettings.BlockZone(true, blocks, waterlogged),
-				List.of(), 0, true, waterloggedExcludePushDestroy, waterloggedBlacklist, false);
+		return ScanSettings.eaterOnly(new ScanSettings.BlockZone(true, blocks, waterlogged),
+				waterloggedExcludePushDestroy, waterloggedBlacklist);
 	}
 }

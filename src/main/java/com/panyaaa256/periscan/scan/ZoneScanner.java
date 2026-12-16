@@ -54,12 +54,15 @@ public final class ZoneScanner {
 		this.settings = settings;
 		this.layout = ZoneLayout.of(a, b, ZoneLayout.Settings.from(settings));
 		PeriDimension known = PeriDimension.of(dimension);
-		this.bottomTrench = settings.bottomTrench() && known != null;
+		this.bottomTrench = settings.trenches() != null && settings.trenches().bottom() && known != null;
 		this.bottomTrenchMinY = known != null ? known.scanFloorY() : 0;
 		this.exclusions = ZoneMatcher.WaterloggedExclusions.compile(
 				settings.waterloggedBlacklist(), settings.waterloggedExcludePushDestroy(), invalidEntries);
 		for (Zone zone : Zone.VALUES) {
-			matchers.put(zone, zone.compileMatcher(settings, layout, exclusions, invalidEntries));
+			ZoneMatcher matcher = zone.compileMatcher(settings, layout, exclusions, invalidEntries);
+			if (matcher != null) {
+				matchers.put(zone, matcher);
+			}
 		}
 	}
 
@@ -72,6 +75,7 @@ public final class ZoneScanner {
 		return settings;
 	}
 
+	/** The zone's matcher, or null for a trench zone of a scan without trenches. */
 	public ZoneMatcher matcher(Zone zone) {
 		return matchers.get(zone);
 	}
@@ -133,7 +137,7 @@ public final class ZoneScanner {
 		return Math.min(level.getMaxY(), settings.scanMaxY());
 	}
 
-	/** How many falling blocks in a row the trench inner zone highlights, from the settings. */
+	/** How many falling blocks in a row the trench inner zone highlights, from the settings; 0 without trenches. */
 	public int fallingRunLength() {
 		return settings.fallingRunLength();
 	}

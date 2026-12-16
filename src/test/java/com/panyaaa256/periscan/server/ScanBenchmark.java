@@ -1,0 +1,401 @@
+package com.panyaaa256.periscan.server;
+
+import com.panyaaa256.periscan.obsidian.FluidClasses;
+import com.panyaaa256.periscan.obsidian.ObsidianRiskSolver;
+import com.panyaaa256.periscan.obsidian.TntBlast;
+import com.panyaaa256.periscan.scan.FallingRunTracker;
+import com.panyaaa256.periscan.scan.ObsidianRiskTracker;
+import com.panyaaa256.periscan.scan.ScanSettings;
+import com.panyaaa256.periscan.scan.ScanSettings.BlockZone;
+import com.panyaaa256.periscan.scan.ZoneDefaults;
+import com.panyaaa256.periscan.scan.ZoneScanner;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.PalettedContainer;
+import net.minecraft.world.level.chunk.Strategy;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+import java.util.function.LongSupplier;
+
+/**
+ * Times the server's scan work on generated terrain: run with PERISCAN_BENCH=1
+ * (./gradlew :26.3:test --tests '*ScanBenchmark'), and read the lines it
+ * prints in the test report's standard output. The checksums tell whether two
+ * versions of the code find the same blocks.
+ *
+ * <p>The region is 8x8 chunks: its edge chunks hold the trenches, the 6x6
+ * inside only the eater zone. Half of the chunks are ocean, half land, with
+ * the layers of the Overworld (Y -64 to 319).
+ */
+@EnabledIfEnvironmentVariable(named = "PERISCAN_BENCH", matches = "1")
+class ScanBenchmark {
+	private static final int SIDE = 8;
+	private static final int MIN_SECTION_Y = -4;
+	private static final int SECTIONS = 24;
+	private static final int FLOOR_Y = -59;
+	private static final int MAX_Y = 319;
+	private static final int WARMUP = 5;
+	private static final int ROUNDS = 15;
+
+	private static LevelChunkSection[][] chunks;
+
+	@BeforeAll
+	static void bootstrap() {
+		SharedConstants.tryDetectVersion();
+		Bootstrap.bootStrap();
+		blockLists();
+		chunks = new LevelChunkSection[SIDE * SIDE][];
+		for (int chunkX = 0; chunkX < SIDE; chunkX++) {
+			for (int chunkZ = 0; chunkZ < SIDE; chunkZ++) {
+				chunks[chunkX * SIDE + chunkZ] = generate(chunkX, chunkZ);
+			}
+		}
+	}
+
+	private static ScanSettings playerSettings(boolean eater) {
+		return new ScanSettings(
+				new ScanSettings.Trenches(12, 3,
+						new BlockZone(true, List.of("minecraft:sculk_sensor", "minecraft:calibrated_sculk_sensor",
+								"minecraft:lava"), false),
+						new BlockZone(true, List.of("#periscan:immovable"), false),
+						false, List.of("#periscan:connecting", "#periscan:redstone_reactive"), 10),
+				MAX_Y, FLOOR_Y,
+				new BlockZone(eater, ZoneDefaults.EATER_BLOCKS, ZoneDefaults.EATER_WATERLOGGED),
+				false);
+	}
+
+	private static ZoneScanner scanner(ScanSettings settings) {
+		List<String> invalid = new ArrayList<>();
+		ZoneScanner scanner = new ZoneScanner(Level.OVERWORLD, new ChunkPos(0, 0), new ChunkPos(SIDE - 1, SIDE - 1),
+				settings, invalid);
+		if (!invalid.isEmpty()) {
+			throw new IllegalStateException("invalid entries " + invalid);
+		}
+		return scanner;
+	}
+
+	@Test
+	void scanChunks() {
+		scan("player scan, every zone", scanner(playerSettings(true)));
+		scan("player scan, trenches only (shared eater)", scanner(playerSettings(false)));
+		scan("shared scan, eater zone at every layer", scanner(SharedScanConfig.DEFAULT.scanSettings()));
+	}
+
+	private static void scan(String name, ZoneScanner scanner) {
+		long[] sum = new long[2];
+		time(name, () -> {
+			sum[0] = 0;
+			sum[1] = 0;
+			for (int chunkX = 0; chunkX < SIDE; chunkX++) {
+				for (int chunkZ = 0; chunkZ < SIDE; chunkZ++) {
+					scanner.scanChunk(chunkX, chunkZ, chunks[chunkX * SIDE + chunkZ], MIN_SECTION_Y, FLOOR_Y, MAX_Y,
+							(zone, pos) -> {
+								sum[0]++;
+								sum[1] = sum[1] * 31 + pos * (zone.ordinal() + 7);
+							});
+				}
+			}
+			return sum[1];
+		}, () -> "found " + sum[0]);
+	}
+
+	@Test
+	void storeRunBlocks() {
+		long[] used = new long[1];
+		time("run blocks of every chunk", () -> {
+			RunBlockCache cache = new RunBlockCache(FLOOR_Y, MAX_Y);
+			for (int chunkX = 0; chunkX < SIDE; chunkX++) {
+				for (int chunkZ = 0; chunkZ < SIDE; chunkZ++) {
+					cache.storeChunk(chunkX, chunkZ, chunks[chunkX * SIDE + chunkZ], MIN_SECTION_Y);
+				}
+			}
+			long sum = 0;
+			for (int x = 0; x < SIDE * 16; x += 3) {
+				for (int z = 0; z < SIDE * 16; z += 5) {
+					for (int y = FLOOR_Y; y <= MAX_Y; y++) {
+						sum = sum * 31 + cache.at(x, y, z).ordinal();
+					}
+				}
+			}
+			return sum;
+		}, () -> "");
+		// Retained memory of the cache of every chunk.
+		used[0] = retained(() -> {
+			RunBlockCache cache = new RunBlockCache(FLOOR_Y, MAX_Y);
+			for (int chunkX = 0; chunkX < SIDE; chunkX++) {
+				for (int chunkZ = 0; chunkZ < SIDE; chunkZ++) {
+					cache.storeChunk(chunkX, chunkZ, chunks[chunkX * SIDE + chunkZ], MIN_SECTION_Y);
+				}
+			}
+			return cache;
+		});
+		System.out.printf(Locale.ROOT, "BENCH run block cache: about %d bytes per chunk%n", used[0] / (SIDE * SIDE));
+	}
+
+	@Test
+	void fallingRuns() {
+		ZoneScanner scanner = scanner(playerSettings(true));
+		RunBlockCache cache = new RunBlockCache(FLOOR_Y, MAX_Y);
+		for (int chunkX = 0; chunkX < SIDE; chunkX++) {
+			for (int chunkZ = 0; chunkZ < SIDE; chunkZ++) {
+				cache.storeChunk(chunkX, chunkZ, chunks[chunkX * SIDE + chunkZ], MIN_SECTION_Y);
+			}
+		}
+		long[] found = new long[1];
+		time("falling runs: mark the trench chunks, then flush", () -> {
+			FallingRunTracker runs = new FallingRunTracker();
+			for (int chunkX = 0; chunkX < SIDE; chunkX++) {
+				for (int chunkZ = 0; chunkZ < SIDE; chunkZ++) {
+					if (chunkX == 0 || chunkZ == 0 || chunkX == SIDE - 1 || chunkZ == SIDE - 1) {
+						markFallingRuns(scanner, runs, chunkX, chunkZ, cache);
+					}
+				}
+			}
+			runs.flush(cache, scanner.layout().region(), scanner.fallingRunLength());
+			found[0] = runs.alongX().size() + runs.alongZ().size();
+			long sum = 0;
+			for (long pos : runs.alongX()) {
+				sum += pos * 3;
+			}
+			for (long pos : runs.alongZ()) {
+				sum += pos * 7;
+			}
+			return sum;
+		}, () -> "highlighted " + found[0]);
+	}
+
+	/** The server's marking of a scanned trench chunk's falling-run lines. */
+	private static void markFallingRuns(ZoneScanner scanner, FallingRunTracker runs, int chunkX, int chunkZ,
+			RunBlockCache cache) {
+		scanner.markFallingRuns(runs, chunkX, chunkZ, FLOOR_Y, MAX_Y, cache);
+	}
+
+	@Test
+	void extractFluidClasses() {
+		FluidClasses classes = tagFreeClasses();
+		ObsidianRiskSolver.Settings settings = ObsidianRiskSolver.Settings.of(2, 63, FLOOR_Y, classes);
+		ObsidianRiskTracker tracker = new ObsidianRiskTracker(0, 0, SIDE * 16 - 1, SIDE * 16 - 1, classes, settings,
+				-64, MAX_Y);
+		time("obsidian prediction: classes of every chunk", () -> {
+			long sum = 0;
+			for (LevelChunkSection[] sections : chunks) {
+				sum = sum * 31 + Arrays.hashCode(tracker.extract(sections, MIN_SECTION_Y));
+			}
+			return sum;
+		}, () -> "");
+	}
+
+	/**
+	 * Classes that tell open space without the block tags vanilla's test uses,
+	 * as they are not bound in tests (see FluidClassesTest).
+	 */
+	private static FluidClasses tagFreeClasses() {
+		try {
+			var constructor = FluidClasses.class.getDeclaredConstructor(double.class, java.util.function.Predicate.class);
+			constructor.setAccessible(true);
+			java.util.function.Predicate<BlockState> open = state -> state.isAir() || state.is(Blocks.SEAGRASS)
+					|| state.is(Blocks.SHORT_GRASS);
+			return constructor.newInstance(TntBlast.explosionHeight(75), open);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	/** Times the work over ROUNDS rounds after WARMUP, and prints the median per chunk. */
+	private static void time(String name, LongSupplier work, java.util.function.Supplier<String> note) {
+		long checksum = 0;
+		for (int i = 0; i < WARMUP; i++) {
+			checksum = work.getAsLong();
+		}
+		long[] nanos = new long[ROUNDS];
+		for (int i = 0; i < ROUNDS; i++) {
+			long start = System.nanoTime();
+			long sum = work.getAsLong();
+			nanos[i] = System.nanoTime() - start;
+			if (sum != checksum) {
+				throw new IllegalStateException(name + ": the result changed between rounds");
+			}
+		}
+		Arrays.sort(nanos);
+		System.out.printf(Locale.ROOT, "BENCH %s: %.1f us per chunk, checksum %016x %s%n", name,
+				nanos[ROUNDS / 2] / 1000.0 / (SIDE * SIDE), checksum, note.get());
+	}
+
+	/** The heap the object made by the supplier holds, roughly. */
+	private static long retained(java.util.function.Supplier<Object> make) {
+		gc();
+		long before = usedHeap();
+		Object kept = make.get();
+		gc();
+		long after = usedHeap();
+		if (kept.hashCode() == 42) {
+			System.out.print("");
+		}
+		return after - before;
+	}
+
+	private static void gc() {
+		for (int i = 0; i < 3; i++) {
+			System.gc();
+			try {
+				Thread.sleep(50);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		}
+	}
+
+	private static long usedHeap() {
+		Runtime runtime = Runtime.getRuntime();
+		return runtime.totalMemory() - runtime.freeMemory();
+	}
+
+	// Terrain: deepslate and stone with ores, caves, gravel and the lava of deep
+	// caves; above, an ocean with kelp and seagrass, or land with trees.
+
+	// Made once the game is bootstrapped.
+	private static BlockState[] DEEP_ORES;
+	private static BlockState[] ORES;
+	private static BlockState[] STONES;
+
+	private static void blockLists() {
+		DEEP_ORES = new BlockState[] {
+				Blocks.DEEPSLATE_IRON_ORE.defaultBlockState(), Blocks.DEEPSLATE_COPPER_ORE.defaultBlockState(),
+				Blocks.DEEPSLATE_GOLD_ORE.defaultBlockState(), Blocks.DEEPSLATE_REDSTONE_ORE.defaultBlockState(),
+				Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState(), Blocks.DEEPSLATE_LAPIS_ORE.defaultBlockState()};
+		ORES = new BlockState[] {
+				Blocks.COAL_ORE.defaultBlockState(), Blocks.IRON_ORE.defaultBlockState(),
+				Blocks.COPPER_ORE.defaultBlockState(), Blocks.GOLD_ORE.defaultBlockState()};
+		STONES = new BlockState[] {
+				Blocks.GRANITE.defaultBlockState(), Blocks.DIORITE.defaultBlockState(),
+				Blocks.ANDESITE.defaultBlockState()};
+	}
+
+	private static LevelChunkSection[] generate(int chunkX, int chunkZ) {
+		Random random = new Random(chunkX * 341873128712L + chunkZ * 132897987541L);
+		boolean ocean = ((chunkX + chunkZ) & 1) == 0;
+		LevelChunkSection[] sections = new LevelChunkSection[SECTIONS];
+		for (int i = 0; i < SECTIONS; i++) {
+			sections[i] = new LevelChunkSection(new PalettedContainer<>(Blocks.AIR.defaultBlockState(),
+					Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY)), null);
+		}
+		for (int x = 0; x < 16; x++) {
+			for (int z = 0; z < 16; z++) {
+				int kelpTop = ocean && random.nextInt(8) == 0 ? 46 + random.nextInt(14) : Integer.MIN_VALUE;
+				int treeTop = !ocean && random.nextInt(40) == 0 ? 72 : Integer.MIN_VALUE;
+				for (int y = -64; y <= MAX_Y; y++) {
+					BlockState state = block(random, y, ocean, kelpTop, treeTop);
+					if (!state.isAir()) {
+						sections[(y >> 4) - MIN_SECTION_Y].setBlockState(x, y & 15, z, state, false);
+					}
+				}
+			}
+		}
+		return sections;
+	}
+
+	private static BlockState block(Random random, int y, boolean ocean, int kelpTop, int treeTop) {
+		int roll = random.nextInt(10000);
+		if (y == -64 || y < -60 && roll < 5000) {
+			return Blocks.BEDROCK.defaultBlockState();
+		}
+		if (y < 0) {
+			if (roll < 500) {
+				return y < -54 && roll < 200 ? Blocks.LAVA.defaultBlockState() : Blocks.AIR.defaultBlockState();
+			}
+			if (roll < 700) {
+				return DEEP_ORES[roll % DEEP_ORES.length];
+			}
+			if (roll < 1200) {
+				return Blocks.TUFF.defaultBlockState();
+			}
+			if (roll < 1300) {
+				return Blocks.GRAVEL.defaultBlockState();
+			}
+			if (roll < 1350) {
+				return Blocks.WATER.defaultBlockState();
+			}
+			if (roll == 1350) {
+				return Blocks.CHEST.defaultBlockState();
+			}
+			if (roll == 1351) {
+				return Blocks.OBSIDIAN.defaultBlockState();
+			}
+			return Blocks.DEEPSLATE.defaultBlockState();
+		}
+		if (y < 40) {
+			if (roll < 500) {
+				return Blocks.AIR.defaultBlockState();
+			}
+			if (roll < 700) {
+				return ORES[roll % ORES.length];
+			}
+			if (roll < 1500) {
+				return STONES[roll % STONES.length];
+			}
+			if (roll < 1700) {
+				return Blocks.GRAVEL.defaultBlockState();
+			}
+			if (roll < 1900) {
+				return Blocks.DIRT.defaultBlockState();
+			}
+			if (roll < 1950) {
+				return Blocks.WATER.defaultBlockState();
+			}
+			if (roll == 1950) {
+				return Blocks.RAIL.defaultBlockState();
+			}
+			if (roll == 1951) {
+				return Blocks.OAK_FENCE.defaultBlockState();
+			}
+			return Blocks.STONE.defaultBlockState();
+		}
+		if (ocean) {
+			if (y < 45) {
+				return roll < 7000 ? Blocks.SAND.defaultBlockState() : Blocks.GRAVEL.defaultBlockState();
+			}
+			if (y < 63) {
+				if (y < kelpTop) {
+					return Blocks.KELP_PLANT.defaultBlockState();
+				}
+				if (y == kelpTop) {
+					return Blocks.KELP.defaultBlockState();
+				}
+				if (y == 45 && roll < 300) {
+					return Blocks.SEAGRASS.defaultBlockState();
+				}
+				return Blocks.WATER.defaultBlockState();
+			}
+			return Blocks.AIR.defaultBlockState();
+		}
+		if (y < 63) {
+			return roll < 300 ? Blocks.GRAVEL.defaultBlockState() : Blocks.STONE.defaultBlockState();
+		}
+		if (y < 67) {
+			return Blocks.DIRT.defaultBlockState();
+		}
+		if (y == 67) {
+			return Blocks.GRASS_BLOCK.defaultBlockState();
+		}
+		if (y < treeTop - 2) {
+			return Blocks.OAK_LOG.defaultBlockState();
+		}
+		if (y <= treeTop) {
+			return Blocks.OAK_LEAVES.defaultBlockState();
+		}
+		return Blocks.AIR.defaultBlockState();
+	}
+}

@@ -114,7 +114,7 @@ The admin lists the profiles in the `shared_scan` part of the server's `config/p
 | Key | Meaning | Default |
 |---|---|---|
 | `shared_scan.profiles` | The names of the server profiles to scan for everyone. A listed profile is not removed for going unused | `[]` (none) |
-| `shared_scan.blocks` | What "Eater area" highlights there, written as in the settings (see [Writing block lists](#writing-block-lists)) | `["#periscan:blast_proof"]`: the default "Highlighted blocks" of "Eater area", without kelp (`minecraft:kelp` and `minecraft:kelp_plant`), as an ocean has it in most columns |
+| `shared_scan.blocks` | What "Eater area" highlights there, written as in the settings (see [Writing block lists](#writing-block-lists)) | `["#periscan:unblastable"]`: the default "Highlighted blocks" of "Eater area", without kelp (`minecraft:kelp` and `minecraft:kelp_plant`), as an ocean has it in most columns |
 | `shared_scan.waterlogged` | Whether waterlogged blocks are highlighted too. Those a piston push destroys, such as leaves, coral and dripstone, never are | `true` |
 
 An edit applies within a second, without restarting the server. The server starts scanning the profiles listed since, and scans again from scratch the profiles whose block list or obsidian prediction settings changed. A player looking at a profile scanned again keeps seeing the old scan, and the chat tells them to run `/peri scan reload`. A listed name the server has no profile of is reported in the server log, and the profile is scanned once someone adds it with `/peri add`. Entries of `blocks` that are neither blocks nor tags, and tags the world does not have, are reported in the server log when the scan starts, and in the chat of a player who scans the area. The log also says when the server starts scanning a profile, and how long it took. Reloading the data packs with `/reload` makes the server work the scans out again, as tags may match other blocks.
@@ -159,7 +159,7 @@ West  |TT        E E E E         TT|    East
 | One outside the trench | One line on each side of every trench: the line just outside the area, and the line just inside the trench | Sculk sensors, calibrated sculk sensors, lava |
 | Inside the trench | The trenches, except the trench bottom's two layers while "Trench bottom" is on | Blocks pistons cannot push, fences and the like in certain lanes, runs of falling blocks (see the section below) |
 | Trench bottom | The two layers of the trenches just above the bedrock | When turned on, everything except air and liquids |
-| Eater area | The inside, trenches excluded | Blocks TNT cannot break (`#periscan:blast_proof`: obsidian, ender chests, vaults, trial spawners, reinforced deepslate, …), kelp, waterlogged blocks |
+| Eater area | The inside, trenches excluded | Blocks TNT cannot break (`#periscan:unblastable`: obsidian, ender chests, vaults, trial spawners, reinforced deepslate, …), kelp, waterlogged blocks |
 
 ### Scanned height
 
@@ -293,7 +293,7 @@ Put one of these on each line of a block list:
 | `#periscan:immovable` | Every block pistons cannot push. Bedrock is not included |
 | `#periscan:connecting` | Walls, fences, glass panes, iron bars and other blocks whose shape changes as they connect to their neighbors |
 | `#periscan:redstone_reactive` | Doors, trapdoors, fence gates, copper bulbs, pistons, redstone dust/torches/lamps, dispensers, hoppers and other blocks whose state changes when they receive a redstone signal. Blocks that only send a signal, such as buttons and levers, are not included |
-| `#periscan:blast_proof` | Every block no TNT explosion can break, such as obsidian, crying obsidian, ender chests, vaults, trial spawners, reinforced deepslate, anvils and end portal frames. Bedrock is not included. The water of a waterlogged block is not counted: that is what "Include waterlogged blocks" is for |
+| `#periscan:unblastable` | Every block no TNT explosion can break, such as obsidian, crying obsidian, ender chests, vaults, trial spawners, reinforced deepslate, anvils and end portal frames. Bedrock is not included. The water of a waterlogged block is not counted: that is what "Include waterlogged blocks" is for |
 
 The lists suggest block IDs and tags as you type. The world's tags are only suggested when you open the settings while in a world. You can still type anything.
 

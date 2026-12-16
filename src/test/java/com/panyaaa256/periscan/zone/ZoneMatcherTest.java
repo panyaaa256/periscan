@@ -119,8 +119,8 @@ class ZoneMatcherTest {
 		}
 
 		@Test
-		void blastProofIsWhatNoTntBreaks() {
-			ZoneMatcher matcher = matcher("#periscan:blast_proof");
+		void unblastableIsWhatNoTntBreaks() {
+			ZoneMatcher matcher = matcher("#periscan:unblastable");
 			// The players' eater zone highlighted these by name before the tag.
 			assertTrue(matches(matcher, Blocks.OBSIDIAN));
 			assertTrue(matches(matcher, Blocks.ENDER_CHEST));

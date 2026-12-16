@@ -5,10 +5,10 @@ Server admins can now keep the area of chosen server profiles scanned for everyo
 - Keep the profiles listed in `shared_scan.profiles` from being removed for going unused
 - Work the shared scans out again after a `/reload` of data packs, as tags may match other blocks. Report entries of the server's list that are neither blocks nor tags, and tags the world does not have, in the server log and in the chat of a player who scans the area
 
-- Add the special tag `#periscan:blast_proof`: every block no TNT explosion can break, such as obsidian, crying obsidian, ender chests, vaults, trial spawners, reinforced deepslate, anvils and end portal frames
+- Add the special tag `#periscan:unblastable`: every block no TNT explosion can break, such as obsidian, crying obsidian, ender chests, vaults, trial spawners, reinforced deepslate, anvils and end portal frames
 
 ### Changed
-- "Eater area" highlights `#periscan:blast_proof` and kelp by default, in place of the five blocks it listed: crying obsidian, anvils, end portal frames and the other blocks TNT cannot break are now highlighted too. Settings saved before keep their list; replace its five blocks with `#periscan:blast_proof` to get the new ones
+- "Eater area" highlights `#periscan:unblastable` and kelp by default, in place of the five blocks it listed: crying obsidian, anvils, end portal frames and the other blocks TNT cannot break are now highlighted too. Settings saved before keep their list; replace its five blocks with `#periscan:unblastable` to get the new ones
 - The obsidian prediction of a shared scan is worked out for the whole profile, trenches included. Once the trenches are dug, the result inside the eater area is almost the same as before; before they are dug, or while they hold water, more lava near the trenches can be highlighted
 
 ### Removed

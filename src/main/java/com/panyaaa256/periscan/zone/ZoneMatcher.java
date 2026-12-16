@@ -60,10 +60,10 @@ public final class ZoneMatcher {
 	// Blocks whose state reacts to redstone signals (bulbs, pistons, trapdoors, ...).
 	public static final String REDSTONE_REACTIVE_ENTRY = "#periscan:redstone_reactive";
 	// Blocks no TNT blast can break (obsidian, ender chests, vaults, ...).
-	public static final String BLAST_PROOF_ENTRY = "#periscan:blast_proof";
+	public static final String UNBLASTABLE_ENTRY = "#periscan:unblastable";
 	/** All pseudo-tag entries, for suggestions. */
 	public static final List<String> PSEUDO_TAG_ENTRIES =
-			List.of(IMMOVABLE_ENTRY, CONNECTING_ENTRY, REDSTONE_REACTIVE_ENTRY, BLAST_PROOF_ENTRY);
+			List.of(IMMOVABLE_ENTRY, CONNECTING_ENTRY, REDSTONE_REACTIVE_ENTRY, UNBLASTABLE_ENTRY);
 
 	/** The entries of {@code entries} that are neither a block id, a tag nor a pseudo-tag. */
 	public static List<String> invalidEntries(List<String> entries) {
@@ -80,7 +80,7 @@ public final class ZoneMatcher {
 		private boolean immovable;
 		private boolean connecting;
 		private boolean redstoneReactive;
-		private boolean blastProof;
+		private boolean unblastable;
 
 		static BlockSet compile(List<String> entries, List<String> invalidEntries) {
 			BlockSet set = new BlockSet();
@@ -95,8 +95,8 @@ public final class ZoneMatcher {
 					set.connecting = true;
 				} else if (entry.equals(REDSTONE_REACTIVE_ENTRY)) {
 					set.redstoneReactive = true;
-				} else if (entry.equals(BLAST_PROOF_ENTRY)) {
-					set.blastProof = true;
+				} else if (entry.equals(UNBLASTABLE_ENTRY)) {
+					set.unblastable = true;
 				} else if (entry.startsWith("#")) {
 					Identifier id = Identifier.tryParse(entry.substring(1));
 					if (id == null) {
@@ -134,7 +134,7 @@ public final class ZoneMatcher {
 			if (redstoneReactive && isRedstoneReactive(state)) {
 				return true;
 			}
-			if (blastProof && isBlastProof(state)) {
+			if (unblastable && isUnblastable(state)) {
 				return true;
 			}
 			if (blocks.contains(state.getBlock())) {
@@ -194,7 +194,7 @@ public final class ZoneMatcher {
 		 * the blast, is the waterlogged toggle's. Bedrock is exempt as terrain,
 		 * as for {@link #isImmovable}, and liquids are left out like everywhere.
 		 */
-		private static boolean isBlastProof(BlockState state) {
+		private static boolean isUnblastable(BlockState state) {
 			if (state.is(Blocks.BEDROCK) || state.getBlock() instanceof LiquidBlock) {
 				return false;
 			}

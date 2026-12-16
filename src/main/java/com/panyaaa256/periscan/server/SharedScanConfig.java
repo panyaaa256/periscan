@@ -18,7 +18,7 @@ import java.util.function.Consumer;
  * <pre>
  * "shared_scan": {
  *   "profiles": [],
- *   "blocks": ["#periscan:blast_proof"],
+ *   "blocks": ["#periscan:unblastable"],
  *   "waterlogged": true
  * }
  * </pre>

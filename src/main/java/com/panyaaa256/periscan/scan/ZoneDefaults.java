@@ -9,7 +9,7 @@ import java.util.List;
 public final class ZoneDefaults {
 	/** The blocks the eater zone highlights: those no TNT blast breaks, and kelp. */
 	public static final List<String> EATER_BLOCKS = List.of(
-			"#periscan:blast_proof",
+			"#periscan:unblastable",
 			"minecraft:kelp",
 			"minecraft:kelp_plant");
 

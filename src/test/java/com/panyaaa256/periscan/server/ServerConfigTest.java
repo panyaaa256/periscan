@@ -258,7 +258,7 @@ class ServerConfigTest {
 		SharedScanConfig config = parse("{}", warnings).sharedScan();
 		assertEquals(SharedScanConfig.DEFAULT, config);
 		assertEquals(List.of(), config.profiles());
-		assertEquals(List.of("#periscan:blast_proof"), config.blocks(), "the players' default eater zone's blocks, but kelp");
+		assertEquals(List.of("#periscan:unblastable"), config.blocks(), "the players' default eater zone's blocks, but kelp");
 		assertTrue(config.waterlogged());
 		assertTrue(warnings.isEmpty());
 	}

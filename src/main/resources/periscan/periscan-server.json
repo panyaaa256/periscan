@@ -15,7 +15,7 @@
 	"shared_scan": {
 		"profiles": [],
 		"blocks": [
-			"#periscan:blast_proof"
+			"#periscan:unblastable"
 		],
 		"waterlogged": true
 	}

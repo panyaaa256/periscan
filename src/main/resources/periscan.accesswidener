@@ -10,3 +10,8 @@ classTweaker v1 official
 # The server side reads chunks that are not FULL with a ticket of its own (see
 # ChunkReader), and lets the tickets take effect at once, as getChunk does.
 accessible method net/minecraft/server/level/ServerChunkCache runDistanceManagerUpdates ()Z
+
+# Scans read a chunk section's blocks through its palette (see SectionPalette):
+# a palette index for each block, and the state of each index.
+accessible field net/minecraft/world/level/chunk/PalettedContainer data Lnet/minecraft/world/level/chunk/PalettedContainer$Data;
+accessible class net/minecraft/world/level/chunk/PalettedContainer$Data

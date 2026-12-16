@@ -1,11 +1,13 @@
 package com.panyaaa256.periscan;
 
 import com.panyaaa256.periscan.network.PeriPayloads;
+import com.panyaaa256.periscan.scan.ZoneScanner;
 import com.panyaaa256.periscan.server.ServerConfig;
 import com.panyaaa256.periscan.server.ServerProtocol;
 import com.panyaaa256.periscan.server.ServerScanManager;
 import com.panyaaa256.periscan.server.profile.ServerProfileStore;
 import com.panyaaa256.periscan.server.profile.ServerProfileSync;
+import net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.Identifier;
@@ -29,6 +31,8 @@ public class PeriScan implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> ServerConfig.load());
 		ServerProfileStore.init();
 		ServerProfileSync.init();
+		// On the server after a data pack reload, and on the client when the server sends its tags.
+		CommonLifecycleEvents.TAGS_LOADED.register((registries, client) -> ZoneScanner.tagsChanged());
 	}
 
 	/** An identifier in this mod's namespace. */

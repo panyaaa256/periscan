@@ -13,19 +13,39 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Decides which blocks each zone highlights in one scan: the zone layout of the
  * perimeter and the matchers compiled from the scan settings. The client's own
  * scan and the server's both use it.
+ *
+ * <p>Whether a zone's matcher highlights a block depends on its state alone
+ * (and, for the lane entries of the trench inner zone, on its column), so the
+ * scanner works it out once for each state and keeps it (see
+ * {@link #stateBits}), and scans a chunk section by section through their
+ * palettes (see {@link SectionPalette}). The states are worked out again once
+ * the world's tags change (see {@link #tagsChanged}). Use a scanner on one
+ * thread at a time.
  */
 public final class ZoneScanner {
 	// Height of the bottom trench zone: the layers just above the bedrock floor
 	// (PeriDimension.scanFloorY), whatever the scan's Y bounds.
 	private static final int BOTTOM_TRENCH_LAYERS = 2;
+	// The bits of stateBits: one for each zone whose matcher highlights the state
+	// in every column (Zone#mask), and LANE_BIT when the trench inner zone's lane
+	// entries take it.
+	private static final int ZONE_BITS = (1 << Zone.VALUES.length) - 1;
+	private static final int LANE_BIT = 1 << Zone.VALUES.length;
+	private static final int TRENCH_INNER = Zone.TRENCH_INNER.mask();
+	private static final int BOTTOM_TRENCH = Zone.BOTTOM_TRENCH.mask();
+	private static final byte NOT_WORKED_OUT = -1;
+	// Counts the times the world's tags changed, so the scanners work their states out again.
+	private static final AtomicInteger TAGS = new AtomicInteger();
 
 	/** Receives the highlighted blocks (BlockPos longs) of each zone. */
 	@FunctionalInterface
@@ -42,6 +62,16 @@ public final class ZoneScanner {
 	private final boolean bottomTrench;
 	// Lowest layer of the bottom trench zone, when there is one.
 	private final int bottomTrenchMinY;
+	// stateBits of each block state, by its id; NOT_WORKED_OUT until it is.
+	private final byte[] stateBits = new byte[Block.BLOCK_STATE_REGISTRY.size()];
+	// The TAGS the states were worked out for.
+	private int stateBitsTags;
+	// For scanChunk: the zone bits (and LANE_BIT) each column of the chunk takes,
+	// indexed (localX << 4) | localZ, the stateBits of the section's palette, and
+	// the section's blocks.
+	private final int[] columnBits = new int[256];
+	private int[] paletteBits = new int[16];
+	private final SectionPalette palette = new SectionPalette();
 
 	/**
 	 * Compiles the scan of the perimeter between the given corners (chunk
@@ -61,6 +91,17 @@ public final class ZoneScanner {
 				matchers.put(zone, matcher);
 			}
 		}
+		Arrays.fill(stateBits, NOT_WORKED_OUT);
+		stateBitsTags = TAGS.get();
+	}
+
+	/**
+	 * The world's tags changed (data packs were reloaded, or the client got
+	 * the server's): the scanners work out again which zones highlight each
+	 * state, as a tag may now hold other blocks.
+	 */
+	public static void tagsChanged() {
+		TAGS.incrementAndGet();
 	}
 
 	public ZoneLayout layout() {
@@ -146,72 +187,180 @@ public final class ZoneScanner {
 	 */
 	public boolean scanChunk(int chunkX, int chunkZ, LevelChunkSection[] sections, int minSectionY,
 			int minY, int maxY, Sink sink) {
+		refreshStateBits();
 		int baseX = chunkX << 4;
 		int baseZ = chunkZ << 4;
 
-		byte[] columnMasks = new byte[256];
-		boolean anyColumn = false;
+		int chunkBits = 0;
 		for (int dx = 0; dx < 16; dx++) {
 			for (int dz = 0; dz < 16; dz++) {
-				int mask = layout.zoneMask(baseX + dx, baseZ + dz);
-				columnMasks[(dx << 4) | dz] = (byte) mask;
-				anyColumn |= mask != 0;
+				int bits = columnBits(baseX + dx, baseZ + dz);
+				columnBits[(dx << 4) | dz] = bits;
+				chunkBits |= bits;
 			}
 		}
-		if (!anyColumn) {
+		if (chunkBits == 0) {
 			return false;
 		}
 
-		for (int y = minY; y <= maxY; y++) {
-			LevelChunkSection section = sections[(y >> 4) - minSectionY];
+		for (int sectionY = minY >> 4; sectionY <= maxY >> 4; sectionY++) {
+			int sectionIndex = sectionY - minSectionY;
+			LevelChunkSection section = sectionIndex >= 0 && sectionIndex < sections.length ? sections[sectionIndex] : null;
 			if (section == null || section.hasOnlyAir()) {
-				// Jump to the end of this section.
-				y = (((y >> 4) + 1) << 4) - 1;
 				continue;
 			}
-			int localY = y & 15;
-			for (int dx = 0; dx < 16; dx++) {
-				for (int dz = 0; dz < 16; dz++) {
-					int mask = columnMasks[(dx << 4) | dz];
-					if (mask == 0) {
-						continue;
+			int fromY = Math.max(minY, sectionY << 4);
+			int toY = Math.min(maxY, (sectionY << 4) + 15);
+			int size = palette.read(section);
+			if (size < 0) {
+				scanBlocks(section, baseX, baseZ, fromY, toY, sink);
+				continue;
+			}
+			// What the section's states can match, against what its columns and layers take.
+			if (paletteBits.length < size) {
+				paletteBits = new int[Math.max(size, paletteBits.length * 2)];
+			}
+			int sectionBits = 0;
+			for (int i = 0; i < size; i++) {
+				int bits = stateBits(palette.state(i));
+				paletteBits[i] = bits;
+				sectionBits |= bits;
+			}
+			int sectionTakes = hasBottomTrenchLayer(fromY, toY) ? chunkBits : chunkBits & ~BOTTOM_TRENCH;
+			if ((sectionBits & sectionTakes) == 0) {
+				continue;
+			}
+			int[] indices = palette.indices();
+			for (int y = fromY; y <= toY; y++) {
+				int layer = (y & 15) << 8;
+				for (int dx = 0; dx < 16; dx++) {
+					for (int dz = 0; dz < 16; dz++) {
+						int takes = columnBits[(dx << 4) | dz];
+						int bits = paletteBits[indices[layer | (dz << 4) | dx]];
+						if ((bits & takes) != 0) {
+							addMatchingZones(bits, takes, baseX + dx, y, baseZ + dz, sink);
+						}
 					}
-					BlockState state = section.getBlockState(dx, localY, dz);
-					if (state.isAir()) {
-						continue;
-					}
-					addMatchingZones(mask, baseX + dx, y, baseZ + dz, state, sink);
 				}
 			}
 		}
 		return true;
 	}
 
+	/** Scans the layers of a section block by block, for a section whose palette is not read (see SectionPalette#read). */
+	private void scanBlocks(LevelChunkSection section, int baseX, int baseZ, int fromY, int toY, Sink sink) {
+		for (int y = fromY; y <= toY; y++) {
+			for (int dx = 0; dx < 16; dx++) {
+				for (int dz = 0; dz < 16; dz++) {
+					int takes = columnBits[(dx << 4) | dz];
+					if (takes == 0) {
+						continue;
+					}
+					int bits = stateBits(section.getBlockState(dx, y & 15, dz));
+					if ((bits & takes) != 0) {
+						addMatchingZones(bits, takes, baseX + dx, y, baseZ + dz, sink);
+					}
+				}
+			}
+		}
+	}
+
 	/** Highlights a single block like scanChunk does. */
 	public void scanBlock(int x, int y, int z, BlockState state, Sink sink) {
+		refreshStateBits();
 		int mask = layout.zoneMask(x, z);
-		if (mask != 0 && !state.isAir()) {
-			addMatchingZones(mask, x, y, z, state, sink);
+		if (mask == 0) {
+			return;
+		}
+		int bits = stateBits(state);
+		// The lane is only looked up for a state of the lane entries.
+		int takes = (bits & LANE_BIT) != 0 ? columnBits(x, z) : mask;
+		if ((bits & takes) != 0) {
+			addMatchingZones(bits, takes, x, y, z, sink);
 		}
 	}
 
 	/**
-	 * Highlights the block in every zone of the column mask whose matcher accepts it.
-	 * The bottom trench zone takes its layers (see {@link #inBottomTrench}) and
-	 * the trench inner zone every other layer; with the bottom trench zone
-	 * disabled, the trench inner zone takes every layer.
+	 * The stateBits a column takes: the zones whose rects hold it, and
+	 * LANE_BIT when it is in a lane of the trench inner zone's lane entries.
 	 */
-	private void addMatchingZones(int mask, int x, int y, int z, BlockState state, Sink sink) {
-		boolean bottomLayer = inBottomTrench(y);
+	private int columnBits(int x, int z) {
+		int mask = layout.zoneMask(x, z);
+		if ((mask & TRENCH_INNER) != 0 && matchers.get(Zone.TRENCH_INNER).laneMatters(x, z)) {
+			mask |= LANE_BIT;
+		}
+		return mask;
+	}
+
+	/** Whether some layer from fromY to toY (inclusive) is one of the bottom trench zone's. */
+	private boolean hasBottomTrenchLayer(int fromY, int toY) {
+		return bottomTrench && fromY < bottomTrenchMinY + BOTTOM_TRENCH_LAYERS && toY >= bottomTrenchMinY;
+	}
+
+	/**
+	 * Which zones highlight the state in every column, and LANE_BIT when the
+	 * trench inner zone's lane entries take it: worked out once for each state.
+	 * Air is highlighted by none.
+	 */
+	private int stateBits(BlockState state) {
+		int id = Block.BLOCK_STATE_REGISTRY.getId(state);
+		if (id < 0 || id >= stateBits.length) {
+			return workOutStateBits(state);
+		}
+		int bits = stateBits[id];
+		if (bits == NOT_WORKED_OUT) {
+			bits = workOutStateBits(state);
+			stateBits[id] = (byte) bits;
+		}
+		return bits;
+	}
+
+	private int workOutStateBits(BlockState state) {
+		if (state.isAir()) {
+			return 0;
+		}
+		int bits = 0;
+		for (Map.Entry<Zone, ZoneMatcher> entry : matchers.entrySet()) {
+			if (entry.getValue().matchesAnywhere(state)) {
+				bits |= entry.getKey().mask();
+			}
+		}
+		ZoneMatcher inner = matchers.get(Zone.TRENCH_INNER);
+		if (inner != null && inner.matchesInLane(state)) {
+			bits |= LANE_BIT;
+		}
+		return bits;
+	}
+
+	/** Forgets the states worked out before the world's tags last changed. */
+	private void refreshStateBits() {
+		int tags = TAGS.get();
+		if (tags != stateBitsTags) {
+			Arrays.fill(stateBits, NOT_WORKED_OUT);
+			stateBitsTags = tags;
+		}
+	}
+
+	/**
+	 * Highlights the block in every zone its column takes whose matcher
+	 * accepts its state (see stateBits and columnBits). The bottom trench zone
+	 * takes its layers (see {@link #inBottomTrench}) and the trench inner zone
+	 * every other layer; with the bottom trench zone disabled, the trench inner
+	 * zone takes every layer.
+	 */
+	private void addMatchingZones(int bits, int takes, int x, int y, int z, Sink sink) {
+		int zones = bits & takes & ZONE_BITS;
+		if ((bits & takes & LANE_BIT) != 0) {
+			zones |= TRENCH_INNER;
+		}
+		zones &= inBottomTrench(y) ? ~TRENCH_INNER : ~BOTTOM_TRENCH;
+		if (zones == 0) {
+			return;
+		}
+		long pos = BlockPos.asLong(x, y, z);
 		for (Zone zone : Zone.VALUES) {
-			if ((mask & zone.mask()) == 0) {
-				continue;
-			}
-			if (zone == Zone.BOTTOM_TRENCH ? !bottomLayer : zone == Zone.TRENCH_INNER && bottomLayer) {
-				continue;
-			}
-			if (matchers.get(zone).matches(state, x, z)) {
-				sink.add(zone, BlockPos.asLong(x, y, z));
+			if ((zones & zone.mask()) != 0) {
+				sink.add(zone, pos);
 			}
 		}
 	}

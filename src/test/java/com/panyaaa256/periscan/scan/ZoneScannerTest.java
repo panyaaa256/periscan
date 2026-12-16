@@ -45,12 +45,14 @@ class ZoneScannerTest {
 
 	private static ZoneScanner scanner(ResourceKey<Level> dimension, boolean bottomTrench, boolean eaterIncludeTrench,
 			int scanMinY) {
-		ScanSettings settings = new ScanSettings(12, 3, 128, scanMinY,
-				new BlockZone(true, List.of("minecraft:lava"), false),
-				new BlockZone(true, List.of("#periscan:immovable"), false),
-				bottomTrench,
+		ScanSettings settings = new ScanSettings(
+				new ScanSettings.Trenches(12, 3,
+						new BlockZone(true, List.of("minecraft:lava"), false),
+						new BlockZone(true, List.of("#periscan:immovable"), false),
+						bottomTrench, List.of(), 10, eaterIncludeTrench),
+				128, scanMinY,
 				new BlockZone(true, List.of("minecraft:obsidian"), false),
-				List.of(), 10, eaterIncludeTrench, true, List.of(), false);
+				true, List.of(), false);
 		List<String> invalid = new ArrayList<>();
 		ZoneScanner scanner = new ZoneScanner(dimension, new ChunkPos(0, 0), new ChunkPos(2, 2), settings, invalid);
 		assertEquals(List.of(), invalid);

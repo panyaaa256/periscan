@@ -100,11 +100,11 @@ public class PeriScanConfig {
 
 	/** The values a scan depends on, copied so later config edits do not change them. */
 	public ScanSettings scanSettings() {
-		return new ScanSettings(northSouthWidth, eastWestWidth, scanMaxY, scanMinY,
-				blockZone(trenchOuter), blockZone(trenchInner), bottomTrench.enabled, blockZone(eater),
-				List.copyOf(trenchInner.fenceBlocks), trenchInner.fallingRunLength, eater.includeTrench,
-				waterloggedExcludePushDestroy, List.copyOf(waterloggedBlacklist),
-				obsidianRisk.enabled);
+		ScanSettings.Trenches trenches = new ScanSettings.Trenches(northSouthWidth, eastWestWidth,
+				blockZone(trenchOuter), blockZone(trenchInner), bottomTrench.enabled,
+				List.copyOf(trenchInner.fenceBlocks), trenchInner.fallingRunLength, eater.includeTrench);
+		return new ScanSettings(trenches, scanMaxY, scanMinY, blockZone(eater),
+				waterloggedExcludePushDestroy, List.copyOf(waterloggedBlacklist), obsidianRisk.enabled);
 	}
 
 	private static ScanSettings.BlockZone blockZone(BlockZoneSettings settings) {

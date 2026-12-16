@@ -22,7 +22,8 @@ import java.util.List;
  *
  * Each zone can be disabled in the config; disabled zones contribute no rects.
  * The eater zone either covers the whole specified region (trenches included) or
- * only the interior with the trench strips removed, per config.
+ * only the interior with the trench strips removed, per config. Without
+ * trenches (a shared scan's layout), it covers the whole region.
  */
 public final class ZoneLayout {
 
@@ -48,18 +49,28 @@ public final class ZoneLayout {
 	 * The scan settings the layout depends on. Kept separate from ScanSettings
 	 * so tests can build layouts without the block lists.
 	 *
-	 * @param northSouthWidth trench thickness along Z
-	 * @param eastWestWidth   trench thickness along X
+	 * @param trenches the trenches, or null for none: the eater area is then the whole region
+	 * @param eater    whether the eater zone is enabled
 	 */
-	public record Settings(int northSouthWidth, int eastWestWidth,
-			boolean trenchOuter, boolean trenchInner, boolean bottomTrench,
-			boolean eater, boolean eaterIncludeTrench) {
+	public record Settings(Trenches trenches, boolean eater) {
 
 		public static Settings from(ScanSettings settings) {
-			return new Settings(settings.northSouthWidth(), settings.eastWestWidth(),
-					settings.trenchOuter().enabled(), settings.trenchInner().enabled(), settings.bottomTrench(),
-					settings.eater().enabled(), settings.eaterIncludeTrench());
+			ScanSettings.Trenches trenches = settings.trenches();
+			return new Settings(trenches == null ? null : new Trenches(trenches.northSouthWidth(),
+					trenches.eastWestWidth(), trenches.outer().enabled(), trenches.inner().enabled(),
+					trenches.bottom(), trenches.inEaterArea()), settings.eater().enabled());
 		}
+	}
+
+	/**
+	 * The trenches along the region's edges, and which of their zones are enabled.
+	 *
+	 * @param northSouthWidth trench thickness along Z
+	 * @param eastWestWidth   trench thickness along X
+	 * @param inEaterArea     whether the eater area covers the trenches too
+	 */
+	public record Trenches(int northSouthWidth, int eastWestWidth, boolean outer, boolean inner, boolean bottom,
+			boolean inEaterArea) {
 	}
 
 	/**
@@ -112,8 +123,18 @@ public final class ZoneLayout {
 		int maxX = Math.max(cornerA.getMaxBlockX(), cornerB.getMaxBlockX());
 		int maxZ = Math.max(cornerA.getMaxBlockZ(), cornerB.getMaxBlockZ());
 
-		int ns = settings.northSouthWidth(); // thickness along Z
-		int ew = settings.eastWestWidth();   // thickness along X
+		Trenches trenches = settings.trenches();
+		if (trenches == null) {
+			ZoneLayout layout = new ZoneLayout(new Rect(minX, minZ, maxX, maxZ));
+			layout.eaterArea = layout.region;
+			if (settings.eater()) {
+				layout.add(Zone.EATER, layout.eaterArea);
+			}
+			layout.scanBounds = layout.unionRects();
+			return layout;
+		}
+		int ns = trenches.northSouthWidth(); // thickness along Z
+		int ew = trenches.eastWestWidth();   // thickness along X
 
 		// A region too narrow for two opposite strips holds a single trench, anchored
 		// at the edge farther from the origin (ties go to the max side).
@@ -126,9 +147,9 @@ public final class ZoneLayout {
 
 		ZoneLayout layout = new ZoneLayout(new Rect(minX, minZ, maxX, maxZ));
 
-		boolean inner = settings.trenchInner();
-		boolean outer = settings.trenchOuter();
-		boolean bottom = settings.bottomTrench();
+		boolean inner = trenches.inner();
+		boolean outer = trenches.outer();
+		boolean bottom = trenches.bottom();
 
 		// Trench body strips (Z ends span the full X length, X ends the full Z length),
 		// each with its one-block "outside the trench" lines on both sides. The bottom
@@ -164,7 +185,7 @@ public final class ZoneLayout {
 
 		// The interior with the trenches removed (regardless of whether the trench
 		// zones themselves are enabled), or the whole region.
-		layout.eaterArea = settings.eaterIncludeTrench() ? new Rect(minX, minZ, maxX, maxZ) : new Rect(
+		layout.eaterArea = trenches.inEaterArea() ? new Rect(minX, minZ, maxX, maxZ) : new Rect(
 				stripXMin ? minX + ew : minX, stripZMin ? minZ + ns : minZ,
 				stripXMax ? maxX - ew : maxX, stripZMax ? maxZ - ns : maxZ);
 		if (settings.eater()) {

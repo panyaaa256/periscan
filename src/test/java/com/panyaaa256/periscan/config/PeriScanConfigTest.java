@@ -63,13 +63,13 @@ class PeriScanConfigTest {
 		config.scanMinY = 30;
 
 		ScanSettings settings = config.scanSettings();
-		assertEquals(5, settings.northSouthWidth());
-		assertTrue(settings.bottomTrench());
-		assertTrue(settings.eaterIncludeTrench());
-		assertEquals(7, settings.fallingRunLength());
+		assertEquals(5, settings.trenches().northSouthWidth());
+		assertTrue(settings.trenches().bottom());
+		assertTrue(settings.trenches().inEaterArea());
+		assertEquals(7, settings.trenches().fallingRunLength());
 		assertEquals(30, settings.scanMinY());
 		assertEquals(config.eater.blocks, settings.eater().blocks());
-		assertEquals(config.trenchInner.fenceBlocks, settings.fenceBlocks());
+		assertEquals(config.trenchInner.fenceBlocks, settings.trenches().fenceBlocks());
 
 		// Later config edits do not reach settings already taken.
 		config.eater.blocks.add("minecraft:stone");

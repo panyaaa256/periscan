@@ -26,6 +26,14 @@ public final class ChunkPosCompat {
 		//return pos.z;
 	}
 
+	/**
+	 * The chunk position at the coordinates packed into a long, as
+	 * {@link #chunkKey(ChunkPos)} packs it, without making the ChunkPos.
+	 */
+	public static long chunkKey(int chunkX, int chunkZ) {
+		return (chunkX & 0xFFFFFFFFL) | ((chunkZ & 0xFFFFFFFFL) << 32);
+	}
+
 	/** The chunk position packed into a long, as used by ChunkPos.getX/getZ(long). */
 	public static long chunkKey(ChunkPos pos) {
 		//? if >=26.1 {

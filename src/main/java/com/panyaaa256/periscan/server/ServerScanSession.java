@@ -16,7 +16,6 @@ import com.panyaaa256.periscan.scan.ZoneScanner;
 import com.panyaaa256.periscan.zone.Zone;
 import com.panyaaa256.periscan.zone.ZoneLayout;
 import it.unimi.dsi.fastutil.bytes.ByteArrayList;
-import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongCollection;
 import it.unimi.dsi.fastutil.longs.LongIterator;
@@ -70,6 +69,12 @@ final class ServerScanSession implements ScanWork {
 	private static final int CHUNKS_PER_TICK = 64;
 	// Lava-at-risk chunk entries sent to one player per tick, for the same reason.
 	private static final int RISK_CHUNKS_PER_TICK = 256;
+	// The bits of a chunk in chunks: the player has its highlights (ChunkResultPayload
+	// sent); it had its turn before the shared scan had it, and waits for it; the
+	// shared scan was asked to read it again, as the session found it generated (see sharedHas).
+	private static final int SENT = 1;
+	private static final int WAITING = 2;
+	private static final int ASKED_AGAIN = 4;
 
 	private final UUID player;
 	private final int scanId;
@@ -87,18 +92,16 @@ final class ServerScanSession implements ScanWork {
 	// Whether the scan asks for the obsidian prediction where there is one (see asksForObsidianPrediction).
 	private final boolean asksRisk;
 	// Chunks (ChunkPos longs) of the region that have not had their turn yet.
-	private final LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
+	private final ChunkQueue queue;
 	// The chunks of the region that were not FULL at their turn, being read.
 	private final ChunkReader reads = new ChunkReader();
 	private final LongArrayList ungenerated = new LongArrayList();
 	private final LongArrayList unreadable = new LongArrayList();
-	// Chunks that had their turn before the shared scan had them, waiting for it.
-	private final LongOpenHashSet waiting = new LongOpenHashSet();
-	// Chunks the shared scan was asked to read again, as the session found them generated (see scan).
-	private final LongOpenHashSet askedAgain = new LongOpenHashSet();
+	// What the session knows of each chunk (see SENT), and how many are sent and waiting.
+	private final ChunkGrid chunks;
+	private int sentCount;
+	private int waitingCount;
 	private boolean finished;
-	// Chunks whose highlights the player has (ChunkResultPayload sent).
-	private final LongOpenHashSet scanned = new LongOpenHashSet();
 	// Positions (BlockPos longs) whose block changed this tick, in the region's zone columns
 	// or, with the obsidian prediction, its eater area (see onBlockChanged).
 	private final LongOpenHashSet changedBlocks = new LongOpenHashSet();
@@ -142,9 +145,8 @@ final class ServerScanSession implements ScanWork {
 		this.fallingRunLength = settings.fallingRunLength();
 		this.riskSettings = shared == null && asksRisk && configured instanceof ObsidianPredictionConfig.On on
 				? on : null;
-		for (ChunkPos chunk : layout.chunks()) {
-			queue.enqueue(ChunkPosCompat.chunkKey(chunk));
-		}
+		this.queue = new ChunkQueue(layout);
+		this.chunks = ChunkGrid.covering(layout.scanBounds());
 	}
 
 	/**
@@ -199,6 +201,28 @@ final class ServerScanSession implements ScanWork {
 		}
 		if (shared != null) {
 			shared.detach(this);
+		}
+	}
+
+	/**
+	 * The shared scan has had the chunk's turn (a ChunkPos long): if it waits
+	 * for that, the chunk has its turn again, before the others.
+	 */
+	void sharedChunkDone(long chunkKey) {
+		int bits = chunks.get(chunkKey);
+		if ((bits & WAITING) != 0) {
+			chunks.set(chunkKey, bits & ~WAITING);
+			waitingCount--;
+			queue.enqueueFirst(chunkKey);
+		}
+	}
+
+	/** Marks the chunk (a ChunkPos long) as waiting for the shared scan. */
+	private void waitForShared(long chunkKey) {
+		int bits = chunks.get(chunkKey);
+		if ((bits & WAITING) == 0) {
+			chunks.set(chunkKey, bits | WAITING);
+			waitingCount++;
 		}
 	}
 
@@ -259,7 +283,7 @@ final class ServerScanSession implements ScanWork {
 				risk.onBlockChanged(pos.getX(), pos.getY(), pos.getZ(), state, tick);
 			}
 			if (pos.getY() < minY || pos.getY() > maxY || !layout.containsColumn(pos.getX(), pos.getZ())
-					|| !scanned.contains(ChunkPosCompat.chunkKey(new ChunkPos(chunkX, chunkZ)))) {
+					|| (chunks.get(chunkX, chunkZ) & SENT) == 0) {
 				continue;
 			}
 			int[] mask = {0};
@@ -297,7 +321,7 @@ final class ServerScanSession implements ScanWork {
 		if (target == null || level == null) {
 			return 0;
 		}
-		int scannedBefore = scanned.size();
+		int sentBefore = sentCount;
 		int minY = scanner.minY(level);
 		int maxY = scanner.maxY(level);
 		runBlocks(level);
@@ -305,38 +329,27 @@ final class ServerScanSession implements ScanWork {
 		reads.poll(level, deadline, (chunkX, chunkZ, state, chunk) -> {
 			switch (state) {
 				case GENERATED -> scan(target, chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), minY, maxY);
-				case UNGENERATED -> ungenerated.add(ChunkPosCompat.chunkKey(new ChunkPos(chunkX, chunkZ)));
-				case UNREADABLE -> unreadable.add(ChunkPosCompat.chunkKey(new ChunkPos(chunkX, chunkZ)));
+				case UNGENERATED -> ungenerated.add(ChunkPosCompat.chunkKey(chunkX, chunkZ));
+				case UNREADABLE -> unreadable.add(ChunkPosCompat.chunkKey(chunkX, chunkZ));
 			}
 		});
 
-		// The chunks the shared scan has had since have their turn again.
-		if (!waiting.isEmpty()) {
-			LongIterator it = waiting.iterator();
-			while (it.hasNext()) {
-				long key = it.nextLong();
-				if (shared.state(key) != SharedScan.ChunkState.PENDING) {
-					it.remove();
-					queue.enqueueFirst(key);
-				}
-			}
-		}
-
-		while (!queue.isEmpty() && System.nanoTime() < deadline
-				&& scanned.size() - scannedBefore < CHUNKS_PER_TICK) {
-			long key = queue.firstLong();
+		// The chunks the shared scan has had since their turn are back in the
+		// queue, before the others (see sharedChunkDone).
+		while (!queue.isEmpty() && System.nanoTime() < deadline && sentCount - sentBefore < CHUNKS_PER_TICK) {
+			long key = queue.first();
 			int chunkX = ChunkPos.getX(key);
 			int chunkZ = ChunkPos.getZ(key);
 			if (shared != null && needsShared(chunkX, chunkZ)) {
 				SharedScan.ChunkState state = shared.state(key);
 				if (state == SharedScan.ChunkState.PENDING) {
-					queue.dequeueLong();
-					waiting.add(key);
+					queue.dequeue();
+					waitForShared(key);
 					continue;
 				}
 				// Only the eater zone covers it: nothing to read.
-				if (!scanner.layout().intersectsChunk(new ChunkPos(chunkX, chunkZ))) {
-					queue.dequeueLong();
+				if (!scanner.layout().intersectsChunk(chunkX, chunkZ)) {
+					queue.dequeue();
 					switch (state) {
 						case SCANNED -> send(target, chunkX, chunkZ, new long[Zone.VALUES.length][], minY, maxY);
 						case UNGENERATED -> ungenerated.add(key);
@@ -347,10 +360,10 @@ final class ServerScanSession implements ScanWork {
 			}
 			LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
 			if (chunk != null) {
-				queue.dequeueLong();
+				queue.dequeue();
 				scan(target, chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), minY, maxY);
 			} else if (reads.size() < MAX_READS_IN_FLIGHT) {
-				queue.dequeueLong();
+				queue.dequeue();
 				reads.read(level, chunkX, chunkZ);
 			} else {
 				break;
@@ -358,7 +371,7 @@ final class ServerScanSession implements ScanWork {
 		}
 		reads.start(level);
 
-		if (!finished && queue.isEmpty() && reads.isEmpty() && waiting.isEmpty()) {
+		if (!finished && queue.isEmpty() && reads.isEmpty() && waitingCount == 0) {
 			finished = true;
 			ServerPlayNetworking.send(target, new ScanFinishedPayload(scanId,
 					ungenerated.toLongArray(), unreadable.toLongArray(), predicts()));
@@ -375,7 +388,7 @@ final class ServerScanSession implements ScanWork {
 		if (finished && obsidianRisk(level) != null && risk.step(server, level, deadline)) {
 			sendObsidianRisk(target, risk.highlights());
 		}
-		return scanned.size() - scannedBefore;
+		return sentCount - sentBefore;
 	}
 
 	/** Whether the player gets the shared scan's eater zone in the chunk. */
@@ -536,17 +549,19 @@ final class ServerScanSession implements ScanWork {
 	 * its eater zone.
 	 */
 	private boolean sharedHas(int chunkX, int chunkZ) {
-		long key = ChunkPosCompat.chunkKey(new ChunkPos(chunkX, chunkZ));
+		long key = ChunkPosCompat.chunkKey(chunkX, chunkZ);
 		SharedScan.ChunkState state = shared.state(key);
 		switch (state) {
 			case SCANNED -> {
 				return true;
 			}
-			case PENDING -> waiting.add(key);
+			case PENDING -> waitForShared(key);
 			default -> {
-				if (askedAgain.add(key)) {
+				int bits = chunks.get(key);
+				if ((bits & ASKED_AGAIN) == 0) {
+					chunks.set(key, bits | ASKED_AGAIN);
 					shared.readAgain(key);
-					waiting.add(key);
+					waitForShared(key);
 				} else {
 					(state == SharedScan.ChunkState.UNGENERATED ? ungenerated : unreadable).add(key);
 				}
@@ -560,7 +575,7 @@ final class ServerScanSession implements ScanWork {
 	 * shared scan's eater zone where the player gets it.
 	 */
 	private void send(ServerPlayer target, int chunkX, int chunkZ, long[][] positions, int minY, int maxY) {
-		long key = ChunkPosCompat.chunkKey(new ChunkPos(chunkX, chunkZ));
+		long key = ChunkPosCompat.chunkKey(chunkX, chunkZ);
 		if (shared != null && needsShared(chunkX, chunkZ)) {
 			LongCollection found = shared.found(key);
 			positions[Zone.EATER.ordinal()] = SharedScan.cut(found, layout.eaterArea(), minY, maxY);
@@ -571,6 +586,10 @@ final class ServerScanSession implements ScanWork {
 			}
 		}
 		ServerPlayNetworking.send(target, new ChunkResultPayload(scanId, chunkX, chunkZ, positions));
-		scanned.add(key);
+		int bits = chunks.get(key);
+		if ((bits & SENT) == 0) {
+			chunks.set(key, bits | SENT);
+			sentCount++;
+		}
 	}
 }

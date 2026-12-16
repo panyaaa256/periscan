@@ -1,0 +1,46 @@
+package com.panyaaa256.periscan.server;
+
+import com.panyaaa256.periscan.compat.ChunkPosCompat;
+import com.panyaaa256.periscan.zone.ZoneLayout;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ChunkGridTest {
+	@Test
+	void coversTheChunksOfTheBlocks() {
+		// Blocks -1..47 by -17..16: chunks -1..2 by -2..1.
+		ChunkGrid grid = ChunkGrid.covering(new ZoneLayout.Rect(-1, -17, 47, 16));
+		assertTrue(grid.contains(-1, -2));
+		assertTrue(grid.contains(2, 1));
+		assertFalse(grid.contains(3, 0));
+		assertFalse(grid.contains(0, -3));
+		assertFalse(grid.contains(-2, 0));
+		assertFalse(ChunkGrid.covering(new ZoneLayout.Rect(0, 0, -1, -1)).contains(0, 0));
+	}
+
+	@Test
+	void eachChunkKeepsItsOwnBits() {
+		ChunkGrid grid = new ChunkGrid(-2, -3, 1, 0);
+		grid.set(ChunkPosCompat.chunkKey(-2, -3), 1);
+		grid.set(ChunkPosCompat.chunkKey(1, 0), 7);
+		grid.set(ChunkPosCompat.chunkKey(-1, 0), 1);
+		assertEquals(1, grid.get(-2, -3));
+		assertEquals(7, grid.get(ChunkPosCompat.chunkKey(1, 0)));
+		assertEquals(0, grid.get(-2, 0));
+		assertEquals(0, grid.get(5, 5), "outside");
+
+		LongArrayList ones = new LongArrayList();
+		grid.forEach(1, ones::add);
+		assertEquals(LongArrayList.of(ChunkPosCompat.chunkKey(-2, -3), ChunkPosCompat.chunkKey(-1, 0)), ones);
+		LongArrayList zeros = new LongArrayList();
+		grid.forEach(0, zeros::add);
+		assertEquals(4 * 4 - 3, zeros.size());
+
+		assertThrows(IllegalArgumentException.class, () -> grid.set(ChunkPosCompat.chunkKey(2, 0), 1));
+	}
+}

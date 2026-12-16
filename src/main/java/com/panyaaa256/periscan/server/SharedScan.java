@@ -65,9 +65,16 @@ final class SharedScan implements ScanWork {
 	}
 
 	// The bits of a chunk in states: its ChunkState's ordinal, and whether it is
-	// read again after it was found ungenerated or unreadable (see attach).
+	// read again after it was found ungenerated or unreadable (see attach). The
+	// ordinal takes the bits of STATE: at most 4 states (checked below).
 	private static final int STATE = 3;
 	private static final int RETRIED = 4;
+
+	static {
+		if (ChunkState.VALUES.length > STATE + 1) {
+			throw new IllegalStateException(ChunkState.VALUES.length + " chunk states do not fit the bits of STATE");
+		}
+	}
 
 	private final String name;
 	private final ResourceKey<Level> dimension;

@@ -58,6 +58,33 @@ final class ChunkGrid {
 		bits[index(chunkX, chunkZ)] = (byte) value;
 	}
 
+	/**
+	 * Sets the flag (a bit, or bits) of the chunk (a ChunkPos long), which must
+	 * be in the grid. Returns whether it was clear, so that a caller counting
+	 * the chunks with the flag counts each once.
+	 */
+	boolean addFlag(long chunkKey, int flag) {
+		int bits = get(chunkKey);
+		if ((bits & flag) == flag) {
+			return false;
+		}
+		set(chunkKey, bits | flag);
+		return true;
+	}
+
+	/**
+	 * Clears the flag of the chunk (a ChunkPos long). Returns whether it was
+	 * set; never for a chunk outside the grid, which holds none.
+	 */
+	boolean removeFlag(long chunkKey, int flag) {
+		int bits = get(chunkKey);
+		if ((bits & flag) == 0) {
+			return false;
+		}
+		set(chunkKey, bits & ~flag);
+		return true;
+	}
+
 	/** Calls the action with the key (a ChunkPos long) of each chunk whose bits are the value. */
 	void forEach(int value, LongConsumer action) {
 		for (int i = 0; i < bits.length; i++) {

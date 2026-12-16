@@ -164,20 +164,30 @@ public final class FallingRunTracker {
 			int cross1 = runsAlongX ? z1 : x1;
 			int along0 = runsAlongX ? x0 : z0;
 			int along1 = runsAlongX ? x1 : z1;
-			for (int y = minY; y <= maxY; y++) {
-				if (countsOnly && !view.mayHave(x0, y, z0, RunBlock.COUNTS)) {
-					y |= 15; // On to the next section.
+			for (int sectionY = minY >> 4; sectionY <= maxY >> 4; sectionY++) {
+				// The section's layers between minY and maxY.
+				int fromY = Math.max(minY, sectionY << 4);
+				int toY = Math.min(maxY, (sectionY << 4) + 15);
+				if (countsOnly && !view.mayHave(x0, fromY, z0, RunBlock.COUNTS)) {
 					continue;
 				}
-				for (int cross = cross0; cross <= cross1; cross++) {
-					for (int along = along0; along <= along1; along++) {
-						// Skipped blocks matter too: they can bridge runs across this chunk.
-						RunBlock block = runsAlongX ? view.at(along, y, cross) : view.at(cross, y, along);
-						if (countsOnly ? block == RunBlock.COUNTS : block != RunBlock.BREAKS) {
-							mark(lineKey(runsAlongX, cross, y), along0, along1);
-							break;
-						}
-					}
+				for (int y = fromY; y <= toY; y++) {
+					markLayer(runsAlongX, y, cross0, cross1, along0, along1, view, countsOnly);
+				}
+			}
+		}
+	}
+
+	/** Marks the lines of one layer of a strip in a chunk, as {@link #markChunk} does. */
+	private void markLayer(boolean runsAlongX, int y, int cross0, int cross1, int along0, int along1,
+			BlockView view, boolean countsOnly) {
+		for (int cross = cross0; cross <= cross1; cross++) {
+			for (int along = along0; along <= along1; along++) {
+				// Skipped blocks matter too: they can bridge runs across this chunk.
+				RunBlock block = runsAlongX ? view.at(along, y, cross) : view.at(cross, y, along);
+				if (countsOnly ? block == RunBlock.COUNTS : block != RunBlock.BREAKS) {
+					mark(lineKey(runsAlongX, cross, y), along0, along1);
+					break;
 				}
 			}
 		}

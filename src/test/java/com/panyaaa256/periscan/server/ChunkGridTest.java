@@ -53,4 +53,22 @@ class ChunkGridTest {
 
 		assertThrows(IllegalArgumentException.class, () -> grid.set(ChunkPosCompat.chunkKey(2, 0), 1));
 	}
+
+	@Test
+	void aFlagIsAddedAndRemovedOnceAndKeepsTheOthers() {
+		ChunkGrid grid = new ChunkGrid(0, 0, 1, 1);
+		long key = ChunkPosCompat.chunkKey(1, 0);
+		assertTrue(grid.addFlag(key, 2));
+		assertFalse(grid.addFlag(key, 2), "already set");
+		assertTrue(grid.addFlag(key, 4));
+		assertEquals(6, grid.get(key));
+
+		assertTrue(grid.removeFlag(key, 2));
+		assertFalse(grid.removeFlag(key, 2), "already clear");
+		assertEquals(4, grid.get(key));
+		assertEquals(0, grid.get(0, 0), "the other chunks keep theirs");
+
+		assertFalse(grid.removeFlag(ChunkPosCompat.chunkKey(5, 5), 4), "outside, no flag is set");
+		assertThrows(IllegalArgumentException.class, () -> grid.addFlag(ChunkPosCompat.chunkKey(5, 5), 4));
+	}
 }

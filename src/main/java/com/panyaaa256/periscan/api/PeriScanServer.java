@@ -1,6 +1,7 @@
 package com.panyaaa256.periscan.api;
 
 import com.panyaaa256.periscan.persist.PeriProfile;
+import com.panyaaa256.periscan.server.EaterLayers;
 import com.panyaaa256.periscan.server.ServerConfig;
 import com.panyaaa256.periscan.server.profile.ServerProfile;
 import com.panyaaa256.periscan.server.profile.ServerProfileStore;
@@ -14,10 +15,10 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * The profiles the server keeps, for addons such as PeriWatch. Not a public
- * API: it changes with PeriScan, and an addon pins the PeriScan versions it
- * was built against. Addons use this package and {@link PeriProfile}, nothing
- * else of PeriScan.
+ * The profiles the server keeps, and the world eater its config describes,
+ * for addons such as PeriWatch. Not a public API: it changes with PeriScan,
+ * and an addon pins the PeriScan versions it was built against. Addons use
+ * this package and {@link PeriProfile}, nothing else of PeriScan.
  * <p>
  * Call it on the server thread. The profiles are read when the server starts
  * (in SERVER_STARTING) and dropped when it stops; in between, every change is
@@ -64,6 +65,19 @@ public final class PeriScanServer {
 	 * @param warnings the parts of the file that were skipped, in English
 	 */
 	public record ReloadResult(boolean read, Path file, List<String> warnings) {
+	}
+
+	/**
+	 * The world eater the server config describes, in the obsidian
+	 * prediction's part of it.
+	 *
+	 * @param sweeperY      {@code obsidian_prediction.sweeper_y}: the Y of the
+	 *                      highest of the layers whose liquids the eater's
+	 *                      sweeper clears, that is the top layer of its first pass
+	 * @param layersPerPass {@code obsidian_prediction.layers_per_pass}: the
+	 *                      layers the eater digs in one pass
+	 */
+	public record Eater(int sweeperY, int layersPerPass) {
 	}
 
 	/** The server's profiles by name, in the order they were added. */
@@ -131,6 +145,16 @@ public final class PeriScanServer {
 	/** Register once, when the addon starts. */
 	public static void addProfileListener(ProfileListener listener) {
 		ServerProfileStore.addListener(listener);
+	}
+
+	/**
+	 * The world eater the server config describes, read whether or not the
+	 * obsidian prediction is on, with the defaults for what the config leaves
+	 * out or gets wrong. Read again first if the file changed.
+	 */
+	public static Eater eater() {
+		EaterLayers layers = ServerConfig.eaterLayers();
+		return new Eater(layers.sweeperY(), layers.layersPerPass());
 	}
 
 	/**

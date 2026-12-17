@@ -25,17 +25,15 @@ import java.util.function.Consumer;
  * eater is built, and a prediction for some other eater's TNT would mislead,
  * so the template leaves {@code tnt_y} null and the scans that ask for the
  * prediction go on without it until it is set.
+ *
+ * <p>The eater's layers, {@code layers_per_pass} and {@code sweeper_y}, are
+ * also kept on their own, whatever the state (see {@link EaterLayers}).
  */
 public sealed interface ObsidianPredictionConfig {
 	/** The server does not work the prediction out. */
 	ObsidianPredictionConfig OFF = new Off();
 
 	String KEY = "obsidian_prediction";
-	// More layers per pass widen the margin of chunks each area needs, and so the memory it takes.
-	int MAX_LAYERS_PER_PASS = 8;
-	// The highest and lowest Y a dimension can have.
-	int MIN_Y = -2032;
-	int MAX_Y = 2031;
 	// Primed lower than this above the layers, the TNT lands on them before its fuse runs out.
 	int MIN_TNT_HEIGHT = (int) Math.ceil(TntBlast.fallDistance());
 	// Primed higher than this above the layers, the blast breaks none of their
@@ -90,10 +88,9 @@ public sealed interface ObsidianPredictionConfig {
 		JsonObject object = ConfigJson.object(root, KEY, warn);
 		ConfigJson.warnUnknownKeys(object, Set.of("enabled", "layers_per_pass", "sweeper_y", "tnt_y"), KEY, warn);
 		boolean enabled = ConfigJson.bool(object, "enabled", false, KEY, warn);
-		int layersPerPass = ConfigJson.integer(object, "layers_per_pass", 2, 1, MAX_LAYERS_PER_PASS, KEY, warn);
-		int sweeperY = ConfigJson.integer(object, "sweeper_y", 63, MIN_Y, MAX_Y, KEY, warn);
+		EaterLayers eater = EaterLayers.parse(object, warn);
 		// The TNT's range follows the sweeper's layer, which keeps it within what a dimension can be.
-		int top = sweeperY + 1;
+		int top = eater.sweeperY() + 1;
 		int lowest = MIN_TNT_HEIGHT - TNT_HEIGHT_LEEWAY;
 		int highest = MAX_TNT_HEIGHT + TNT_HEIGHT_LEEWAY;
 		List<Invalid> problems = new ArrayList<>(1);
@@ -118,7 +115,7 @@ public sealed interface ObsidianPredictionConfig {
 			warn.accept(invalid.error() + "; scans go on without the obsidian prediction until it is fixed");
 			return invalid;
 		}
-		return enabled ? new On(layersPerPass, sweeperY, tntY) : OFF;
+		return enabled ? new On(eater.layersPerPass(), eater.sweeperY(), tntY) : OFF;
 	}
 
 	/**

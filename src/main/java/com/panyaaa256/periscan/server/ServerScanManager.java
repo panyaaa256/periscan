@@ -209,6 +209,17 @@ public final class ServerScanManager {
 	}
 
 	/**
+	 * Whether the server should keep ticking while no player is on: a
+	 * shared scan has not been done once yet. A server empty for
+	 * pause-when-empty-seconds (60 by default) stops ticking, and with it the
+	 * scans (see onTick), so the shared scans started when the server starts
+	 * would otherwise wait for the first player. Called by MinecraftServerMixin.
+	 */
+	public static boolean keepsServerAwake() {
+		return SharedScans.catchingUp();
+	}
+
+	/**
 	 * Called when the server could not load a chunk from the save (see
 	 * MinecraftServerMixin): it logs why and goes on with an empty chunk, so
 	 * the sessions reading it count it as unreadable instead of ungenerated.

@@ -66,6 +66,7 @@ class ServerConfigTest {
 		assertEquals(ProfileSettings.DEFAULT, settings.profiles());
 		assertEquals(ObsidianPredictionConfig.OFF, settings.obsidianPrediction(),
 				"the server turns the prediction on itself");
+		assertEquals(EaterLayers.DEFAULT, settings.eaterLayers());
 		assertTrue(warnings.isEmpty());
 	}
 
@@ -77,6 +78,7 @@ class ServerConfigTest {
 			ServerConfig.Settings settings = parse(new String(in.readAllBytes(), StandardCharsets.UTF_8), warnings);
 			assertEquals(ProfileSettings.DEFAULT, settings.profiles());
 			assertEquals(ObsidianPredictionConfig.OFF, settings.obsidianPrediction());
+			assertEquals(EaterLayers.DEFAULT, settings.eaterLayers());
 			assertEquals(SharedScanConfig.DEFAULT, settings.sharedScan());
 			assertTrue(warnings.isEmpty(), warnings::toString);
 		}
@@ -240,6 +242,88 @@ class ServerConfigTest {
 				{"obsidian_prediction": {"enabled": true, "layers_per_pass": 0, "sweeper_y": "high", "tnt_y": 139}}""",
 				warnings));
 		assertEquals(2, warnings.size());
+	}
+
+	@Test
+	void theEaterIsTheOneThePredictionIsFor() {
+		List<String> warnings = new ArrayList<>();
+		ServerConfig.Settings settings = parse("""
+				{"obsidian_prediction": {"enabled": true, "layers_per_pass": 3, "sweeper_y": -10, "tnt_y": 67}}""",
+				warnings);
+		assertEquals(new ObsidianPredictionConfig.On(3, -10, 67), settings.obsidianPrediction());
+		assertEquals(new EaterLayers(-10, 3), settings.eaterLayers());
+		assertTrue(warnings.isEmpty());
+	}
+
+	@Test
+	void theEaterIsReadWhileThePredictionIsOff() {
+		List<String> warnings = new ArrayList<>();
+		ServerConfig.Settings settings = parse("""
+				{"obsidian_prediction": {"enabled": false, "layers_per_pass": 3, "sweeper_y": -10, "tnt_y": null}}""",
+				warnings);
+		assertEquals(ObsidianPredictionConfig.OFF, settings.obsidianPrediction());
+		assertEquals(new EaterLayers(-10, 3), settings.eaterLayers());
+		assertTrue(warnings.isEmpty());
+	}
+
+	@Test
+	void theEaterIsReadWhileThePredictionIsInvalid() {
+		List<String> warnings = new ArrayList<>();
+		ServerConfig.Settings settings = parse("""
+				{"obsidian_prediction": {"enabled": true, "layers_per_pass": 4, "sweeper_y": 100}}""", warnings);
+		assertEquals("obsidian_prediction.tnt_y is not set", error(settings.obsidianPrediction()));
+		assertEquals(new EaterLayers(100, 4), settings.eaterLayers());
+		assertEquals(List.of("obsidian_prediction.tnt_y is not set;"
+				+ " scans go on without the obsidian prediction until it is fixed"), warnings);
+	}
+
+	@Test
+	void theEaterLeftOutIsTwoLayersFromY63() {
+		assertEquals(new EaterLayers(63, 2), EaterLayers.DEFAULT);
+		for (String json : List.of("{}", """
+				{"obsidian_prediction": {}}""", """
+				{"obsidian_prediction": {"enabled": false, "sweeper_y": null}}""")) {
+			List<String> warnings = new ArrayList<>();
+			assertEquals(EaterLayers.DEFAULT, parse(json, warnings).eaterLayers(), json);
+			assertTrue(warnings.isEmpty(), warnings::toString);
+		}
+		List<String> warnings = new ArrayList<>();
+		assertEquals(new EaterLayers(0, 2), parse("""
+				{"obsidian_prediction": {"sweeper_y": 0}}""", warnings).eaterLayers(), "each value on its own");
+		assertTrue(warnings.isEmpty());
+	}
+
+	@Test
+	void aBadEaterValueIsWarnedOfOnce() {
+		List<String> warnings = new ArrayList<>();
+		ServerConfig.Settings settings = parse("""
+				{"obsidian_prediction": {"layers_per_pass": 9, "sweeper_y": 10}}""", warnings);
+		assertEquals(new EaterLayers(10, 2), settings.eaterLayers());
+		assertEquals(List.of("obsidian_prediction.layers_per_pass must be a whole number from 1 to 8; using 2"),
+				warnings);
+
+		warnings.clear();
+		settings = parse("""
+				{"obsidian_prediction": {"enabled": true, "sweeper_y": 2.5, "tnt_y": 139}}""", warnings);
+		assertEquals(new EaterLayers(63, 2), settings.eaterLayers());
+		assertEquals(new ObsidianPredictionConfig.On(2, 63, 139), settings.obsidianPrediction());
+		assertEquals(List.of("obsidian_prediction.sweeper_y must be a whole number from -2032 to 2031; using 63"),
+				warnings);
+
+		warnings.clear();
+		settings = parse("""
+				{"obsidian_prediction": 63}""", warnings);
+		assertEquals(EaterLayers.DEFAULT, settings.eaterLayers());
+		assertEquals(List.of("\"obsidian_prediction\" is not an object; using the defaults"), warnings);
+	}
+
+	@Test
+	void aLoadWarnsOfABadEaterValueOnce() throws IOException {
+		ServerConfig.LoadResult result = ServerConfig.load(write("""
+				{"obsidian_prediction": {"layers_per_pass": 0, "sweeper_y": -10}}"""));
+		assertEquals(new EaterLayers(-10, 2), ServerConfig.current().eaterLayers());
+		assertEquals(List.of("obsidian_prediction.layers_per_pass must be a whole number from 1 to 8; using 2"),
+				result.warnings());
 	}
 
 	@Test

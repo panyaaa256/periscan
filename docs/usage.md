@@ -199,6 +199,8 @@ The server's admin turns the prediction on and describes the eater in the `obsid
 
 `tnt_y` has no default, as where the TNT is depends on how the eater is built: when you set `enabled` to `true`, set `tnt_y` too. While `enabled` is `true` and `tnt_y` is `null`, missing or out of its range even with those 5 blocks, the server logs what is wrong and scans without the prediction: the scans that ask for it highlight everything else as usual, and the chat shows what is wrong in yellow when the scan starts. Players with the prediction off scan as usual. Other values out of their range are logged and replaced by their default.
 
+`layers_per_pass` and `sweeper_y` describe the eater, not only the prediction: [PeriWatch](https://github.com/panyaaa256/periwatch) reads them to check the eater pass by pass, even while `enabled` is `false`.
+
 The server goes through the eater's passes from the `sweeper_y` layer down to "Minimum scanned Y", `layers_per_pass` layers at a time, with the TNT lowered along with the layers, so it is as high above them in every pass as in the first. For each pass it works out how deep the blast breaks each block, from the height the TNT falls from, then lets the water of the layers flow:
 
 - Water flows 7 blocks sideways, and again from where it falls into an opened block below.

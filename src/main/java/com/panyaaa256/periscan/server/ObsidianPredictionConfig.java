@@ -79,16 +79,29 @@ public sealed interface ObsidianPredictionConfig {
 	}
 
 	/**
+	 * The obsidian prediction's part of the config as read: the prediction's
+	 * state, and the eater's layers, which are kept whatever the state.
+	 */
+	record Parsed(ObsidianPredictionConfig prediction, EaterLayers eater) {
+	}
+
+	/**
 	 * Reads the obsidian prediction's part of the config's root object.
 	 *
 	 * @param warn receives a message for each part that is skipped, and for
 	 *             the error, if any
 	 */
-	static ObsidianPredictionConfig parse(JsonObject root, Consumer<String> warn) {
+	static Parsed parse(JsonObject root, Consumer<String> warn) {
 		JsonObject object = ConfigJson.object(root, KEY, warn);
 		ConfigJson.warnUnknownKeys(object, Set.of("enabled", "layers_per_pass", "sweeper_y", "tnt_y"), KEY, warn);
 		boolean enabled = ConfigJson.bool(object, "enabled", false, KEY, warn);
 		EaterLayers eater = EaterLayers.parse(object, warn);
+		return new Parsed(state(object, enabled, eater, warn), eater);
+	}
+
+	/** The prediction's state, from its object and the eater's layers already read from it. */
+	private static ObsidianPredictionConfig state(JsonObject object, boolean enabled, EaterLayers eater,
+			Consumer<String> warn) {
 		// The TNT's range follows the sweeper's layer, which keeps it within what a dimension can be.
 		int top = eater.sweeperY() + 1;
 		int lowest = MIN_TNT_HEIGHT - TNT_HEIGHT_LEEWAY;

@@ -98,14 +98,9 @@ public final class ServerConfig {
 	static Settings parse(JsonObject root, Consumer<String> warn) {
 		ConfigJson.warnUnknownKeys(root, ROOT_KEYS, null, warn);
 		ProfileSettings profiles = ProfileSettings.parse(root, warn);
-		ObsidianPredictionConfig obsidianPrediction = ObsidianPredictionConfig.parse(root, warn);
-		// Read again for the eater's layers alone, kept whether or not the prediction is on,
-		// without warning: the prediction's parse has warned of the values it skipped.
-		Consumer<String> warned = problem -> {
-		};
-		EaterLayers eaterLayers = EaterLayers.parse(ConfigJson.object(root, ObsidianPredictionConfig.KEY, warned),
-				warned);
-		return new Settings(profiles, obsidianPrediction, eaterLayers, SharedScanConfig.parse(root, warn));
+		ObsidianPredictionConfig.Parsed obsidianPrediction = ObsidianPredictionConfig.parse(root, warn);
+		return new Settings(profiles, obsidianPrediction.prediction(), obsidianPrediction.eater(),
+				SharedScanConfig.parse(root, warn));
 	}
 
 	/** The outcome of a load: whether the file was read, and what was skipped in it. */

@@ -1,9 +1,9 @@
 package com.panyaaa256.periscan.config;
 
 import com.panyaaa256.periscan.PeriScan;
-import com.panyaaa256.periscan.scan.ScanSettings;
-import com.panyaaa256.periscan.scan.ZoneDefaults;
+import com.panyaaa256.periscan.zone.ScanSettings;
 import com.panyaaa256.periscan.zone.Zone;
+import com.panyaaa256.periscan.zone.ZoneDefaults;
 import dev.isxander.yacl3.config.v2.api.ConfigClassHandler;
 import dev.isxander.yacl3.config.v2.api.SerialEntry;
 import dev.isxander.yacl3.config.v2.api.serializer.GsonConfigSerializerBuilder;

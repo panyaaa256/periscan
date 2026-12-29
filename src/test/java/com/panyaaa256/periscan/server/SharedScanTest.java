@@ -1,8 +1,9 @@
 package com.panyaaa256.periscan.server;
 
-import com.panyaaa256.periscan.scan.ScanSettings;
-import com.panyaaa256.periscan.scan.ScanSettings.BlockZone;
 import com.panyaaa256.periscan.scan.ZoneScanner;
+import com.panyaaa256.periscan.server.config.SharedScanConfig;
+import com.panyaaa256.periscan.zone.ScanSettings;
+import com.panyaaa256.periscan.zone.ScanSettings.BlockZone;
 import com.panyaaa256.periscan.zone.Zone;
 import com.panyaaa256.periscan.zone.ZoneLayout;
 import it.unimi.dsi.fastutil.longs.LongArrayList;

@@ -8,7 +8,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 /**
  * Client to server: the player changed settings of the scan they have, and the
  * trenches and the scanned height stay as they are (see
- * {@link com.panyaaa256.periscan.scan.ScanSettings#scansTrenchesLike}). The
+ * {@link com.panyaaa256.periscan.zone.ScanSettings#scansTrenchesLike}). The
  * server answers with a {@link ScanChangedPayload}, before any result of the
  * scan: when the scan takes the eater zone and the obsidian prediction from
  * the server's shared scan and has sent every chunk, it goes on with the new

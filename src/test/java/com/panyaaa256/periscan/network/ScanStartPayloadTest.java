@@ -1,7 +1,7 @@
 package com.panyaaa256.periscan.network;
 
-import com.panyaaa256.periscan.scan.ScanSettings;
-import com.panyaaa256.periscan.scan.ScanSettings.BlockZone;
+import com.panyaaa256.periscan.zone.ScanSettings;
+import com.panyaaa256.periscan.zone.ScanSettings.BlockZone;
 import io.netty.buffer.Unpooled;
 import net.minecraft.SharedConstants;
 import net.minecraft.network.FriendlyByteBuf;

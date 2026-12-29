@@ -6,6 +6,7 @@ import com.panyaaa256.periscan.obsidian.ObsidianRiskSolver;
 import com.panyaaa256.periscan.obsidian.TntBlast;
 import com.panyaaa256.periscan.scan.ChunkIndexedPositions;
 import com.panyaaa256.periscan.scan.ObsidianRiskTracker;
+import com.panyaaa256.periscan.server.config.ObsidianPredictionConfig;
 import com.panyaaa256.periscan.zone.ZoneLayout;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -28,8 +29,6 @@ import java.util.concurrent.Executors;
  * thread, but the solver's.
  */
 final class ObsidianRiskWork {
-	// Chunks read at once, so a large area does not flood the chunk loading the world itself needs.
-	private static final int MAX_READS_IN_FLIGHT = 32;
 	// passY while no pass of the area has started.
 	private static final int NO_PASS = Integer.MIN_VALUE;
 	// Works out the areas, one at a time for every scan, so a large region does
@@ -182,7 +181,7 @@ final class ObsidianRiskWork {
 			LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
 			if (chunk != null) {
 				tracker.putChunk(key, tracker.extract(chunk.getSections(), chunk.getMinSectionY()));
-			} else if (reads.size() < MAX_READS_IN_FLIGHT) {
+			} else if (reads.hasRoom()) {
 				reads.read(level, chunkX, chunkZ);
 			} else {
 				missing.add(key);

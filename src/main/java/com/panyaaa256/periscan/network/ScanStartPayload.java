@@ -1,7 +1,7 @@
 package com.panyaaa256.periscan.network;
 
 import com.panyaaa256.periscan.PeriScan;
-import com.panyaaa256.periscan.scan.ScanSettings;
+import com.panyaaa256.periscan.zone.ScanSettings;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;

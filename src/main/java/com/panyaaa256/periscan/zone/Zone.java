@@ -1,6 +1,5 @@
 package com.panyaaa256.periscan.zone;
 
-import com.panyaaa256.periscan.scan.ScanSettings;
 
 import java.util.List;
 

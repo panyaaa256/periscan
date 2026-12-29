@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 import com.panyaaa256.periscan.PeriScan;
 import com.panyaaa256.periscan.persist.PeriProfile;
 import com.panyaaa256.periscan.persist.ProfileJson;
+import com.panyaaa256.periscan.persist.ProfileNames;
 import com.panyaaa256.periscan.persist.SafeFiles;
 
 import java.io.IOException;
@@ -129,7 +130,7 @@ final class ServerProfileFile {
 		}
 		// Missing or not an object: throws, so read() treats the file as broken.
 		for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("profiles").entrySet()) {
-			if (ServerProfile.isValidName(entry.getKey()) && isValid(entry.getValue())) {
+			if (ProfileNames.isValid(entry.getKey()) && isValid(entry.getValue())) {
 				SavedProfile saved = GSON.fromJson(entry.getValue(), SavedProfile.class);
 				data.profiles.put(entry.getKey(), saved.toProfile(entry.getKey(), today));
 			} else {

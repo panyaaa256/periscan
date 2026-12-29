@@ -1,9 +1,9 @@
 package com.panyaaa256.periscan.server.profile;
 
 import com.panyaaa256.periscan.PeriScan;
-import com.panyaaa256.periscan.api.PeriScanServer;
 import com.panyaaa256.periscan.persist.PeriProfile;
-import com.panyaaa256.periscan.server.ServerConfig;
+import com.panyaaa256.periscan.persist.ProfileNames;
+import com.panyaaa256.periscan.server.config.ServerConfig;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.server.MinecraftServer;
@@ -27,9 +27,18 @@ import java.util.function.Predicate;
  * <p>
  * Profiles left unused for the days of the server config are removed when
  * the server starts and once a day while it runs (see {@link ServerProfile#expired}),
- * unless an addon keeps them (see {@link PeriScanServer#keepProfiles}).
+ * unless an addon keeps them (see {@link #keep}).
  */
 public final class ServerProfileStore {
+	/** Hears of profiles being added and removed, on the server thread, after the change is saved. */
+	public interface Listener {
+		/** The profile was added, or its name got this new area. */
+		void profileAdded(PeriProfile profile);
+
+		/** The profile was removed or expired, or its name got a new area. */
+		void profileRemoved(PeriProfile profile);
+	}
+
 	// How often to check whether the day changed: a minute.
 	private static final int EXPIRY_CHECK_TICKS = 20 * 60;
 
@@ -39,7 +48,7 @@ public final class ServerProfileStore {
 	private static LocalDate expiredOn;
 	// Registered by addons when they start, so they outlive a server.
 	private static final List<Predicate<String>> KEEPERS = new CopyOnWriteArrayList<>();
-	private static final List<PeriScanServer.ProfileListener> LISTENERS = new CopyOnWriteArrayList<>();
+	private static final List<Listener> LISTENERS = new CopyOnWriteArrayList<>();
 
 	private ServerProfileStore() {
 	}
@@ -117,7 +126,7 @@ public final class ServerProfileStore {
 		KEEPERS.add(keeper);
 	}
 
-	public static void addListener(PeriScanServer.ProfileListener listener) {
+	public static void addListener(Listener listener) {
 		LISTENERS.add(listener);
 	}
 
@@ -132,7 +141,7 @@ public final class ServerProfileStore {
 	 * to have checked.
 	 */
 	public static boolean isValid(MinecraftServer server, PeriProfile area) {
-		if (!ServerProfile.isValidName(area.name()) || area.minX() > area.maxX() || area.minZ() > area.maxZ()
+		if (!ProfileNames.isValid(area.name()) || area.minX() > area.maxX() || area.minZ() > area.maxZ()
 				|| Math.abs((long) area.minX()) > PeriProfile.MAX_CHUNK_COORD
 				|| Math.abs((long) area.minZ()) > PeriProfile.MAX_CHUNK_COORD
 				|| Math.abs((long) area.maxX()) > PeriProfile.MAX_CHUNK_COORD
@@ -140,12 +149,18 @@ public final class ServerProfileStore {
 				|| area.exceedsMaxSize()) {
 			return false;
 		}
+		ServerLevel level = levelOf(server, area);
+		return level != null && level.dimension() != Level.END;
+	}
+
+	/** The server's level of the area's dimension, or null when it has none. */
+	public static ServerLevel levelOf(MinecraftServer server, PeriProfile area) {
 		for (ServerLevel level : server.getAllLevels()) {
 			if (level.dimension().identifier().toString().equals(area.dimension())) {
-				return level.dimension() != Level.END;
+				return level;
 			}
 		}
-		return false;
+		return null;
 	}
 
 	/** Marks the profile as used today, saving only when that changes it. */

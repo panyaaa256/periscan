@@ -1,10 +1,12 @@
 package com.panyaaa256.periscan.scan;
 
 import com.panyaaa256.periscan.PeriDimension;
+import com.panyaaa256.periscan.zone.ScanSettings;
 import com.panyaaa256.periscan.zone.Zone;
 import com.panyaaa256.periscan.zone.ZoneLayout;
 import com.panyaaa256.periscan.zone.ZoneMatcher;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.ChunkPos;
@@ -13,8 +15,10 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -155,11 +159,24 @@ public final class ZoneScanner {
 		}
 	}
 
-	/** Collects the tags named by the config entries, mapped to the entry naming them. */
-	public void collectTags(Map<TagKey<Block>, String> tags) {
+	/**
+	 * The config entries naming tags the world does not have (usually a typo,
+	 * e.g. "#minecraft:wall" for "#minecraft:walls"): such tags match nothing.
+	 * On a client the server sends the world's tags on join, so only known
+	 * tags are bound there too.
+	 */
+	public List<String> unknownTags() {
+		Map<TagKey<Block>, String> tags = new LinkedHashMap<>();
 		for (ZoneMatcher matcher : matchers.values()) {
 			matcher.collectTags(tags);
 		}
+		List<String> unknown = new ArrayList<>();
+		tags.forEach((tag, entry) -> {
+			if (BuiltInRegistries.BLOCK.get(tag).isEmpty()) {
+				unknown.add(entry);
+			}
+		});
+		return unknown;
 	}
 
 	/** Lowest Y (inclusive) any scan covers: the bedrock floor is skipped where it is known. */

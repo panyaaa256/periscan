@@ -1,6 +1,5 @@
 package com.panyaaa256.periscan.server.profile;
 
-import com.panyaaa256.periscan.api.PeriScanServer;
 import com.panyaaa256.periscan.persist.PeriProfile;
 import org.junit.jupiter.api.Test;
 
@@ -24,7 +23,7 @@ class ServerProfileStoreTest {
 	@Test
 	void listenersHearOfChangedAreasButNotOfUse() {
 		List<String> events = new ArrayList<>();
-		ServerProfileStore.addListener(new PeriScanServer.ProfileListener() {
+		ServerProfileStore.addListener(new ServerProfileStore.Listener() {
 			@Override
 			public void profileAdded(PeriProfile profile) {
 				events.add("added " + profile.name() + " " + profile.minX());

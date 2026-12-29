@@ -3,11 +3,13 @@ package com.panyaaa256.periscan.server;
 import com.panyaaa256.periscan.PeriScan;
 import com.panyaaa256.periscan.persist.PeriProfile;
 import com.panyaaa256.periscan.scan.ObsidianRiskTracker;
-import com.panyaaa256.periscan.scan.ScanSettings;
+import com.panyaaa256.periscan.server.config.ObsidianPredictionConfig;
+import com.panyaaa256.periscan.server.config.ServerConfig;
+import com.panyaaa256.periscan.server.config.SharedScanConfig;
 import com.panyaaa256.periscan.server.profile.ServerProfile;
 import com.panyaaa256.periscan.server.profile.ServerProfileStore;
+import com.panyaaa256.periscan.zone.ScanSettings;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -81,7 +83,7 @@ final class SharedScans {
 		for (String name : config.profiles()) {
 			ServerProfile profile = ServerProfileStore.get(name);
 			ServerLevel level = profile == null || !ServerProfileStore.isValid(server, profile.area())
-					? null : levelOf(server, profile.area());
+					? null : ServerProfileStore.levelOf(server, profile.area());
 			if (level == null) {
 				SharedScan old = CURRENT.remove(name);
 				if (old != null) {
@@ -123,9 +125,7 @@ final class SharedScans {
 			return;
 		}
 		RETIRED.add(scan);
-		for (ServerScanSession session : scan.sessions()) {
-			session.sharedScanRetired(server, scan.name());
-		}
+		scan.retire(server);
 	}
 
 	/** Ends the retired scans no session takes results from any more. */
@@ -139,19 +139,10 @@ final class SharedScans {
 		});
 	}
 
-	private static ServerLevel levelOf(MinecraftServer server, PeriProfile area) {
-		for (ServerLevel level : server.getAllLevels()) {
-			if (level.dimension().identifier().toString().equals(area.dimension())) {
-				return level;
-			}
-		}
-		return null;
-	}
-
-	/** The scan of a listed profile of exactly this area (chunk coordinates, inclusive), or null. */
-	static SharedScan find(ResourceKey<Level> dimension, int minChunkX, int minChunkZ, int maxChunkX, int maxChunkZ) {
+	/** The scan of a listed profile of exactly this area, or null. */
+	static SharedScan find(ScanArea area) {
 		for (SharedScan scan : CURRENT.values()) {
-			if (scan.covers(dimension, minChunkX, minChunkZ, maxChunkX, maxChunkZ)) {
+			if (scan.area().equals(area)) {
 				return scan;
 			}
 		}
@@ -203,23 +194,5 @@ final class SharedScans {
 		CURRENT.clear();
 		RETIRED.clear();
 		REPORTED.clear();
-	}
-
-	/**
-	 * The chat message telling a player that the eater zone of their scan
-	 * comes from the server's shared scan. A client without the key (PeriScan
-	 * 2.6.0) shows the English text.
-	 */
-	static Component sharedMessage(String profile) {
-		return Component.translatableWithFallback("periscan.msg.shared_scan",
-				"PeriScan: the server keeps this area scanned for everyone (server profile %s). "
-						+ "\"Eater area\" highlights the blocks of the server's list, not those of your settings.", profile);
-	}
-
-	/** The chat message telling a player that the shared scan they look at was changed or ended. */
-	static Component retiredMessage(String profile) {
-		return Component.translatableWithFallback("periscan.msg.shared_scan_changed",
-				"PeriScan: the server changed or stopped its scan of this area for everyone (server profile %s). "
-						+ "Run /peri scan reload to scan it as it is now.", profile);
 	}
 }

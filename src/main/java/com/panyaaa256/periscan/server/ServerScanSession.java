@@ -1,25 +1,17 @@
 package com.panyaaa256.periscan.server;
 
 import com.panyaaa256.periscan.compat.ChunkPosCompat;
-import com.panyaaa256.periscan.network.BlockUpdatesPayload;
-import com.panyaaa256.periscan.network.ChunkResultsPayload;
-import com.panyaaa256.periscan.network.FallingRunsPayload;
-import com.panyaaa256.periscan.network.ObsidianRiskPayload;
-import com.panyaaa256.periscan.network.ObsidianRiskProgressPayload;
-import com.panyaaa256.periscan.network.ScanFinishedPayload;
 import com.panyaaa256.periscan.network.ScanStartPayload;
-import com.panyaaa256.periscan.scan.ChunkIndexedPositions;
-import com.panyaaa256.periscan.scan.FallingRunTracker;
 import com.panyaaa256.periscan.scan.ObsidianRiskTracker;
-import com.panyaaa256.periscan.scan.ScanSettings;
 import com.panyaaa256.periscan.scan.ZoneScanner;
+import com.panyaaa256.periscan.server.config.ObsidianPredictionConfig;
+import com.panyaaa256.periscan.zone.ScanSettings;
 import com.panyaaa256.periscan.zone.Zone;
 import com.panyaaa256.periscan.zone.ZoneLayout;
 import it.unimi.dsi.fastutil.bytes.ByteArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -32,16 +24,14 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
-import java.util.function.LongFunction;
 
 /**
  * One player's scan on the server. The chunks of the region are scanned a few
  * at a time (see scanSome): FULL chunks as they are, the others once a
  * ChunkReader has them, as the server holds them or from the save. Each
  * chunk's highlights are sent to the player in the tick it is scanned, with
- * the others of that tick (see flushResults), and ScanFinishedPayload follows
+ * the others of that tick (see ScanResultSender), and ScanFinishedPayload follows
  * the last. Blocks that change in scanned chunks
  * afterwards are sent each tick (see sendBlockUpdates), until the session ends
  * (see close). Falling-block runs, and the lava the world eater will turn to
@@ -57,34 +47,11 @@ import java.util.function.LongFunction;
  * when the trenches and the scanned height stay (see change): the session
  * goes on, and only the eater zone and the prediction are cut again and sent.
  */
-final class ServerScanSession implements ScanWork {
-	// Chunks read at once, so a large region does not flood the chunk loading
-	// the world itself needs.
-	private static final int MAX_READS_IN_FLIGHT = 32;
-	// Chunks per FallingRunsPayload, so the first flush of a large region is split.
-	private static final int RUN_CHUNKS_PER_PAYLOAD = 256;
-	// Lava positions per ObsidianRiskPayload (3 bytes each at most), well below its size limit.
-	private static final int RISK_POSITIONS_PER_PAYLOAD = 1 << 20;
+final class ServerScanSession implements ScanWork, SharedScanListener {
 	// Ticks between ObsidianRiskProgressPayloads while an area is worked out.
 	private static final int RISK_PROGRESS_INTERVAL_TICKS = 20;
-	// Chunk results sent to one player per tick, and the highlights in them (a
-	// byte or so each): a shared scan's chunks are already in memory, so a large
-	// region would otherwise be sent all at once. A chunk without highlights
-	// takes a few bits of its ChunkResultsPayload, so the count lets most of a
-	// region through in seconds; the highlights bound what a tick sends. They
-	// are checked before each chunk taken from the queue, so a tick goes over
-	// them by its last chunk; the chunks read in the background (see
-	// ChunkReader) are taken in as they arrive, whatever the tick holds.
-	private static final int CHUNKS_PER_TICK = 4096;
-	private static final int HIGHLIGHTS_PER_TICK = 16384;
-	// The results gathered in a tick are sent at its end (see flushResults), or
-	// before, once they hold this many highlights. Being above
-	// HIGHLIGHTS_PER_TICK, it only splits a tick that went far over that: by a
-	// chunk with many highlights (a zone of common blocks can fill a chunk), or
-	// by the chunks read in the background. Each payload so stays well below
-	// its size limit.
-	private static final int HIGHLIGHTS_PER_PAYLOAD = 1 << 16;
-	// Lava-at-risk chunk entries sent to one player per tick, for the same reason.
+	// Lava-at-risk chunk entries of a shared scan sent to one player per tick: they are
+	// already in memory, so a large region would otherwise be sent all at once.
 	private static final int RISK_CHUNKS_PER_TICK = 256;
 	// The bits of a chunk in chunks: the player has its highlights (in a
 	// ChunkResultsPayload); it had its turn before the shared scan had it, and waits for it; the
@@ -94,9 +61,9 @@ final class ServerScanSession implements ScanWork {
 	private static final int ASKED_AGAIN = 4;
 
 	private final UUID player;
-	// The scan request the session answers, as numbered by the client; the last
-	// change of settings, if any (see change).
-	private int scanId;
+	// Sends what the session finds, as the answer to the player's scan request or
+	// their last change of settings, if any (see change).
+	private final ScanResultSender sender;
 	private final ResourceKey<Level> dimension;
 	// The zones as the player's settings have them: which chunks the player
 	// gets, and which columns' changes matter.
@@ -120,18 +87,9 @@ final class ServerScanSession implements ScanWork {
 	private final LongOpenHashSet unreadable = new LongOpenHashSet();
 	// What the session knows of each chunk (see SENT), and how many are waiting.
 	private final ChunkGrid chunks;
-	// The chunk results and the highlights in them of this tick (see CHUNKS_PER_TICK).
-	private int chunksThisTick;
-	private int highlightsThisTick;
-	// Chunk results not sent yet, to go together in one ChunkResultsPayload (see
-	// flushResults): the chunks without highlights (ChunkPos longs), those with
-	// some, and how many they hold.
-	private final LongArrayList emptyResults = new LongArrayList();
-	private final List<ChunkResultsPayload.ChunkHighlights> results = new ArrayList<>();
-	private int pendingHighlights;
 	private int waitingCount;
 	// Whether the player has been told that every chunk of the scan request
-	// (scanId) has had its turn.
+	// has had its turn.
 	private boolean finished;
 	// Whether every chunk of the region has had its turn once: the zones the
 	// session scans itself are sent, and stay so through a change of settings.
@@ -139,10 +97,8 @@ final class ServerScanSession implements ScanWork {
 	// Positions (BlockPos longs) whose block changed this tick, in the region's zone columns
 	// or, with the obsidian prediction, its eater area (see onBlockChanged).
 	private final LongOpenHashSet changedBlocks = new LongOpenHashSet();
-	private final int fallingRunLength;
-	private final FallingRunTracker fallingRuns = new FallingRunTracker();
-	// Made once the level, and so the scanned height, is known (see runBlocks()).
-	private RunBlockCache runBlocks;
+	// The falling-block runs of the trenches; like the other trench zones, the session's own.
+	private final FallingRunWork fallingRuns;
 
 	// The eater of the obsidian prediction the session works out itself, as
 	// the server config had it when the scan started; null when the scan does
@@ -163,7 +119,7 @@ final class ServerScanSession implements ScanWork {
 	 */
 	ServerScanSession(UUID player, ScanStartPayload request, ObsidianPredictionConfig configured, SharedScan shared) {
 		this.player = player;
-		this.scanId = request.scanId();
+		this.sender = new ScanResultSender(request.scanId());
 		this.dimension = request.dimension();
 		this.shared = shared;
 		ScanSettings settings = request.settings();
@@ -176,7 +132,7 @@ final class ServerScanSession implements ScanWork {
 		this.scanner = new ZoneScanner(request.dimension(), request.cornerA(), request.cornerB(), own, new ArrayList<>());
 		this.layout = shared == null ? scanner.layout()
 				: ZoneLayout.of(request.cornerA(), request.cornerB(), ZoneLayout.Settings.from(settings));
-		this.fallingRunLength = settings.fallingRunLength();
+		this.fallingRuns = new FallingRunWork(scanner);
 		this.riskSettings = shared == null && asksRisk && configured instanceof ObsidianPredictionConfig.On on
 				? on : null;
 		this.queue = new ChunkQueue(layout);
@@ -193,7 +149,7 @@ final class ServerScanSession implements ScanWork {
 	 */
 	@Override
 	public boolean done() {
-		return finished && !fallingRuns.hasDirtyLines() && (risk == null || risk.idle());
+		return finished && fallingRuns.idle() && (risk == null || risk.idle());
 	}
 
 	/**
@@ -239,7 +195,7 @@ final class ServerScanSession implements ScanWork {
 	 */
 	void change(ScanStartPayload request) {
 		ScanSettings settings = request.settings();
-		this.scanId = request.scanId();
+		sender.answer(request.scanId());
 		this.eaterShown = settings.eater().enabled();
 		this.asksRisk = asksForObsidianPrediction(request);
 		ZoneLayout.Settings layoutSettings = ZoneLayout.Settings.from(settings);
@@ -309,7 +265,8 @@ final class ServerScanSession implements ScanWork {
 	 * The shared scan has had the chunk's turn (a ChunkPos long): if it waits
 	 * for that, the chunk has its turn again, before the others.
 	 */
-	void sharedChunkDone(long chunkKey) {
+	@Override
+	public void sharedChunkDone(long chunkKey) {
 		if (chunks.removeFlag(chunkKey, WAITING)) {
 			waitingCount--;
 			queue.enqueueFirst(chunkKey);
@@ -324,7 +281,8 @@ final class ServerScanSession implements ScanWork {
 	}
 
 	/** The shared scan's prediction changed in the chunk (a ChunkIndexedPositions key). */
-	void sharedRiskChanged(long chunkKey) {
+	@Override
+	public void sharedRiskChanged(long chunkKey) {
 		if (asksRisk) {
 			sharedRiskChanged.add(chunkKey);
 		}
@@ -334,10 +292,11 @@ final class ServerScanSession implements ScanWork {
 	 * The shared scan the session takes its results from was made again or
 	 * ended: the session keeps it, and the player is told to scan again.
 	 */
-	void sharedScanRetired(MinecraftServer server, String profile) {
+	@Override
+	public void sharedScanRetired(MinecraftServer server, String profile) {
 		ServerPlayer target = server.getPlayerList().getPlayer(player);
 		if (target != null) {
-			target.sendSystemMessage(SharedScans.retiredMessage(profile));
+			target.sendSystemMessage(ScanMessages.retiredMessage(profile));
 		}
 	}
 
@@ -389,16 +348,13 @@ final class ServerScanSession implements ScanWork {
 			}
 			positions.add(key);
 			zoneMasks.add((byte) mask);
-			runBlocks(level).update(pos.getX(), pos.getY(), pos.getZ(), state);
-			scanner.markFallingRun(fallingRuns, pos.getX(), pos.getY(), pos.getZ(), minY, maxY);
+			fallingRuns.onBlockChanged(pos.getX(), pos.getY(), pos.getZ(), state, minY, maxY);
 		}
 		changedBlocks.clear();
-		if (!positions.isEmpty()) {
-			ServerPlayNetworking.send(target, new BlockUpdatesPayload(scanId, positions.toLongArray(), zoneMasks.toByteArray()));
-		}
+		sender.sendBlockUpdates(target, positions.toLongArray(), zoneMasks.toByteArray());
 		// Lava that stopped being lava is no longer at risk right away.
 		if (risk != null) {
-			sendObsidianRisk(target, risk.highlights());
+			sender.sendObsidianRisk(target, risk.highlights());
 		}
 	}
 
@@ -416,11 +372,9 @@ final class ServerScanSession implements ScanWork {
 		if (target == null || level == null) {
 			return 0;
 		}
-		chunksThisTick = 0;
-		highlightsThisTick = 0;
+		sender.startTick();
 		int minY = scanner.minY(level);
 		int maxY = scanner.maxY(level);
-		runBlocks(level);
 
 		reads.poll(level, deadline, (chunkX, chunkZ, state, chunk) -> {
 			switch (state) {
@@ -432,8 +386,7 @@ final class ServerScanSession implements ScanWork {
 
 		// The chunks the shared scan has had since their turn are back in the
 		// queue, before the others (see sharedChunkDone).
-		while (!queue.isEmpty() && System.nanoTime() < deadline && chunksThisTick < CHUNKS_PER_TICK
-				&& highlightsThisTick < HIGHLIGHTS_PER_TICK) {
+		while (!queue.isEmpty() && System.nanoTime() < deadline && !sender.tickFull()) {
 			long key = queue.first();
 			int chunkX = ChunkPos.getX(key);
 			int chunkZ = ChunkPos.getZ(key);
@@ -470,7 +423,7 @@ final class ServerScanSession implements ScanWork {
 			if (chunk != null) {
 				queue.dequeue();
 				scan(target, chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), minY, maxY);
-			} else if (reads.size() < MAX_READS_IN_FLIGHT) {
+			} else if (reads.hasRoom()) {
 				queue.dequeue();
 				reads.read(level, chunkX, chunkZ);
 			} else {
@@ -479,27 +432,26 @@ final class ServerScanSession implements ScanWork {
 		}
 		reads.start(level);
 		// Before ScanFinishedPayload, which tells the client every other chunk was sent.
-		flushResults(target);
+		sender.flushChunks(target);
 
 		if (!finished && queue.isEmpty() && reads.isEmpty() && waitingCount == 0) {
 			finished = true;
 			scanned = true;
-			ServerPlayNetworking.send(target, new ScanFinishedPayload(scanId,
-					ungenerated.toLongArray(), unreadable.toLongArray(), predicts()));
+			sender.sendFinished(target, ungenerated, unreadable, predicts());
 		}
 
 		// A run spans the whole region, so its line is only worked out once the
 		// scan is done: recomputing it each time a chunk along it was scanned
 		// would redo the same lines over and over. A change of settings keeps them.
-		if (scanned && fallingRuns.hasDirtyLines()) {
-			fallingRuns.flush(runBlocks, scanner.layout().region(), fallingRunLength, deadline);
-			sendFallingRuns(target);
+		if (scanned && !fallingRuns.idle()) {
+			fallingRuns.step(minY, maxY, deadline);
+			sender.sendFallingRuns(target, fallingRuns.runs());
 		}
 		// Like the runs, the prediction waits for the scan: it reads the same chunks again.
 		if (scanned && obsidianRisk(level) != null && risk.step(server, level, deadline)) {
-			sendObsidianRisk(target, risk.highlights());
+			sender.sendObsidianRisk(target, risk.highlights());
 		}
-		return chunksThisTick;
+		return sender.chunksThisTick();
 	}
 
 	/** Whether the player gets the shared scan's eater zone in the chunk. */
@@ -531,17 +483,9 @@ final class ServerScanSession implements ScanWork {
 			return;
 		}
 		ServerPlayer target = server.getPlayerList().getPlayer(player);
-		if (target == null || !ServerPlayNetworking.canSend(target, ObsidianRiskProgressPayload.TYPE)) {
-			return;
+		if (target != null) {
+			sender.sendObsidianRiskProgress(target, work.passY());
 		}
-		ServerPlayNetworking.send(target, new ObsidianRiskProgressPayload(scanId, work.passY()));
-	}
-
-	/** Sends the lava at risk of every chunk whose prediction changed since the last call. */
-	private void sendObsidianRisk(ServerPlayer target, ChunkIndexedPositions highlights) {
-		LongArrayList changed = new LongArrayList();
-		highlights.drainDirty(changed::add);
-		sendObsidianRisk(target, changed, key -> positionsIn(highlights, key));
 	}
 
 	/**
@@ -565,63 +509,8 @@ final class ServerScanSession implements ScanWork {
 			changed.add(it.nextLong());
 			it.remove();
 		}
-		sendObsidianRisk(target, changed,
+		sender.sendObsidianRisk(target, changed,
 				key -> SharedScan.cut(shared.riskPositions(key), eaterArea, minY, Integer.MAX_VALUE));
-	}
-
-	/** Sends the lava at risk of the chunks (ChunkIndexedPositions keys), split so no payload is too large. */
-	private void sendObsidianRisk(ServerPlayer target, LongArrayList chunkKeys, LongFunction<long[]> lavaIn) {
-		List<ObsidianRiskPayload.ChunkLava> chunks = new ArrayList<>();
-		int positionCount = 0;
-		for (int i = 0; i < chunkKeys.size(); i++) {
-			long key = chunkKeys.getLong(i);
-			long[] positions = lavaIn.apply(key);
-			if (!chunks.isEmpty() && positionCount + positions.length > RISK_POSITIONS_PER_PAYLOAD) {
-				ServerPlayNetworking.send(target, new ObsidianRiskPayload(scanId, List.copyOf(chunks)));
-				chunks.clear();
-				positionCount = 0;
-			}
-			chunks.add(new ObsidianRiskPayload.ChunkLava(ChunkIndexedPositions.chunkX(key),
-					ChunkIndexedPositions.chunkZ(key), positions));
-			positionCount += positions.length;
-		}
-		if (!chunks.isEmpty()) {
-			ServerPlayNetworking.send(target, new ObsidianRiskPayload(scanId, chunks));
-		}
-	}
-
-	private RunBlockCache runBlocks(ServerLevel level) {
-		if (runBlocks == null) {
-			runBlocks = new RunBlockCache(scanner.minY(level), scanner.maxY(level),
-					scanner.layout().trenchStrips().stream().map(ZoneLayout.TrenchStrip::rect).toList());
-		}
-		return runBlocks;
-	}
-
-	/** Sends the run highlights of every chunk whose runs changed since the last call. */
-	private void sendFallingRuns(ServerPlayer target) {
-		LongOpenHashSet changed = new LongOpenHashSet();
-		fallingRuns.alongXIndex().drainDirty(changed::add);
-		fallingRuns.alongZIndex().drainDirty(changed::add);
-		List<FallingRunsPayload.ChunkRuns> chunks = new ArrayList<>();
-		LongIterator it = changed.iterator();
-		while (it.hasNext()) {
-			long key = it.nextLong();
-			chunks.add(new FallingRunsPayload.ChunkRuns(ChunkIndexedPositions.chunkX(key), ChunkIndexedPositions.chunkZ(key),
-					positionsIn(fallingRuns.alongXIndex(), key), positionsIn(fallingRuns.alongZIndex(), key)));
-			if (chunks.size() == RUN_CHUNKS_PER_PAYLOAD) {
-				ServerPlayNetworking.send(target, new FallingRunsPayload(scanId, chunks));
-				chunks = new ArrayList<>();
-			}
-		}
-		if (!chunks.isEmpty()) {
-			ServerPlayNetworking.send(target, new FallingRunsPayload(scanId, chunks));
-		}
-	}
-
-	private static long[] positionsIn(ChunkIndexedPositions set, long chunkKey) {
-		LongOpenHashSet positions = set.chunkPositions(chunkKey);
-		return positions == null ? new long[0] : positions.toLongArray();
 	}
 
 	/** Scans the zones of the chunk the session scans itself, and sends the chunk once the shared scan has it too. */
@@ -641,14 +530,7 @@ final class ServerScanSession implements ScanWork {
 			positions[i] = found[i].toLongArray();
 		}
 		addResult(target, chunkX, chunkZ, positions, minY, maxY);
-
-		List<ZoneLayout.TrenchStrip> strips = scanner.layout().trenchStrips();
-		if (strips.stream().anyMatch(strip -> strip.rect().intersectsChunk(chunkX << 4, chunkZ << 4))) {
-			runBlocks.storeChunk(chunkX, chunkZ, sections, minSectionY);
-			// The runs are flushed once every chunk is stored (see scanSome), so
-			// lines with nothing that counts here need no recompute.
-			scanner.markFallingRuns(fallingRuns, chunkX, chunkZ, minY, maxY, runBlocks, true);
-		}
+		fallingRuns.putChunk(chunkX, chunkZ, sections, minSectionY, minY, maxY);
 	}
 
 	/**
@@ -690,42 +572,14 @@ final class ServerScanSession implements ScanWork {
 	/**
 	 * Adds the chunk's highlights, given by zone (null for none), to the
 	 * results of the tick, with the shared scan's eater zone where the player
-	 * gets it. They are sent with the others (see flushResults).
+	 * gets it.
 	 */
 	private void addResult(ServerPlayer target, int chunkX, int chunkZ, long[][] positions, int minY, int maxY) {
 		long key = ChunkPosCompat.chunkKey(chunkX, chunkZ);
 		if (shared != null && needsShared(chunkX, chunkZ)) {
 			positions[Zone.EATER.ordinal()] = shared.found(key, layout.eaterArea(), minY, maxY);
 		}
-		int highlights = 0;
-		for (int i = 0; i < positions.length; i++) {
-			if (positions[i] == null) {
-				positions[i] = new long[0];
-			}
-			highlights += positions[i].length;
-		}
-		if (highlights == 0) {
-			emptyResults.add(key);
-		} else {
-			results.add(new ChunkResultsPayload.ChunkHighlights(chunkX, chunkZ, positions));
-			highlightsThisTick += highlights;
-			pendingHighlights += highlights;
-		}
+		sender.addChunk(target, chunkX, chunkZ, positions);
 		chunks.addFlag(key, SENT);
-		chunksThisTick++;
-		if (pendingHighlights >= HIGHLIGHTS_PER_PAYLOAD) {
-			flushResults(target);
-		}
-	}
-
-	/** Sends the chunk results gathered, if any, in one payload. */
-	private void flushResults(ServerPlayer target) {
-		if (emptyResults.isEmpty() && results.isEmpty()) {
-			return;
-		}
-		ServerPlayNetworking.send(target, new ChunkResultsPayload(scanId, emptyResults.toLongArray(), List.copyOf(results)));
-		emptyResults.clear();
-		results.clear();
-		pendingHighlights = 0;
 	}
 }

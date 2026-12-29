@@ -47,6 +47,9 @@ import java.util.concurrent.CompletionException;
  * server thread.
  */
 final class ChunkReader {
+	// Chunks one reader reads at once, so a large region or area does not flood
+	// the chunk loading the world itself needs.
+	private static final int MAX_READS_IN_FLIGHT = 32;
 	// Loads a chunk without generating it, and is not saved with the world.
 	// Tickets are told apart by the identity of their type, so it is PeriScan's alone.
 	private static final TicketType TICKET = new TicketType(TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING);
@@ -91,9 +94,9 @@ final class ChunkReader {
 		HOLDERS.clear();
 	}
 
-	/** The number of chunks being read. */
-	int size() {
-		return reads.size();
+	/** Whether another read may start now (see MAX_READS_IN_FLIGHT); the callers wait for one to be done otherwise. */
+	boolean hasRoom() {
+		return reads.size() < MAX_READS_IN_FLIGHT;
 	}
 
 	boolean isEmpty() {

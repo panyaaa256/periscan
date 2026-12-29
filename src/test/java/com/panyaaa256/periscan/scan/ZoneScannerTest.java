@@ -1,7 +1,8 @@
 package com.panyaaa256.periscan.scan;
 
 import com.panyaaa256.periscan.compat.ChunkPosCompat;
-import com.panyaaa256.periscan.scan.ScanSettings.BlockZone;
+import com.panyaaa256.periscan.zone.ScanSettings;
+import com.panyaaa256.periscan.zone.ScanSettings.BlockZone;
 import com.panyaaa256.periscan.zone.Zone;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;

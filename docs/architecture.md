@@ -178,7 +178,7 @@ stateDiagram-v2
 
 | クラス | 責任 |
 |---|---|
-| `HighlightRenderer` | 何をどの色で描くか、メッシュをいつ更新するか |
+| `HighlightRenderer` | 何をどの色で描くか（視界の外は省く）、メッシュをいつ、1フレームにどれだけ更新するか |
 | `HighlightMeshes` / `HighlightGeometry` | チャンクごとのメッシュの保持／形の計算 |
 | `HighlightShapes` | 頂点の出力 |
 | `HighlightRenderTypes` | 描画パイプライン（バージョン差が大きい部分） |

@@ -5,6 +5,7 @@ import com.panyaaa256.periscan.zone.Zone;
 import com.panyaaa256.periscan.zone.ZoneMatcher;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongPredicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -21,7 +22,7 @@ import java.util.List;
  * checked again at the end of the tick.
  */
 final class LocalScan extends ClientScan {
-	// Ticks between the safety-net revalidations of the highlights (see tick).
+	// Ticks the safety-net revalidation of the highlights takes to go through all chunks (see tick).
 	private static final int VALIDATE_INTERVAL_TICKS = 20;
 
 	// Positions (BlockPos longs) in the scanned zones whose block changed since the last tick.
@@ -90,10 +91,9 @@ final class LocalScan extends ClientScan {
 
 		// Safety net for the removal side: drop highlights whose block no longer
 		// matches, in case a change bypassed onBlockChanged or the world's tags
-		// changed. Block changes normally update the highlights right away.
-		if (tickCounter % VALIDATE_INTERVAL_TICKS == 0) {
-			validateHighlights(level);
-		}
+		// changed. Block changes normally update the highlights right away. Each
+		// tick checks its share of the chunks, so many highlights cause no stutter.
+		validateHighlights(level, Math.floorMod(tickCounter, VALIDATE_INTERVAL_TICKS));
 
 		// Everything above (and chunk loads since the last tick) only marked falling
 		// lines dirty; recompute them once. Dirty lines wait here while the player is
@@ -179,19 +179,32 @@ final class LocalScan extends ClientScan {
 		};
 	}
 
-	private void validateHighlights(ClientLevel level) {
+	/** Checks the highlights of the chunks whose turn it is, given the tick within the interval. */
+	private void validateHighlights(ClientLevel level, int turn) {
+		// Neighbouring chunks get different turns, whichever way the region stretches.
+		LongPredicate chunks = key -> Math.floorMod(
+				ChunkIndexedPositions.chunkX(key) * 7 + ChunkIndexedPositions.chunkZ(key), VALIDATE_INTERVAL_TICKS) == turn;
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		for (Zone zone : Zone.VALUES) {
 			ZoneMatcher matcher = scanner().matcher(zone);
-			results.zone(zone).removeIf(key -> {
-				pos.set(BlockPos.getX(key), BlockPos.getY(key), BlockPos.getZ(key));
-				if (!level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) {
-					return false; // keep cached highlights for unloaded chunks
+			ChunkIndexedPositions set = results.zone(zone);
+			// A copy, as a chunk left without highlights goes from the keys.
+			for (long chunkKey : set.chunkKeys().toLongArray()) {
+				if (!chunks.test(chunkKey)) {
+					continue;
 				}
-				return !matcher.matches(level.getBlockState(pos), pos.getX(), pos.getZ());
-			});
+				LevelChunk chunk = level.getChunkSource().getChunkNow(
+						ChunkIndexedPositions.chunkX(chunkKey), ChunkIndexedPositions.chunkZ(chunkKey));
+				if (chunk == null) {
+					continue; // keep cached highlights for unloaded chunks
+				}
+				set.removeIf(chunkKey, key -> {
+					pos.set(BlockPos.getX(key), BlockPos.getY(key), BlockPos.getZ(key));
+					return !matcher.matches(chunk.getBlockState(pos), pos.getX(), pos.getZ());
+				});
+			}
 		}
 		// Re-checks highlighted falling blocks and marks the lines of replaced ones dirty.
-		results.fallingRuns().markChangedHighlights(blockView(level));
+		results.fallingRuns().markChangedHighlights(blockView(level), chunks);
 	}
 }

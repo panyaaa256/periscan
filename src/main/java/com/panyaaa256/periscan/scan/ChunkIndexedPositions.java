@@ -3,6 +3,7 @@ package com.panyaaa256.periscan.scan;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongConsumer;
 import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.longs.LongPredicate;
@@ -24,7 +25,8 @@ public final class ChunkIndexedPositions {
 	private final Long2ObjectOpenHashMap<LongOpenHashSet> byChunk = new Long2ObjectOpenHashMap<>();
 
 	// Chunks (chunk keys) whose positions, or whose neighbours' positions, changed.
-	private final LongOpenHashSet dirtyChunks = new LongOpenHashSet();
+	// The first marked comes first, so a drain cut short leaves none waiting forever.
+	private final LongLinkedOpenHashSet dirtyChunks = new LongLinkedOpenHashSet();
 
 	/** All positions, for reading. Change them only through this class. */
 	public LongOpenHashSet positions() {
@@ -53,9 +55,24 @@ public final class ChunkIndexedPositions {
 		dirtyChunks.clear();
 	}
 
-	/** Forgets the recorded changes, for a consumer that is about to read everything. */
-	public void discardDirty() {
+	/**
+	 * Like {@link #drainDirty(LongConsumer)}, but stops once System.nanoTime()
+	 * reaches the deadline: the chunks not passed yet stay marked, and keep
+	 * their turn, for a later call. At least one chunk is passed if any changed.
+	 */
+	public void drainDirty(LongConsumer consumer, long deadline) {
+		while (!dirtyChunks.isEmpty()) {
+			consumer.accept(dirtyChunks.removeFirstLong());
+			if (System.nanoTime() - deadline >= 0) {
+				return;
+			}
+		}
+	}
+
+	/** Marks every chunk that holds positions as changed and forgets the others, for a consumer that starts anew. */
+	public void markAllDirty() {
 		dirtyChunks.clear();
+		dirtyChunks.addAll(byChunk.keySet());
 	}
 
 	public static int chunkX(long chunkKey) {
@@ -80,16 +97,23 @@ public final class ChunkIndexedPositions {
 		}
 	}
 
-	/** Removes the positions the predicate accepts. */
-	void removeIf(LongPredicate predicate) {
-		LongIterator it = positions.iterator();
+	/** Removes the positions in the chunk that the predicate accepts. */
+	void removeIf(long chunkKey, LongPredicate predicate) {
+		LongOpenHashSet inChunk = byChunk.get(chunkKey);
+		if (inChunk == null) {
+			return;
+		}
+		LongIterator it = inChunk.iterator();
 		while (it.hasNext()) {
 			long pos = it.nextLong();
 			if (predicate.test(pos)) {
 				it.remove();
-				removeFromChunk(pos);
+				positions.remove(pos);
 				markDirty(pos);
 			}
+		}
+		if (inChunk.isEmpty()) {
+			byChunk.remove(chunkKey);
 		}
 	}
 

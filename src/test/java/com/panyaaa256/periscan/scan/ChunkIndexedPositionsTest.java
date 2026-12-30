@@ -39,7 +39,7 @@ class ChunkIndexedPositionsTest {
 		set.add(IN_CHUNK_0);
 		set.add(OTHER_IN_CHUNK_0);
 		set.remove(IN_CHUNK_0);
-		set.removeIf(pos -> pos == OTHER_IN_CHUNK_0);
+		set.removeIf(ChunkIndexedPositions.chunkKey(0, 0), pos -> pos == OTHER_IN_CHUNK_0);
 
 		assertTrue(removeChunk(set, 0, 0).isEmpty());
 	}
@@ -104,7 +104,7 @@ class ChunkIndexedPositionsTest {
 
 		set.add(IN_CHUNK_0);
 		drain(set);
-		set.removeIf(pos -> pos == IN_CHUNK_0);
+		set.removeIf(ChunkIndexedPositions.chunkKey(0, 0), pos -> pos == IN_CHUNK_0);
 		assertEquals(Set.of("0,0"), drain(set));
 
 		set.add(IN_CHUNK_0);
@@ -123,5 +123,52 @@ class ChunkIndexedPositionsTest {
 		set.remove(OTHER_IN_CHUNK_0);
 
 		assertTrue(drain(set).isEmpty());
+	}
+
+	@Test
+	void removeIfLeavesTheOtherChunksAndForgetsAnEmptiedOne() {
+		ChunkIndexedPositions set = new ChunkIndexedPositions();
+		set.add(IN_CHUNK_0);
+		set.add(OTHER_IN_CHUNK_0);
+		set.add(IN_CHUNK_MINUS_1);
+
+		set.removeIf(ChunkIndexedPositions.chunkKey(0, 0), pos -> true);
+
+		assertEquals(Set.of(IN_CHUNK_MINUS_1), Set.copyOf(set.positions()));
+		assertEquals(Set.of(ChunkIndexedPositions.chunkKey(-1, 0)), Set.copyOf(set.chunkKeys()));
+	}
+
+	@Test
+	void drainPastItsDeadlineGoesOnWhereItStopped() {
+		ChunkIndexedPositions set = new ChunkIndexedPositions();
+		for (int chunkX = 0; chunkX < 3; chunkX++) {
+			set.add(BlockPos.asLong(chunkX * 16 + 8, 64, 8));
+		}
+		LongArrayList drained = new LongArrayList();
+		long past = System.nanoTime() - 1;
+
+		set.drainDirty(drained::add, past);
+		assertEquals(LongArrayList.of(ChunkIndexedPositions.chunkKey(0, 0)), drained);
+		// A chunk that changes again waits behind the others.
+		set.add(BlockPos.asLong(9, 64, 8));
+		set.drainDirty(drained::add, past);
+		set.drainDirty(drained::add, past);
+		set.drainDirty(drained::add, past);
+		set.drainDirty(drained::add, past);
+
+		assertEquals(LongArrayList.of(ChunkIndexedPositions.chunkKey(0, 0), ChunkIndexedPositions.chunkKey(1, 0),
+				ChunkIndexedPositions.chunkKey(2, 0), ChunkIndexedPositions.chunkKey(0, 0)), drained);
+	}
+
+	@Test
+	void markAllDirtyMarksExactlyThePopulatedChunks() {
+		ChunkIndexedPositions set = new ChunkIndexedPositions();
+		set.add(IN_CHUNK_0);
+		set.add(IN_CHUNK_MINUS_1);
+		set.remove(IN_CHUNK_0);
+
+		set.markAllDirty();
+
+		assertEquals(Set.of("-1,0"), drain(set));
 	}
 }

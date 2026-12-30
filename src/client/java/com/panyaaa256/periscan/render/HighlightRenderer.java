@@ -108,11 +108,12 @@ public final class HighlightRenderer {
 		//? if >=26.1 {
 		PoseStack poseStack = context.poseStack();
 
-		// One submit per render type: all fills in one batch, all lines in another.
+		// One submit per render type: all fills in one batch, all lines in another. The lines
+		// get a later order, as the game draws the batches of one order in no fixed order.
 		context.submitNodeCollector().submitCustomGeometry(poseStack, HighlightRenderTypes.FILL_TYPE, (pose, fill) ->
 				addSelected(new HighlightShapes.Output(fill, pose), camera, HighlightShapes::boxFaces, HighlightGeometry.Mesh::faces,
 						FILL_ALPHA, PENDING_FILL_ALPHA));
-		context.submitNodeCollector().submitCustomGeometry(poseStack, HighlightRenderTypes.LINE_TYPE, (pose, lines) ->
+		context.submitNodeCollector().order(1).submitCustomGeometry(poseStack, HighlightRenderTypes.LINE_TYPE, (pose, lines) ->
 				addSelected(new HighlightShapes.Output(lines, pose), camera, HighlightShapes::boxEdges, HighlightGeometry.Mesh::lines,
 						0xFF, 0xFF));
 		//?} else {

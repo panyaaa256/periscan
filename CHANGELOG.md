@@ -1,3 +1,4 @@
 - Draw the highlights with much less work per frame: chunks out of view are skipped, and the faces of touching blocks are drawn as one large face. They look the same as before
 - Fix the game freezing for a moment when the results of a large scan arrive or many highlights are rebuilt: they now appear over several frames
 - Fix a stutter once a second with many highlights while the server does not have PeriScan
+- Fix the outlines being drawn under the translucent faces, and looking faint, on some game starts (Minecraft 26.1 and newer)

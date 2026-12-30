@@ -173,7 +173,7 @@ class FallingRunTrackerTest {
 			FallingRunTracker tracker = new FallingRunTracker();
 			recompute(tracker, world, ONE_CHUNK, 3);
 			world.row(3, 3, RunBlock.BREAKS);
-			tracker.markChangedHighlights(world);
+			tracker.markChangedHighlights(world, chunk -> true);
 			tracker.flush(world, ONE_CHUNK, 3);
 			assertTrue(tracker.alongX().isEmpty());
 		}
@@ -183,7 +183,7 @@ class FallingRunTrackerTest {
 			FakeWorld world = new FakeWorld().row(2, 4, RunBlock.COUNTS);
 			FallingRunTracker tracker = new FallingRunTracker();
 			recompute(tracker, world, ONE_CHUNK, 3);
-			tracker.markChangedHighlights(world);
+			tracker.markChangedHighlights(world, chunk -> true);
 			assertFalse(tracker.isLineDirty(true, Z, Y));
 		}
 
@@ -198,7 +198,7 @@ class FallingRunTrackerTest {
 			// Chunk 1 unloads, then x = 14 is replaced: only x = 15 remains on the
 			// loaded side (too short); the cached part in chunk 1 is kept.
 			world.unload(1, 0).row(14, 14, RunBlock.BREAKS);
-			tracker.markChangedHighlights(world);
+			tracker.markChangedHighlights(world, chunk -> true);
 			tracker.flush(world, THREE_CHUNKS, 3);
 			assertEquals(Set.of(16, 17, 18, 19, 20), highlightedX(tracker));
 		}

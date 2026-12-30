@@ -3,100 +3,89 @@ package com.panyaaa256.periscan.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4fc;
 
 /**
  * Emits the vertices of boxes and cached meshes, relative to the camera, in one
  * color: as faces or as lines, for the matching render type.
  */
 final class HighlightShapes {
+	/**
+	 * Where the vertices of one batch go. The pose is almost always the identity,
+	 * as the camera's rotation is in the model view matrix, so then the matrix
+	 * is not applied to every vertex.
+	 */
+	record Output(VertexConsumer buffer, PoseStack.Pose pose, boolean identity) {
+		Output(VertexConsumer buffer, PoseStack.Pose pose) {
+			this(buffer, pose, (pose.pose().properties() & Matrix4fc.PROPERTY_IDENTITY) != 0);
+		}
+
+		void vertex(float x, float y, float z, int color) {
+			(identity ? buffer.addVertex(x, y, z) : buffer.addVertex(pose, x, y, z)).setColor(color);
+		}
+	}
+
 	/** Emits one axis-aligned box (camera-relative coordinates) as faces or edges. */
 	@FunctionalInterface
 	interface BoxDrawer {
-		void draw(VertexConsumer buffer, PoseStack.Pose pose, int color,
-				float x0, float y0, float z0, float x1, float y1, float z1);
-	}
-
-	/** Emits the cached faces or lines of one chunk, given the camera position. */
-	@FunctionalInterface
-	interface MeshDrawer {
-		void draw(VertexConsumer buffer, PoseStack.Pose pose, Vec3 camera, int color, HighlightGeometry.Mesh mesh);
+		void draw(Output out, int color, float x0, float y0, float z0, float x1, float y1, float z1);
 	}
 
 	private HighlightShapes() {
 	}
 
-	static void meshFaces(VertexConsumer buffer, PoseStack.Pose pose, Vec3 camera, int color,
-			HighlightGeometry.Mesh mesh) {
-		int[] faces = mesh.faces();
-		for (int i = 0; i < faces.length; i += HighlightGeometry.FACE_STRIDE) {
-			float x0 = (float) (faces[i] - camera.x);
-			float y0 = (float) (faces[i + 1] - camera.y);
-			float z0 = (float) (faces[i + 2] - camera.z);
-			float x1 = x0 + 1;
-			float y1 = y0 + 1;
-			float z1 = z0 + 1;
-			switch (faces[i + 3]) {
-				case HighlightGeometry.DOWN -> quad(buffer, pose, color, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
-				case HighlightGeometry.UP -> quad(buffer, pose, color, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0);
-				case HighlightGeometry.NORTH -> quad(buffer, pose, color, x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0);
-				case HighlightGeometry.SOUTH -> quad(buffer, pose, color, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);
-				case HighlightGeometry.WEST -> quad(buffer, pose, color, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
-				default -> quad(buffer, pose, color, x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1);
-			}
+	/** Emits a cached mesh's faces or lines, given their corners (x, y, z in world coordinates). */
+	static void meshCorners(Output out, Vec3 camera, int color, int[] corners) {
+		double cameraX = camera.x;
+		double cameraY = camera.y;
+		double cameraZ = camera.z;
+		for (int i = 0; i < corners.length; i += 3) {
+			out.vertex((float) (corners[i] - cameraX), (float) (corners[i + 1] - cameraY),
+					(float) (corners[i + 2] - cameraZ), color);
 		}
 	}
 
-	static void meshLines(VertexConsumer buffer, PoseStack.Pose pose, Vec3 camera, int color,
-			HighlightGeometry.Mesh mesh) {
-		int[] lines = mesh.lines();
-		for (int i = 0; i < lines.length; i += HighlightGeometry.LINE_STRIDE) {
-			line(buffer, pose, color,
-					(float) (lines[i] - camera.x), (float) (lines[i + 1] - camera.y), (float) (lines[i + 2] - camera.z),
-					(float) (lines[i + 3] - camera.x), (float) (lines[i + 4] - camera.y), (float) (lines[i + 5] - camera.z));
-		}
-	}
-
-	static void boxFaces(VertexConsumer buffer, PoseStack.Pose pose, int color,
+	static void boxFaces(Output out, int color,
 			float x0, float y0, float z0, float x1, float y1, float z1) {
-		quad(buffer, pose, color, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1); // bottom
-		quad(buffer, pose, color, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0); // top
-		quad(buffer, pose, color, x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0); // north (z0)
-		quad(buffer, pose, color, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1); // south (z1)
-		quad(buffer, pose, color, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0); // west (x0)
-		quad(buffer, pose, color, x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1); // east (x1)
+		quad(out, color, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1); // bottom
+		quad(out, color, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0); // top
+		quad(out, color, x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0); // north (z0)
+		quad(out, color, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1); // south (z1)
+		quad(out, color, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0); // west (x0)
+		quad(out, color, x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1); // east (x1)
 	}
 
-	private static void quad(VertexConsumer buffer, PoseStack.Pose pose, int color,
+	private static void quad(Output out, int color,
 			float ax, float ay, float az, float bx, float by, float bz,
 			float cx, float cy, float cz, float dx, float dy, float dz) {
-		buffer.addVertex(pose, ax, ay, az).setColor(color);
-		buffer.addVertex(pose, bx, by, bz).setColor(color);
-		buffer.addVertex(pose, cx, cy, cz).setColor(color);
-		buffer.addVertex(pose, dx, dy, dz).setColor(color);
+		out.vertex(ax, ay, az, color);
+		out.vertex(bx, by, bz, color);
+		out.vertex(cx, cy, cz, color);
+		out.vertex(dx, dy, dz, color);
 	}
 
-	static void boxEdges(VertexConsumer buffer, PoseStack.Pose pose, int color,
+	static void boxEdges(Output out, int color,
 			float x0, float y0, float z0, float x1, float y1, float z1) {
 		// bottom rectangle
-		line(buffer, pose, color, x0, y0, z0, x1, y0, z0);
-		line(buffer, pose, color, x1, y0, z0, x1, y0, z1);
-		line(buffer, pose, color, x1, y0, z1, x0, y0, z1);
-		line(buffer, pose, color, x0, y0, z1, x0, y0, z0);
+		line(out, color, x0, y0, z0, x1, y0, z0);
+		line(out, color, x1, y0, z0, x1, y0, z1);
+		line(out, color, x1, y0, z1, x0, y0, z1);
+		line(out, color, x0, y0, z1, x0, y0, z0);
 		// top rectangle
-		line(buffer, pose, color, x0, y1, z0, x1, y1, z0);
-		line(buffer, pose, color, x1, y1, z0, x1, y1, z1);
-		line(buffer, pose, color, x1, y1, z1, x0, y1, z1);
-		line(buffer, pose, color, x0, y1, z1, x0, y1, z0);
+		line(out, color, x0, y1, z0, x1, y1, z0);
+		line(out, color, x1, y1, z0, x1, y1, z1);
+		line(out, color, x1, y1, z1, x0, y1, z1);
+		line(out, color, x0, y1, z1, x0, y1, z0);
 		// vertical edges
-		line(buffer, pose, color, x0, y0, z0, x0, y1, z0);
-		line(buffer, pose, color, x1, y0, z0, x1, y1, z0);
-		line(buffer, pose, color, x1, y0, z1, x1, y1, z1);
-		line(buffer, pose, color, x0, y0, z1, x0, y1, z1);
+		line(out, color, x0, y0, z0, x0, y1, z0);
+		line(out, color, x1, y0, z0, x1, y1, z0);
+		line(out, color, x1, y0, z1, x1, y1, z1);
+		line(out, color, x0, y0, z1, x0, y1, z1);
 	}
 
-	private static void line(VertexConsumer buffer, PoseStack.Pose pose, int color,
+	private static void line(Output out, int color,
 			float ax, float ay, float az, float bx, float by, float bz) {
-		buffer.addVertex(pose, ax, ay, az).setColor(color);
-		buffer.addVertex(pose, bx, by, bz).setColor(color);
+		out.vertex(ax, ay, az, color);
+		out.vertex(bx, by, bz, color);
 	}
 }

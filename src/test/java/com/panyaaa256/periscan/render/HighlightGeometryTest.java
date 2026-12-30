@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
+import java.util.Random;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -43,11 +44,108 @@ class HighlightGeometryTest {
 		return total;
 	}
 
+	/**
+	 * The unit block faces ("x,y,z,direction" of the block) the rectangles cover,
+	 * told by where the corners are and which way they turn. No face is covered twice.
+	 */
 	private static Set<String> faceSet(HighlightGeometry.Mesh mesh) {
 		Set<String> set = new HashSet<>();
 		int[] f = mesh.faces();
 		for (int i = 0; i < f.length; i += HighlightGeometry.FACE_STRIDE) {
-			set.add(f[i] + "," + f[i + 1] + "," + f[i + 2] + "," + f[i + 3]);
+			int[] low = new int[3];
+			int[] high = new int[3];
+			int[] normal = new int[3];
+			for (int axis = 0; axis < 3; axis++) {
+				int a = f[i + axis];
+				int b = f[i + 3 + axis];
+				int c = f[i + 6 + axis];
+				int d = f[i + 9 + axis];
+				assertEquals(a + c, b + d); // a rectangle
+				low[axis] = Math.min(a, c);
+				high[axis] = Math.max(a, c);
+				int u = (axis + 1) % 3;
+				int v = (axis + 2) % 3;
+				normal[axis] = Integer.signum((f[i + 3 + u] - f[i + u]) * (f[i + 6 + v] - f[i + 3 + v])
+						- (f[i + 3 + v] - f[i + v]) * (f[i + 6 + u] - f[i + 3 + u]));
+			}
+			int flat = normal[0] != 0 ? 0 : normal[1] != 0 ? 1 : 2;
+			assertEquals(low[flat], high[flat]);
+			int dir = switch (flat) {
+				case 0 -> normal[0] < 0 ? HighlightGeometry.WEST : HighlightGeometry.EAST;
+				case 1 -> normal[1] < 0 ? HighlightGeometry.DOWN : HighlightGeometry.UP;
+				default -> normal[2] < 0 ? HighlightGeometry.NORTH : HighlightGeometry.SOUTH;
+			};
+			if (normal[flat] > 0) {
+				low[flat]--; // the block is on the low side of its high face
+			} else {
+				high[flat]++;
+			}
+			for (int x = low[0]; x < high[0]; x++) {
+				for (int y = low[1]; y < high[1]; y++) {
+					for (int z = low[2]; z < high[2]; z++) {
+						assertTrue(set.add(x + "," + y + "," + z + "," + dir));
+					}
+				}
+			}
+		}
+		return set;
+	}
+
+	/** The faces between a block and no block, worked out one by one. */
+	private static Set<String> expectedFaces(LongOpenHashSet chunk, LongOpenHashSet all) {
+		int[][] offsets = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+		Set<String> set = new HashSet<>();
+		for (long pos : chunk) {
+			int x = BlockPos.getX(pos);
+			int y = BlockPos.getY(pos);
+			int z = BlockPos.getZ(pos);
+			for (int dir = 0; dir < 6; dir++) {
+				if (!all.contains(BlockPos.asLong(x + offsets[dir][0], y + offsets[dir][1], z + offsets[dir][2]))) {
+					set.add(x + "," + y + "," + z + "," + dir);
+				}
+			}
+		}
+		return set;
+	}
+
+	/** Adds the unit edges ("x,y,z,axis") the lines cover. No edge is covered twice. */
+	private static void addEdges(HighlightGeometry.Mesh mesh, Set<String> set) {
+		int[] l = mesh.lines();
+		for (int i = 0; i < l.length; i += HighlightGeometry.LINE_STRIDE) {
+			int axis = l[i + 3] != l[i] ? 0 : l[i + 4] != l[i + 1] ? 1 : 2;
+			for (int at = l[i + axis]; at < l[i + 3 + axis]; at++) {
+				int[] edge = {l[i], l[i + 1], l[i + 2]};
+				edge[axis] = at;
+				assertTrue(set.add(edge[0] + "," + edge[1] + "," + edge[2] + "," + axis));
+			}
+		}
+	}
+
+	/** The edges where the surface of the solids turns, worked out one by one from the four cells around each. */
+	private static Set<String> expectedEdges(LongOpenHashSet all) {
+		Set<String> set = new HashSet<>();
+		for (long pos : all) {
+			for (int axis = 0; axis < 3; axis++) {
+				int u = axis == 0 ? 1 : 0;
+				int v = axis == 2 ? 1 : 2;
+				for (int side = 0; side < 4; side++) {
+					int[] edge = {BlockPos.getX(pos), BlockPos.getY(pos), BlockPos.getZ(pos)};
+					edge[u] += side & 1;
+					edge[v] += side >> 1;
+					boolean[] cell = new boolean[4];
+					int count = 0;
+					for (int i = 0; i < 4; i++) {
+						int[] at = edge.clone();
+						at[u] -= i & 1;
+						at[v] -= i >> 1;
+						cell[i] = all.contains(BlockPos.asLong(at[0], at[1], at[2]));
+						count += cell[i] ? 1 : 0;
+					}
+					if (count == 1 || count == 3 || count == 2 && cell[0] == cell[3]) {
+						set.add(edge[0] + "," + edge[1] + "," + edge[2] + "," + axis);
+					}
+				}
+			}
 		}
 		return set;
 	}
@@ -68,7 +166,8 @@ class HighlightGeometryTest {
 	@Test
 	void twoAdjacentBlocksDropTheSharedFaceAndJoinEdges() {
 		HighlightGeometry.Mesh mesh = build(blocks(0, 64, 0, 1, 64, 0));
-		assertEquals(10, mesh.faceCount());
+		assertEquals(6, mesh.faceCount());
+		assertEquals(10, faceSet(mesh).size());
 		// A 2x1x1 box: four lines of length 2 and eight of length 1; the flat edges
 		// across the middle are not drawn.
 		assertEquals(12, mesh.lineCount());
@@ -86,7 +185,8 @@ class HighlightGeometryTest {
 			}
 		}
 		HighlightGeometry.Mesh mesh = build(all);
-		assertEquals(24, mesh.faceCount()); // 6 sides of 2x2 unit faces
+		assertEquals(6, mesh.faceCount());
+		assertEquals(24, faceSet(mesh).size()); // 6 sides of 2x2 unit faces
 		assertEquals(12, mesh.lineCount()); // just the cube outline
 		assertEquals(12 * 2, lineLength(mesh));
 	}
@@ -100,7 +200,8 @@ class HighlightGeometryTest {
 			}
 		}
 		HighlightGeometry.Mesh mesh = build(all);
-		assertEquals(16 + 16 + 16, mesh.faceCount());
+		assertEquals(6, mesh.faceCount());
+		assertEquals(16 + 16 + 16, faceSet(mesh).size());
 		assertEquals(12, mesh.lineCount());
 	}
 
@@ -122,7 +223,8 @@ class HighlightGeometryTest {
 	@Test
 	void lShapeKeepsTheConcaveCornerEdge() {
 		HighlightGeometry.Mesh mesh = build(blocks(0, 64, 0, 1, 64, 0, 0, 64, 1));
-		assertEquals(3 * 6 - 4, mesh.faceCount());
+		assertEquals(3 * 6 - 4, faceSet(mesh).size());
+		assertEquals(2 * 2 + 6, mesh.faceCount()); // top and bottom in two parts each
 		// L prism: the 8-long outline on top and on the bottom, and 6 vertical corners (the
 		// concave one included).
 		assertEquals(2 * 8 + 6, lineLength(mesh));
@@ -138,30 +240,27 @@ class HighlightGeometryTest {
 				}
 			}
 		}
-		HighlightGeometry.Mesh whole = build(all);
-		int faces = 0;
 		int length = 0;
 		Set<String> faceSet = new HashSet<>();
 		for (int cx = 0; cx < 2; cx++) {
 			for (int cz = 0; cz < 2; cz++) {
 				HighlightGeometry.Mesh part = HighlightGeometry.build(chunkOf(all, cx, cz), all);
-				faces += part.faceCount();
 				length += lineLength(part);
-				faceSet.addAll(faceSet(part));
+				for (String face : faceSet(part)) {
+					assertTrue(faceSet.add(face));
+				}
 			}
 		}
-		assertEquals(whole.faceCount(), faces);
-		assertEquals(faceSet(whole), faceSet);
-		assertEquals(64, whole.faceCount());
+		assertEquals(expectedFaces(all, all), faceSet);
+		assertEquals(64, faceSet.size());
 		// Edges are emitted once overall; only runs are cut at the chunk border.
-		assertEquals(lineLength(whole), length);
 		assertEquals(16 + 16 + 4 * 2, length);
 	}
 
 	@Test
 	void removingABlockAndRebuildingReflectsTheChange() {
 		LongOpenHashSet all = blocks(0, 64, 0, 1, 64, 0);
-		assertEquals(10, build(all).faceCount());
+		assertEquals(10, faceSet(build(all)).size());
 		all.remove(BlockPos.asLong(1, 64, 0));
 		HighlightGeometry.Mesh mesh = build(all);
 		assertEquals(6, mesh.faceCount());
@@ -172,5 +271,45 @@ class HighlightGeometryTest {
 	void chunkWithNoBlocksOfItsOwnBuildsNothing() {
 		LongOpenHashSet all = blocks(0, 64, 0);
 		assertTrue(HighlightGeometry.build(chunkOf(all, 1, 0), all).isEmpty());
+	}
+
+	@Test
+	void boundsAreTheOuterCornersOfTheChunksOwnBlocks() {
+		LongOpenHashSet all = blocks(-3, -64, -20, -9, 100, -17, 0, 200, -20);
+		HighlightGeometry.Mesh mesh = HighlightGeometry.build(chunkOf(all, -1, -2), all);
+		assertEquals(-9, mesh.minX());
+		assertEquals(-64, mesh.minY());
+		assertEquals(-20, mesh.minZ());
+		assertEquals(-2, mesh.maxX());
+		assertEquals(101, mesh.maxY());
+		assertEquals(-16, mesh.maxZ());
+	}
+
+	@Test
+	void randomBlocksAcrossChunksGiveExactlyTheSurface() {
+		Random random = new Random(42);
+		// From scattered blocks to nearly solid ones, around the corner of four chunks at negative and positive coordinates.
+		for (int percent : new int[] {5, 30, 50, 70, 95}) {
+			LongOpenHashSet all = new LongOpenHashSet();
+			for (int x = -18; x < 18; x++) {
+				for (int z = -18; z < 18; z++) {
+					for (int y = -64; y < -58; y++) {
+						if (random.nextInt(100) < percent) {
+							all.add(BlockPos.asLong(x, y, z));
+						}
+					}
+				}
+			}
+			Set<String> edges = new HashSet<>();
+			for (int cx = -2; cx < 2; cx++) {
+				for (int cz = -2; cz < 2; cz++) {
+					LongOpenHashSet chunk = chunkOf(all, cx, cz);
+					HighlightGeometry.Mesh mesh = HighlightGeometry.build(chunk, all);
+					assertEquals(expectedFaces(chunk, all), faceSet(mesh));
+					addEdges(mesh, edges);
+				}
+			}
+			assertEquals(expectedEdges(all), edges);
+		}
 	}
 }

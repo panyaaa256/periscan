@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.longs.Long2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongPredicate;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Fallable;
@@ -213,21 +214,30 @@ public final class FallingRunTracker {
 	/**
 	 * Marks the lines of highlighted blocks that no longer count (a replaced
 	 * block may split its run, so its stretch is recomputed on the next
-	 * flush). Highlights in unloaded chunks are kept as cached.
+	 * flush), in the chunks (ChunkIndexedPositions keys) the filter accepts.
+	 * Highlights in unloaded chunks are kept as cached.
 	 */
-	public void markChangedHighlights(BlockView view) {
-		markChangedHighlights(true, view);
-		markChangedHighlights(false, view);
+	public void markChangedHighlights(BlockView view, LongPredicate chunks) {
+		markChangedHighlights(true, view, chunks);
+		markChangedHighlights(false, view, chunks);
 	}
 
-	private void markChangedHighlights(boolean runsAlongX, BlockView view) {
-		LongIterator it = highlights(runsAlongX).positions().iterator();
-		while (it.hasNext()) {
-			long key = it.nextLong();
-			RunBlock block = view.at(BlockPos.getX(key), BlockPos.getY(key), BlockPos.getZ(key));
-			if (block != null && block != RunBlock.COUNTS) {
-				int along = along(runsAlongX, key);
-				mark(lineOf(runsAlongX, key), along, along);
+	private void markChangedHighlights(boolean runsAlongX, BlockView view, LongPredicate chunks) {
+		ChunkIndexedPositions highlights = highlights(runsAlongX);
+		LongIterator chunkKeys = highlights.chunkKeys().iterator();
+		while (chunkKeys.hasNext()) {
+			long chunkKey = chunkKeys.nextLong();
+			if (!chunks.test(chunkKey)) {
+				continue;
+			}
+			LongIterator it = highlights.chunkPositions(chunkKey).iterator();
+			while (it.hasNext()) {
+				long key = it.nextLong();
+				RunBlock block = view.at(BlockPos.getX(key), BlockPos.getY(key), BlockPos.getZ(key));
+				if (block != null && block != RunBlock.COUNTS) {
+					int along = along(runsAlongX, key);
+					mark(lineOf(runsAlongX, key), along, along);
+				}
 			}
 		}
 	}

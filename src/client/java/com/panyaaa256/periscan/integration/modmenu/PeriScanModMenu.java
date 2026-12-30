@@ -1,7 +1,7 @@
 package com.panyaaa256.periscan.integration.modmenu;
 
 import com.panyaaa256.periscan.config.PeriScanConfig;
-import com.panyaaa256.periscan.config.PeriScanConfigScreen;
+import com.panyaaa256.periscan.screen.PeriScanConfigScreen;
 import com.terraformersmc.modmenu.api.ConfigScreenFactory;
 import com.terraformersmc.modmenu.api.ModMenuApi;
 

@@ -3,7 +3,6 @@ package com.panyaaa256.periscan.server.profile;
 import com.panyaaa256.periscan.persist.PeriProfile;
 
 import java.time.LocalDate;
-import java.util.regex.Pattern;
 
 /**
  * A profile kept by the server: the perimeter itself and the day it was last used.
@@ -14,19 +13,6 @@ import java.util.regex.Pattern;
  *                 unless an addon keeps it
  */
 public record ServerProfile(PeriProfile area, LocalDate lastUsed) {
-	/**
-	 * The characters of profile names: those of an unquoted command argument.
-	 * Addons such as PeriWatch put the name into commands that run with the
-	 * console's permissions, so it may not hold a space or anything else that
-	 * could change what the command does.
-	 */
-	private static final Pattern NAME = Pattern.compile("[0-9A-Za-z_.+-]+");
-
-	/** Whether the text can be a profile name; see {@link #NAME}. */
-	public static boolean isValidName(String name) {
-		return name != null && NAME.matcher(name).matches();
-	}
-
 	public String name() {
 		return area.name();
 	}

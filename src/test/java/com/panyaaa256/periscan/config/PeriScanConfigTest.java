@@ -1,6 +1,6 @@
 package com.panyaaa256.periscan.config;
 
-import com.panyaaa256.periscan.scan.ScanSettings;
+import com.panyaaa256.periscan.zone.ScanSettings;
 import com.panyaaa256.periscan.zone.Zone;
 import org.junit.jupiter.api.Test;
 

@@ -3,32 +3,29 @@ package com.panyaaa256.periscan.server;
 import com.panyaaa256.periscan.PeriScan;
 import com.panyaaa256.periscan.compat.ChunkPosCompat;
 import com.panyaaa256.periscan.persist.PeriProfile;
-import com.panyaaa256.periscan.scan.ScanSettings;
 import com.panyaaa256.periscan.scan.ZoneScanner;
+import com.panyaaa256.periscan.server.config.ObsidianPredictionConfig;
+import com.panyaaa256.periscan.server.config.SharedScanConfig;
+import com.panyaaa256.periscan.zone.ScanSettings;
 import com.panyaaa256.periscan.zone.ZoneLayout;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongCollection;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -48,10 +45,6 @@ import java.util.Objects;
  * in each tick (see {@link #applyBlockChanges}). Only touched on the server thread.
  */
 final class SharedScan implements ScanWork {
-	// Chunks read at once, so a large region does not flood the chunk loading
-	// the world itself needs.
-	private static final int MAX_READS_IN_FLIGHT = 32;
-
 	/** What the scan knows of a chunk of the profile. */
 	enum ChunkState {
 		/** Not scanned yet. */
@@ -78,6 +71,7 @@ final class SharedScan implements ScanWork {
 
 	private final String name;
 	private final ResourceKey<Level> dimension;
+	private final ScanArea area;
 	private final ZoneLayout.Rect region;
 	private final ScanSettings settings;
 	// The eater the prediction is worked out for, or null for none.
@@ -101,8 +95,8 @@ final class SharedScan implements ScanWork {
 	private final LongOpenHashSet changedBlocks = new LongOpenHashSet();
 	// Null without a prediction.
 	private final ObsidianRiskWork risk;
-	// The sessions taking their eater zone and prediction from this scan.
-	private final List<ServerScanSession> sessions = new ArrayList<>();
+	// Who takes their eater zone and prediction from this scan: the players' sessions.
+	private final List<SharedScanListener> listeners = new ArrayList<>();
 	// Problems of the server's block list, for the players who use this scan.
 	private final List<Component> warnings;
 	private final long startNanos = System.nanoTime();
@@ -120,10 +114,11 @@ final class SharedScan implements ScanWork {
 			ObsidianPredictionConfig.On prediction, List<String> invalidEntries) {
 		this.name = name;
 		this.dimension = level.dimension();
+		this.area = ScanArea.of(dimension, area);
 		this.settings = settings;
 		this.prediction = prediction;
 		this.scanner = new ZoneScanner(dimension, area.minChunk(), area.maxChunk(), settings, invalidEntries);
-		this.warnings = configWarnings(this.scanner, invalidEntries);
+		this.warnings = ScanMessages.configWarnings(this.scanner, invalidEntries);
 		this.region = scanner.layout().region();
 		this.minY = scanner.minY(level);
 		this.maxY = scanner.maxY(level);
@@ -141,35 +136,14 @@ final class SharedScan implements ScanWork {
 		return name;
 	}
 
-	ZoneScanner scanner() {
-		return scanner;
+	/** The area of the server profile. */
+	ScanArea area() {
+		return area;
 	}
 
 	/** The problems of the server's block list, as messages for the players. */
 	List<Component> warnings() {
 		return warnings;
-	}
-
-	/** Reports the server's list's unusable entries and unknown tags, in the log and for the players. */
-	private static List<Component> configWarnings(ZoneScanner scanner, List<String> invalidEntries) {
-		List<Component> warnings = new ArrayList<>();
-		for (String entry : invalidEntries) {
-			PeriScan.LOGGER.warn("PeriScan: {}: \"{}\" is neither a block nor a tag; ignored", SharedScanConfig.KEY, entry);
-			warnings.add(Component.translatableWithFallback("periscan.msg.shared_invalid_entry",
-					"PeriScan: the server's shared scan ignores \"%s\", which is neither a block nor a tag.", entry));
-		}
-		Map<TagKey<Block>, String> tags = new LinkedHashMap<>();
-		scanner.collectTags(tags);
-		tags.forEach((tag, entry) -> {
-			if (BuiltInRegistries.BLOCK.get(tag).isEmpty()) {
-				PeriScan.LOGGER.warn("PeriScan: {}: the world has no block tag {}; it matches nothing",
-						SharedScanConfig.KEY, entry);
-				warnings.add(Component.translatableWithFallback("periscan.msg.shared_unknown_tag",
-						"PeriScan: this world has no tag %s, so it matches nothing in the server's shared scan. Check the spelling.",
-						entry));
-			}
-		});
-		return List.copyOf(warnings);
 	}
 
 	/** The number of chunks of the profile. */
@@ -185,43 +159,37 @@ final class SharedScan implements ScanWork {
 		return stateCounts[state.ordinal()];
 	}
 
-	/** Moves the chunk to the state, and tells the sessions when it has had its turn. */
+	/** Moves the chunk to the state, and tells the listeners when it has had its turn. */
 	private void setState(long chunkKey, ChunkState state, boolean retried) {
 		ChunkState was = state(chunkKey);
 		stateCounts[was.ordinal()]--;
 		stateCounts[state.ordinal()]++;
 		states.set(chunkKey, state.ordinal() | (retried ? RETRIED : 0));
 		if (state != ChunkState.PENDING) {
-			for (ServerScanSession session : sessions) {
-				session.sharedChunkDone(chunkKey);
+			for (SharedScanListener listener : listeners) {
+				listener.sharedChunkDone(chunkKey);
 			}
 		}
 	}
 
-	/** Whether the scan is of exactly this area (chunk coordinates, inclusive). */
-	boolean covers(ResourceKey<Level> dimension, int minChunkX, int minChunkZ, int maxChunkX, int maxChunkZ) {
-		return this.dimension == dimension && region.minX() == minChunkX << 4 && region.minZ() == minChunkZ << 4
-				&& region.maxX() == (maxChunkX << 4) + 15 && region.maxZ() == (maxChunkZ << 4) + 15;
-	}
-
 	/** Whether the scan is the one the server config and the profile ask for now. */
 	boolean sameAs(ServerLevel level, PeriProfile area, ScanSettings settings, ObsidianPredictionConfig.On prediction) {
-		return covers(level.dimension(), area.minX(), area.minZ(), area.maxX(), area.maxZ())
+		return this.area.equals(ScanArea.of(level.dimension(), area))
 				&& this.settings.equals(settings) && Objects.equals(this.prediction, prediction);
 	}
 
 	/**
-	 * Gives the session the scan's results from now on. The chunks found
+	 * Gives the listener the scan's results from now on. The chunks found
 	 * ungenerated or unreadable are read again, as a player's own scan reads
 	 * every chunk again when it starts: generating them, then scanning again,
 	 * gets them scanned.
 	 */
-	void attach(ServerScanSession session) {
-		sessions.add(session);
+	void attach(SharedScanListener listener) {
+		listeners.add(listener);
 		if (risk != null) {
 			LongIterator it = risk.highlights().chunkKeys().iterator();
 			while (it.hasNext()) {
-				session.sharedRiskChanged(it.nextLong());
+				listener.sharedRiskChanged(it.nextLong());
 			}
 		}
 		retry(ChunkState.UNGENERATED);
@@ -253,18 +221,20 @@ final class SharedScan implements ScanWork {
 		}
 	}
 
-	void detach(ServerScanSession session) {
-		sessions.remove(session);
+	void detach(SharedScanListener listener) {
+		listeners.remove(listener);
 	}
 
-	/** The sessions taking their results from this scan. Do not modify. */
-	List<ServerScanSession> sessions() {
-		return sessions;
+	/** Tells the listeners that the scan was made again or ended; it goes on for them until the last detaches. */
+	void retire(MinecraftServer server) {
+		for (SharedScanListener listener : listeners) {
+			listener.sharedScanRetired(server, name);
+		}
 	}
 
-	/** Whether some session takes its results from this scan. */
+	/** Whether someone takes their results from this scan. */
 	boolean watched() {
-		return !sessions.isEmpty();
+		return !listeners.isEmpty();
 	}
 
 	/** What the scan knows of the chunk (a ChunkPos long); PENDING outside the profile. */
@@ -336,7 +306,7 @@ final class SharedScan implements ScanWork {
 		if (risk != null) {
 			risk.close(level);
 		}
-		sessions.clear();
+		listeners.clear();
 	}
 
 	/**
@@ -378,13 +348,13 @@ final class SharedScan implements ScanWork {
 
 	/**
 	 * Passes the chunks (ChunkIndexedPositions keys) whose prediction changed
-	 * since the last call to the sessions.
+	 * since the last call to the listeners.
 	 */
 	void publishRisk() {
 		if (risk != null) {
 			risk.highlights().drainDirty(key -> {
-				for (ServerScanSession session : sessions) {
-					session.sharedRiskChanged(key);
+				for (SharedScanListener listener : listeners) {
+					listener.sharedRiskChanged(key);
 				}
 			});
 		}
@@ -438,7 +408,7 @@ final class SharedScan implements ScanWork {
 			if (chunk != null) {
 				queue.dequeue();
 				scan(chunkX, chunkZ, chunk.getSections(), chunk.getMinSectionY(), tick);
-			} else if (reads.size() < MAX_READS_IN_FLIGHT) {
+			} else if (reads.hasRoom()) {
 				queue.dequeue();
 				reads.read(level, chunkX, chunkZ);
 			} else {

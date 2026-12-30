@@ -3,7 +3,6 @@ package com.panyaaa256.periscan.persist;
 import com.panyaaa256.periscan.PeriScan;
 import com.panyaaa256.periscan.persist.ProfileFile.Data;
 import com.panyaaa256.periscan.persist.ProfileFile.SavedProfile;
-import com.panyaaa256.periscan.scan.ScanManager;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -37,12 +36,7 @@ public final class ProfileStore {
 	public static void init() {
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
 			invalidate();
-			Data data = load();
-			if (data.hasLastScannedProfile()) {
-				// The profile stays dormant: scanning only starts when the user
-				// runs /peri scan reload in the profile's dimension.
-				ScanManager.INSTANCE.showDormantNotice();
-			}
+			load();
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> invalidate());
 	}
@@ -85,6 +79,11 @@ public final class ProfileStore {
 	/** Name of the profile scanned last, or null. May point to a removed profile. */
 	public static String lastScanned() {
 		return load().lastScanned;
+	}
+
+	/** Whether the profile scanned last is still there. */
+	public static boolean hasLastScanned() {
+		return load().hasLastScannedProfile();
 	}
 
 	public static void setLastScanned(String name) {

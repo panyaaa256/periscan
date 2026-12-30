@@ -1,8 +1,9 @@
 package com.panyaaa256.periscan.api;
 
 import com.panyaaa256.periscan.persist.PeriProfile;
-import com.panyaaa256.periscan.server.EaterLayers;
-import com.panyaaa256.periscan.server.ServerConfig;
+import com.panyaaa256.periscan.persist.ProfileNames;
+import com.panyaaa256.periscan.server.config.EaterLayers;
+import com.panyaaa256.periscan.server.config.ServerConfig;
 import com.panyaaa256.periscan.server.profile.ServerProfile;
 import com.panyaaa256.periscan.server.profile.ServerProfileStore;
 import net.minecraft.server.MinecraftServer;
@@ -98,7 +99,7 @@ public final class PeriScanServer {
 	 * command argument, so it can be put into a command as it is.
 	 */
 	public static boolean isValidName(String name) {
-		return ServerProfile.isValidName(name);
+		return ProfileNames.isValid(name);
 	}
 
 	/**
@@ -144,7 +145,17 @@ public final class PeriScanServer {
 
 	/** Register once, when the addon starts. */
 	public static void addProfileListener(ProfileListener listener) {
-		ServerProfileStore.addListener(listener);
+		ServerProfileStore.addListener(new ServerProfileStore.Listener() {
+			@Override
+			public void profileAdded(PeriProfile profile) {
+				listener.profileAdded(profile);
+			}
+
+			@Override
+			public void profileRemoved(PeriProfile profile) {
+				listener.profileRemoved(profile);
+			}
+		});
 	}
 
 	/**

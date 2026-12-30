@@ -6,7 +6,7 @@ import com.panyaaa256.periscan.network.ProfileSyncRequestPayload;
 import com.panyaaa256.periscan.network.ProfileSyncResponsePayload;
 import com.panyaaa256.periscan.network.ProfileSyncResponsePayload.Status;
 import com.panyaaa256.periscan.persist.PeriProfile;
-import com.panyaaa256.periscan.server.ServerConfig;
+import com.panyaaa256.periscan.server.config.ServerConfig;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;

@@ -78,6 +78,8 @@ On Windows, run `gradlew.bat buildAndCollect` instead of the last command.
 
 This builds the jars for every Minecraft version in the version table and puts them in `build/libs/<version>/`.
 
+[docs/architecture.md](docs/architecture.md) (in Japanese, with UML diagrams) explains how the code is structured.
+
 ## License
 
 [MIT](LICENSE)

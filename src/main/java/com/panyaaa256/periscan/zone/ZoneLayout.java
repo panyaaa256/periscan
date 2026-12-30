@@ -1,7 +1,6 @@
 package com.panyaaa256.periscan.zone;
 
 import com.panyaaa256.periscan.compat.ChunkPosCompat;
-import com.panyaaa256.periscan.scan.ScanSettings;
 import net.minecraft.world.level.ChunkPos;
 
 import java.util.ArrayList;

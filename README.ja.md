@@ -78,6 +78,8 @@ Windowsでは、最後のコマンドの代わりに`gradlew.bat buildAndCollect
 
 対応表にあるすべてのMinecraftのバージョン向けのjarができ、`build/libs/<バージョン>/`に入ります。
 
+コードの構成と設計の決まりは[設計](docs/architecture.md)にあります。
+
 ## ライセンス
 
 [MIT](LICENSE)

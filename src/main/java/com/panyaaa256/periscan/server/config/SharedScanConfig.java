@@ -1,0 +1,77 @@
+package com.panyaaa256.periscan.server.config;
+
+import com.google.gson.JsonObject;
+import com.panyaaa256.periscan.persist.ProfileNames;
+import com.panyaaa256.periscan.zone.ScanSettings;
+import com.panyaaa256.periscan.zone.ZoneDefaults;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+
+/**
+ * The shared scans' part of the server config: the server profiles whose
+ * eater area the server keeps scanned for every player, from the time it
+ * starts, and the blocks it highlights there (see SharedScan).
+ *
+ * <pre>
+ * "shared_scan": {
+ *   "profiles": [],
+ *   "blocks": ["#periscan:unblastable"],
+ *   "waterlogged": true
+ * }
+ * </pre>
+ *
+ * <p>The blocks are the server's, not the players': a shared scan is the same
+ * for every player who looks at it. Each player's own settings still decide
+ * the trenches, the scanned height and which zones are shown.
+ *
+ * @param profiles    names of the server profiles to keep scanned, without repeats
+ * @param blocks      what the eater zone highlights: block ids and tags, as in the players' settings
+ * @param waterlogged whether waterlogged blocks are highlighted too (but those a piston push destroys)
+ */
+public record SharedScanConfig(List<String> profiles, List<String> blocks, boolean waterlogged) {
+	public static final String KEY = "shared_scan";
+	/**
+	 * The blocks of the players' default eater zone but kelp: an ocean has
+	 * kelp in most of its columns, and a shared scan keeps every block it
+	 * finds for as long as the server runs.
+	 */
+	private static final List<String> DEFAULT_BLOCKS = ZoneDefaults.EATER_BLOCKS.stream()
+			.filter(block -> !block.equals("minecraft:kelp") && !block.equals("minecraft:kelp_plant"))
+			.toList();
+	public static final SharedScanConfig DEFAULT = new SharedScanConfig(List.of(), DEFAULT_BLOCKS,
+			ZoneDefaults.EATER_WATERLOGGED);
+	private static final Set<String> KEYS = Set.of("profiles", "blocks", "waterlogged");
+
+	/**
+	 * Reads the shared scans' part of the config's root object.
+	 *
+	 * @param warn receives a message for each part that is skipped
+	 */
+	static SharedScanConfig parse(JsonObject root, Consumer<String> warn) {
+		JsonObject object = ConfigJson.object(root, KEY, warn);
+		ConfigJson.warnUnknownKeys(object, KEYS, KEY, warn);
+		Set<String> profiles = new LinkedHashSet<>();
+		for (String name : ConfigJson.strings(object, "profiles", DEFAULT.profiles, KEY, warn)) {
+			if (ProfileNames.isValid(name)) {
+				profiles.add(name);
+			} else {
+				warn.accept(KEY + ".profiles holds \"" + name + "\", which cannot be a profile name; ignored");
+			}
+		}
+		return new SharedScanConfig(List.copyOf(profiles),
+				ConfigJson.strings(object, "blocks", DEFAULT.blocks, KEY, warn),
+				ConfigJson.bool(object, "waterlogged", DEFAULT.waterlogged, KEY, warn));
+	}
+
+	/**
+	 * The scan settings of a shared scan: the eater zone alone, over the whole
+	 * region (trenches included) and every layer of the dimension. A player's
+	 * session cuts out what the player's own settings show.
+	 */
+	public ScanSettings scanSettings() {
+		return ScanSettings.eaterOnly(new ScanSettings.BlockZone(true, blocks, waterlogged));
+	}
+}
